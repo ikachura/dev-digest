@@ -9,6 +9,11 @@ import { ToastProvider } from "../../../../../lib/toast";
 vi.mock("../../../../../lib/hooks/agents", () => ({
   useUpdateAgent: () => ({ mutate: vi.fn(), isPending: false, isSuccess: false, data: undefined }),
   useProviderModels: () => ({ data: [{ id: "gpt-4.1", provider: "openai" }] }),
+  useAgentSkills: () => ({ data: [], isLoading: false, error: null }),
+  useSetAgentSkills: () => ({ mutate: vi.fn() }),
+}));
+vi.mock("../../../../../lib/hooks/skills", () => ({
+  useSkills: () => ({ data: [], isLoading: false, error: null }),
 }));
 
 import { AgentEditor } from "./AgentEditor";
@@ -44,5 +49,14 @@ describe("A2 Agent Editor (smoke)", () => {
     expect(screen.getByText("Config")).toBeInTheDocument();
     expect(screen.getByText("Configuration")).toBeInTheDocument();
     expect(screen.getByText("Save agent")).toBeInTheDocument();
+  });
+
+  it("registers the Skills tab and renders it for tab=skills", () => {
+    renderWithIntl(<AgentEditor agent={AGENT} tab="skills" onTab={() => {}} />);
+    expect(screen.getByText("Config")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Skills" })).toBeInTheDocument();
+    expect(screen.getByText("No skills yet")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Open the Skills library/ })).toHaveAttribute("href", "/skills");
+    expect(screen.queryByText("Save agent")).toBeNull();
   });
 });

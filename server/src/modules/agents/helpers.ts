@@ -8,8 +8,11 @@ import type { AgentRow, AgentVersionRow } from './repository.js';
  * implementations.
  */
 
-/** Map a persisted agent row to the public `Agent` DTO. */
-export function toAgentDto(row: AgentRow): Agent {
+/**
+ * Map a persisted agent row to the public `Agent` DTO. `skillCount` (number of
+ * linked skills) is attached only when the caller loaded it.
+ */
+export function toAgentDto(row: AgentRow, skillCount?: number): Agent {
   return {
     id: row.id,
     name: row.name,
@@ -23,7 +26,29 @@ export function toAgentDto(row: AgentRow): Agent {
     strategy: row.strategy as ReviewStrategy,
     ci_fail_on: row.ciFailOn as CiFailOn,
     repo_intel: row.repoIntel,
+    ...(skillCount !== undefined ? { skill_count: skillCount } : {}),
   };
+}
+
+/** The parts of a skill that go into the review prompt. */
+export interface PromptSkill {
+  name: string;
+  body: string;
+  enabled: boolean;
+}
+
+/** Format one skill for the prompt's `## Skills / rules` section. */
+export function formatSkill(skill: Pick<PromptSkill, 'name' | 'body'>): string {
+  return `### ${skill.name}\n${skill.body}`;
+}
+
+/**
+ * The skill texts sent to the reviewer, from an agent's linked skills (already
+ * ordered). A globally disabled skill (`enabled = false`) is never sent, even
+ * when linked.
+ */
+export function toPromptSkills(linked: { skill: PromptSkill }[]): string[] {
+  return linked.filter((l) => l.skill.enabled).map((l) => formatSkill(l.skill));
 }
 
 /**

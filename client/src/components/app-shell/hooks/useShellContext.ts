@@ -1,13 +1,13 @@
 "use client";
 
 import React from "react";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type ShellContext } from "@devdigest/ui";
 import { useTheme } from "../../../lib/theme";
 import { useActiveRepo } from "../../../lib/repo-context";
 import { usePulls, useDeleteRepo } from "../../../lib/hooks";
+import { GuardedLink, useGuard, useGuardedRouter } from "../../../lib/navigation-guard";
 import { activeKeyFor, toShellRepo } from "../helpers";
 
 interface ShellContextOptions {
@@ -22,18 +22,22 @@ interface ShellContextOptions {
 export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): ShellContext {
   const t = useTranslations("shell");
   const pathname = usePathname() ?? "/";
-  const router = useRouter();
+  const router = useGuardedRouter();
+  const rawRouter = useRouter();
+  const guard = useGuard();
   const { theme, toggle } = useTheme();
   const { repoId, repos, activeRepo, setRepoId } = useActiveRepo();
   const { data: pulls } = usePulls(repoId);
   const deleteRepo = useDeleteRepo();
 
   const onSelectRepo = React.useCallback(
-    (id: string) => {
-      setRepoId(id);
-      router.push(`/repos/${id}/pulls`);
-    },
-    [setRepoId, router],
+    // Guard the whole switch: the repo must not change if the user stays.
+    (id: string) =>
+      guard(() => {
+        setRepoId(id);
+        rawRouter.push(`/repos/${id}/pulls`);
+      }),
+    [setRepoId, guard, rawRouter],
   );
 
   const onAddRepo = React.useCallback(() => router.push("/onboarding"), [router]);
@@ -59,7 +63,7 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
 
   return React.useMemo<ShellContext>(
     () => ({
-      Link,
+      Link: GuardedLink,
       activeKey: activeKeyFor(pathname),
       repoId,
       repos: repos.map(toShellRepo),

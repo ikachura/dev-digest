@@ -1,0 +1,25 @@
+import React from "react";
+import { describe, it, expect, afterEach } from "vitest";
+import { render, screen, cleanup, within } from "@testing-library/react";
+import { NAV, SHORTCUTS } from "./nav";
+import { Sidebar } from "./shell";
+
+afterEach(cleanup);
+
+describe("sidebar nav", () => {
+  it("has a SKILLS LAB section with Skills (g s) and Agents; Pull Requests stays under WORKSPACE", () => {
+    expect(NAV.map((g) => [g.section, g.items.map((i) => i.key)])).toEqual([
+      ["WORKSPACE", ["pulls"]],
+      ["SKILLS LAB", ["skills", "agents"]],
+    ]);
+    expect(NAV[1]!.items[0]).toMatchObject({ href: "/skills", icon: "Sparkles", gKey: "s" });
+    expect(SHORTCUTS.some((s) => s.keys === "g s" && s.label === "Go to Skills")).toBe(true);
+  });
+
+  it("renders the Skills link in the sidebar", () => {
+    render(<Sidebar ctx={{ activeKey: "skills", repos: [] }} />);
+    const section = screen.getByText("SKILLS LAB").parentElement!;
+    expect(within(section).getByRole("link", { name: /Skills/ })).toHaveAttribute("href", "/skills");
+    expect(within(section).getByRole("link", { name: /Agents/ })).toHaveAttribute("href", "/agents");
+  });
+});

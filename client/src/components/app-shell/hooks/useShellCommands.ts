@@ -1,9 +1,9 @@
 "use client";
 
 import React from "react";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { NAV, SETTINGS_ITEM, resolveHref, type Command } from "@devdigest/ui";
+import { useGuardedRouter } from "../../../lib/navigation-guard";
 import { useActiveRepo } from "../../../lib/repo-context";
 import { useTheme } from "../../../lib/theme";
 
@@ -13,7 +13,7 @@ import { useTheme } from "../../../lib/theme";
  */
 export function useShellCommands(): Command[] {
   const t = useTranslations("shell");
-  const router = useRouter();
+  const router = useGuardedRouter();
   const { repoId } = useActiveRepo();
   const { theme, toggle } = useTheme();
 

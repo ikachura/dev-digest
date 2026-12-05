@@ -128,8 +128,66 @@ export const Skill = z.object({
   enabled: z.boolean(),
   version: z.number().int(),
   evidence_files: z.array(z.string()).nullish(),
+  // Number of agents linked to the skill (agent_skills rows). Filled by
+  // GET /skills and GET /skills/:id; never stored.
+  agent_count: z.number().int().nonnegative().optional(),
 });
 export type Skill = z.infer<typeof Skill>;
+
+/** Skill name: kebab-case slug, unique per workspace. */
+export const SkillName = z
+  .string()
+  .max(64)
+  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use lowercase kebab-case, e.g. no-then-chains');
+
+export const SkillInput = z.object({
+  name: SkillName,
+  description: z.string().trim().min(1).max(500),
+  type: SkillType,
+  body: z.string().min(1).max(50_000),
+});
+export type SkillInput = z.infer<typeof SkillInput>;
+
+export const CreateSkillBody = SkillInput.extend({
+  enabled: z.boolean().optional(),
+  source: z.enum(['manual', 'imported_url']).optional(),
+});
+export type CreateSkillBody = z.infer<typeof CreateSkillBody>;
+
+export const UpdateSkillBody = SkillInput.partial()
+  .extend({ enabled: z.boolean().optional() })
+  .refine((b) => Object.values(b).some((v) => v !== undefined), {
+    message: 'Provide at least one field to update',
+  });
+export type UpdateSkillBody = z.infer<typeof UpdateSkillBody>;
+
+/** An immutable body snapshot (skill_versions row). */
+export const SkillVersion = z.object({
+  version: z.number().int(),
+  body: z.string(),
+  created_at: z.string(),
+});
+export type SkillVersion = z.infer<typeof SkillVersion>;
+
+/** Import: a .md or .zip file, base64-encoded (max 1 MB decoded). Parse only. */
+export const SkillImportRequest = z.object({
+  filename: z.string().min(1).max(255),
+  content_base64: z.string().min(1).max(1_400_000),
+});
+export type SkillImportRequest = z.infer<typeof SkillImportRequest>;
+
+export const SkillImportPreview = z.object({
+  name: z.string(),
+  description: z.string(),
+  type: SkillType,
+  body: z.string(),
+  /** Path of the markdown the skill was taken from (inside the archive for .zip). */
+  source_file: z.string(),
+  /** Archive entries that were NOT used — never extracted to disk, never executed. */
+  ignored_files: z.array(z.string()),
+  warnings: z.array(z.string()),
+});
+export type SkillImportPreview = z.infer<typeof SkillImportPreview>;
 
 export const CommunitySkill = z.object({
   name: z.string(),
@@ -188,6 +246,9 @@ export const Agent = z.object({
   // Inject repo-intel context (repo skeleton + callers + rank note) into this
   // agent's review prompt. Default on; gated again by the global flag.
   repo_intel: z.boolean().default(true),
+  // Number of skills linked to the agent (agent_skills rows). Filled by
+  // GET /agents and GET /agents/:id; optional so older payloads still parse.
+  skill_count: z.number().int().nonnegative().optional(),
 });
 export type Agent = z.infer<typeof Agent>;
 

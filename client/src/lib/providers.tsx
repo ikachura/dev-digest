@@ -12,6 +12,7 @@ import { ThemeProvider } from "./theme";
 import { RepoProvider } from "./repo-context";
 import { ToastProvider, notify } from "./toast";
 import { ApiError } from "./api";
+import { NavigationGuardProvider } from "./navigation-guard";
 
 function errorMessage(e: unknown): string {
   if (e instanceof Error) return e.message;
@@ -39,7 +40,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
           },
         }),
         mutationCache: new MutationCache({
-          onError: (err) => notify.error(errorMessage(err)),
+          // A mutation that raises its own, more specific toast opts out via
+          // `meta: { skipGlobalErrorToast: true }` (e.g. useSetAgentSkills).
+          onError: (err, _vars, _ctx, mutation) => {
+            if (mutation.meta?.skipGlobalErrorToast) return;
+            notify.error(errorMessage(err));
+          },
         }),
       })
   );
@@ -47,7 +53,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <QueryClientProvider client={qc}>
       <ThemeProvider>
         <ToastProvider>
-          <RepoProvider>{children}</RepoProvider>
+          <NavigationGuardProvider>
+            <RepoProvider>{children}</RepoProvider>
+          </NavigationGuardProvider>
         </ToastProvider>
       </ThemeProvider>
     </QueryClientProvider>

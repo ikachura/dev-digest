@@ -59,7 +59,12 @@ const UpdateAgentBody = z.object({
 /** Either set the whole ordered set (`skill_ids`) or link one (`skill_id`). */
 const SetSkillsBody = z
   .object({
-    skill_ids: z.array(z.string().uuid()).optional(),
+    // Unique: the order is the array index and (agent, skill) is the PK, so a
+    // duplicate id would collide on insert — reject it here as 422 instead.
+    skill_ids: z
+      .array(z.string().uuid())
+      .refine((ids) => new Set(ids).size === ids.length, { message: 'skill_ids must be unique' })
+      .optional(),
     skill_id: z.string().uuid().optional(),
     order: z.number().int().optional(),
   })
