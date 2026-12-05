@@ -45,12 +45,18 @@ CATALOG = {
     "secret-leakage-gate": ("import", True),
     "lethal-trifecta":     ("import", True),
     "phantom-api-gate":    ("import", False),
+    # Wave 2 — knowledge the base prompts lack (repo rules, browser-side performance).
+    "shared-contract-sync": ("manual", True),
+    "layer-boundaries":     ("manual", True),
+    "frontend-render-cost": ("manual", True),
 }
 LINKS = {
     # Security-only: general skills (rubric, style, tests) dilute the OWASP focus.
     "Security Reviewer": ["secret-leakage-gate", "lethal-trifecta"],
-    "General Reviewer":  ["pr-quality-rubric", "no-then-chains", "test-coverage-nudge",
-                          "phantom-api-gate"],
+    "General Reviewer":  ["pr-quality-rubric", "no-then-chains",
+                          "phantom-api-gate", "shared-contract-sync", "layer-boundaries"],
+    # The backend prompt already covers N+1 / indexes / limits; the skill adds the browser.
+    "Performance Reviewer": ["frontend-render-cost"],
 }
 
 def rubric_versions(body):

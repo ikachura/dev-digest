@@ -301,3 +301,26 @@ My pick: **(b)**. The quality of findings matters more than matching the screens
   assembly shows `## Skills / rules` with 3 `###` blocks; `phantom-api-gate` is absent
   from the General Reviewer's prompt.
 - Prompt budget: Security Reviewer gets about 1,130 extra tokens, General about 840.
+
+
+---
+
+## 6. Wave 2 (added 2026-12-05, after the quick-blog #44 comparison)
+
+Finding from the control runs: on a PR with obvious security bugs, generic security
+skills changed little — the base prompt already knows OWASP. A skill pays off when it
+carries knowledge the base prompt lacks. So wave 2 adds only that kind:
+
+| Skill | Type | Agent | Why it isn't redundant |
+|---|---|---|---|
+| `shared-contract-sync` | convention | General | DevDigest-only rule: `vendor/shared` exists twice (server canonical, client copy) + the barrel-import webpack trap |
+| `layer-boundaries` | convention | General | DevDigest-only Onion rules per file role (the import checker as a review prompt) |
+| `frontend-render-cost` | custom | Performance | The Performance prompt is backend-only (DB, APIs, event loop); nothing about the browser |
+
+- Dropped from the proposal: `unbounded-query-gate` — it repeats the Performance
+  prompt's §1 (N+1, missing index, no `limit`, over-fetching) almost word for word.
+- The two repo-specific skills self-gate ("applies only when the diff touches …"), so on
+  PRs from other repos (quick-blog) they should return nothing. Still ~1k prompt tokens.
+- General Reviewer would have had 5 enabled skills — above the 3–4 we consider healthy,
+  so `test-coverage-nudge` was unlinked (overlaps the rubric's Tests section). It stays in
+  the library, linked to no agent. General: 4 enabled + `phantom-api-gate` (off).
