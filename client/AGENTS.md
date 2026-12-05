@@ -24,4 +24,5 @@
 - The full browser journey is tested in `../e2e`, not here — keep these tests hermetic.
 
 ## Read when relevant
+Before adding or moving a component, hook, helper or constant: `.agents/skills/frontend-architecture/SKILL.md`.
 README.md (route map → API calls) · docs/ · INSIGHTS.md · ../specs/
