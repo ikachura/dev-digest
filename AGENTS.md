@@ -43,6 +43,8 @@ Zod 3 · Vitest 2. pnpm for `server/` + `client/`, npm for `reviewer-core/` + `e
   `client/src/vendor/shared` is a COPY — a contract change must land in both.
   reviewer-core imports the server copy.
 - A feature starts from a spec in `specs/`.
+- Before opening a PR (`gh pr create`) run the `pr-self-review` skill on all open changes
+  and fix its blockers; Claude Code enforces this with a PreToolUse hook (`.claude/settings.json`).
 
 ## Insights loop
 - After the user's prompt and BEFORE answering or starting work, read the `INSIGHTS.md` of every
