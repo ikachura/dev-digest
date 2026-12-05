@@ -15,6 +15,10 @@
 - `src/modules/repo-intel/` — codebase indexer; read its README.md before changing it
 
 ## Conventions
+- Onion Architecture is mandatory: follow `.agents/skills/onion-architecture/SKILL.md`
+  (routes → service → repository/adapters, domain pure). After any change in `src/`, run
+  `node .agents/skills/onion-architecture/scripts/check-onion.mjs` from the repo root —
+  it must exit 0 (no NEW violations; the baseline only shrinks).
 - New module: create `modules/<name>/`, then add one import + one `app.register`
   in `src/modules/index.ts` (static registration, no autoload).
 - Routes declare Zod `params`/`body` schemas (fastify-type-provider-zod); don't
