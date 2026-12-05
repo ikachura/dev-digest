@@ -132,6 +132,13 @@ cd ../client && pnpm install && pnpm dev               # web on :3000
 (unit/integration split: `pnpm exec vitest run --exclude '**/*.it.test.ts'` / `pnpm exec vitest run .it.test`)
 `client/`: `dev` · `build` · `start` · `test` · `typecheck`
 
+## Working with AI agents
+
+Agent rules live in `AGENTS.md` (root + one per package), read by Codex and other
+agents; each `CLAUDE.md` just imports it (`@AGENTS.md`) for Claude Code. Skills are in
+`.claude/skills/` (symlinked as `.agents/skills`). Machine-specific notes go in the
+git-ignored `AGENTS.local.md`.
+
 ## Testing & CI
 
 One test suite per package, each gated by its own GitHub Actions workflow with a
