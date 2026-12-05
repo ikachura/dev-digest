@@ -4,7 +4,7 @@
  * a settled run is colored/labelled by its denormalized blocker/finding counts,
  * and shows the review score ring.
  */
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord, ReviewRecord, RunSummary, Severity } from "@devdigest/shared";
@@ -185,5 +185,27 @@ describe("RunHistory — severity icons + popover (HW1)", () => {
     const icons = screen.getByRole("button", { name: /critical/ });
     expect(icons.querySelector('[data-severity="CRITICAL"]')).toHaveTextContent("1");
     expect(screen.queryByText(/blocker/)).not.toBeInTheDocument();
+  });
+});
+
+describe("RunHistory — run date", () => {
+  afterEach(() => vi.useRealTimers());
+  const NOW = new Date(2026, 11, 8, 15, 0); // Dec 8 2026, 3 PM local
+  const iso = (y: number, m: number, d: number, h: number, min = 27) => new Date(y, m, d, h, min).toISOString();
+
+  it.each([
+    [iso(2026, 11, 8, 14), "Today, 2:27 PM"],
+    [iso(2026, 11, 7, 22), "Yesterday, 10:27 PM"],
+    [iso(2026, 11, 5, 9), "3 days ago, 9:27 AM"],
+    [iso(2026, 10, 22, 20), "Nov 22, 8:27 PM"],
+    [iso(2025, 10, 22, 20), "Nov 22, 2025, 8:27 PM"],
+  ])("%s → %s", (ranAt, label) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    renderRuns([run({ ran_at: ranAt })]);
+    const el = screen.getByText(label);
+    // Full date + seconds on hover.
+    expect(el).toHaveAttribute("title", expect.stringMatching(/2026|2025/));
+    expect(el.getAttribute("title")).toMatch(/:27:00/);
   });
 });

@@ -20,3 +20,25 @@ export function formatUsd(
   if (abs > 0 && abs < 0.0001) return `${approx}<$0.0001`;
   return `${approx}$${value.toFixed(abs < 1 ? 4 : 2)}`;
 }
+
+/** Calendar-day bucket of a timestamp relative to `now`, in the viewer's local time zone. */
+export type DayBucket =
+  | { kind: "today" }
+  | { kind: "yesterday" }
+  | { kind: "daysAgo"; days: number } // 2–6 calendar days back
+  | { kind: "thisYear" } // ≥ 7 days back, same calendar year → "Nov 22"
+  | { kind: "olderYear" }; // another calendar year → "Nov 22, 2025"
+
+/**
+ * Buckets by CALENDAR days, not 24h spans: 23:50 yesterday is "yesterday" at 00:10
+ * today. A timestamp slightly in the future (clock skew) counts as today.
+ */
+export function dayBucket(date: Date, now: Date = new Date()): DayBucket {
+  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  // Math.round absorbs the 23h/25h days around DST switches.
+  const days = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000);
+  if (days <= 0) return { kind: "today" };
+  if (days === 1) return { kind: "yesterday" };
+  if (days < 7) return { kind: "daysAgo", days };
+  return date.getFullYear() === now.getFullYear() ? { kind: "thisYear" } : { kind: "olderYear" };
+}
