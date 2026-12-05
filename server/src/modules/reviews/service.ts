@@ -82,11 +82,36 @@ export class ReviewService {
    * so cancel also works for ORPHANED runs (whose background process died on a
    * server restart) where signalling alone would do nothing.
    */
-  async cancelRun(runId: string): Promise<void> {
+  async cancelRun(workspaceId: string, runId: string): Promise<void> {
+    // Workspace check first: never signal/complete another workspace's run.
+    const status = await this.repo.getRunStatus(workspaceId, runId);
+    if (status === undefined) throw new NotFoundError('Run not found');
+    const bus = this.container.runBus;
     this.publish(runId, 'info', 'Cancellation requested — stopping…');
-    this.container.runBus.cancel(runId);
-    await this.repo.cancelRunIfRunning(runId);
-    this.container.runBus.complete(runId);
+    bus.cancel(runId);
+    await this.repo.cancelRunIfRunning(workspaceId, runId);
+    if (bus.isActive(runId)) {
+      // Live executor: it stops at its next checkpoint, persists the trace from
+      // the full buffer and calls complete() itself (which starts eviction).
+      // Only end the SSE streams now so the UI reacts immediately.
+      bus.signalDone(runId);
+    } else {
+      // Orphaned run (no executor in this process): finish it here.
+      bus.complete(runId);
+    }
+  }
+
+  /**
+   * Decide how the SSE route serves a run: 'live' (replay buffer + follow) or
+   * 'ended' (nothing to stream: the run is no longer running and its in-memory
+   * buffer is gone, e.g. evicted after completion or lost on restart).
+   * Throws NotFoundError when the run isn't in the workspace.
+   */
+  async runStreamState(workspaceId: string, runId: string): Promise<'live' | 'ended'> {
+    const status = await this.repo.getRunStatus(workspaceId, runId);
+    if (status === undefined) throw new NotFoundError('Run not found');
+    if (status !== 'running' && !this.container.runBus.hasBuffer(runId)) return 'ended';
+    return 'live';
   }
 
   /** Reap runs left 'running' by a previous (now-dead) process. Called on boot. */
@@ -108,7 +133,7 @@ export class ReviewService {
   ): Promise<{ runs: { run_id: string; agent_id: string; agent_name: string }[]; reviews: ReviewDto[] }> {
     const pull = await this.repo.getPull(workspaceId, prId);
     if (!pull) throw new NotFoundError('Pull request not found');
-    const repo = await this.repo.getRepo(pull.repoId);
+    const repo = await this.repo.getRepo(workspaceId, pull.repoId);
     if (!repo) throw new NotFoundError('Repo not found');
 
     // Create the agent_run rows up front so a runId is available IMMEDIATELY —
@@ -126,13 +151,23 @@ export class ReviewService {
       });
       runs.push({ run_id: runId, agent_id: agent.id, agent_name: agent.name });
       jobs.push({ agent, runId });
+      this.container.runBus.begin(runId);
     }
 
     // Fire-and-forget: the HTTP response returns now with the runIds; reviews
     // are persisted as each agent finishes and the client refetches on SSE done.
-    void this.executor.executeRuns(workspaceId, pull, repo, jobs, logger).catch((err) => {
-      logger?.error({ prId, err: (err as Error).message }, 'review: background execution crashed');
-    });
+    void this.executor
+      .executeRuns(workspaceId, pull, repo, jobs, logger)
+      .catch((err) => {
+        logger?.error({ prId, err: (err as Error).message }, 'review: background execution crashed');
+      })
+      .finally(() => {
+        // Safety net: a crash must not leave a run 'active' forever (its bus
+        // state would never be evicted and cancel would never finish it).
+        for (const { runId } of jobs) {
+          if (this.container.runBus.isActive(runId)) this.container.runBus.complete(runId);
+        }
+      });
 
     return { runs, reviews: [] };
   }
@@ -173,7 +208,7 @@ export class ReviewService {
     );
   }
 
-  async getRunTrace(runId: string): Promise<RunTrace | undefined> {
-    return this.repo.getRunTrace(runId);
+  async getRunTrace(workspaceId: string, runId: string): Promise<RunTrace | undefined> {
+    return this.repo.getRunTrace(workspaceId, runId);
   }
 }

@@ -15,12 +15,14 @@ on:
       - 'client/**'
       - 'server/**'
       - 'e2e/**'
+      - 'reviewer-core/**'
       - '.github/workflows/e2e-web.yml'
   pull_request:
     paths:
       - 'client/**'
       - 'server/**'
       - 'e2e/**'
+      - 'reviewer-core/**'
       - '.github/workflows/e2e-web.yml'
 
 permissions:
@@ -117,6 +119,7 @@ jobs:
         working-directory: e2e
         run: |
           npm ci
+          npm run typecheck
           npm test
 
       - name: Upload failure artifacts

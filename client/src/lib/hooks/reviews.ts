@@ -85,7 +85,13 @@ export function useDeleteReview(prId: string | null | undefined) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (reviewId: string) => api.del<{ ok: boolean }>(`/reviews/${reviewId}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["reviews", prId] }),
+    // Mirror useDeleteRun: the run history and the PR-list Cost / Findings / Score
+    // are derived from reviews too, so refresh them as well (off-screen included).
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["reviews", prId] });
+      qc.invalidateQueries({ queryKey: ["pr-runs", prId] });
+      void refreshPullsLists(qc);
+    },
   });
 }
 

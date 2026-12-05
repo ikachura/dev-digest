@@ -1,10 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { and, eq } from 'drizzle-orm';
+import type { GitHubClient } from '@devdigest/shared';
 import * as t from '../../db/schema.js';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
-import { NotFoundError } from '../../platform/errors.js';
+import { AppError, ConfigError, NotFoundError } from '../../platform/errors.js';
 
 /**
  * F1 — polling module. MANUAL refresh that ONLY syncs the PR list
@@ -25,7 +26,17 @@ export default async function pollingRoutes(appBase: FastifyInstance) {
       .where(and(eq(t.repos.workspaceId, workspaceId), eq(t.repos.id, req.params.id)));
     if (!repo) throw new NotFoundError('Repo not found');
 
-    const gh = await container.github();
+    // No GitHub token → a client error the UI can act on (mirrors POST
+    // /pulls/:id/comments), not an opaque 500.
+    let gh: GitHubClient;
+    try {
+      gh = await container.github();
+    } catch (err) {
+      if (err instanceof ConfigError) {
+        throw new AppError('github_unavailable', 'Connect a GitHub token to poll for pull requests.', 400);
+      }
+      throw err;
+    }
     const pulls = await gh.listPullRequests({ owner: repo.owner, name: repo.name });
     let synced = 0;
     for (const pr of pulls) {

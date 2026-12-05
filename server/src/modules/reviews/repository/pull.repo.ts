@@ -20,9 +20,13 @@ export async function getPull(
 
 export async function getRepo(
   db: Db,
+  workspaceId: string,
   repoId: string,
 ): Promise<typeof t.repos.$inferSelect | undefined> {
-  const [row] = await db.select().from(t.repos).where(eq(t.repos.id, repoId));
+  const [row] = await db
+    .select()
+    .from(t.repos)
+    .where(and(eq(t.repos.workspaceId, workspaceId), eq(t.repos.id, repoId)));
   return row;
 }
 

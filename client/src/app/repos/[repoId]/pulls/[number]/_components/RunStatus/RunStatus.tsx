@@ -19,11 +19,22 @@ export function RunStatus({
   const t = useTranslations("prReview");
   const { events, running } = useRunEvents(runIds);
   const wasRunning = React.useRef(false);
-
+  // Latest onDone in a ref: parents pass an inline callback, which must not
+  // re-trigger the effect (that fired onDone on every re-render after a run).
+  const onDoneRef = React.useRef(onDone);
   React.useEffect(() => {
-    if (running) wasRunning.current = true;
-    if (!running && wasRunning.current) onDone?.();
-  }, [running, onDone]);
+    onDoneRef.current = onDone;
+  });
+
+  // Fire onDone exactly once per running → stopped transition.
+  React.useEffect(() => {
+    if (running) {
+      wasRunning.current = true;
+    } else if (wasRunning.current) {
+      wasRunning.current = false;
+      onDoneRef.current?.();
+    }
+  }, [running]);
 
   if (runIds.length === 0) return null;
 
