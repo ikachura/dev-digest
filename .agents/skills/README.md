@@ -1,6 +1,6 @@
 # Skills
 
-Reusable AI skills that provide specialized knowledge and workflows. Canonical location is `.claude/skills/` with a symlink at `.agents/skills → ../.claude/skills` for Codex and other AGENTS.md-based agents (add `.cursor/skills` the same way for Cursor). Shared with the team via version control.
+Reusable AI skills that provide specialized knowledge and workflows. Canonical location is `.agents/skills/` (read by Codex and other AGENTS.md-based agents) with a symlink at `.claude/skills → ../.agents/skills` for Claude Code (add `.cursor/skills` the same way for Cursor). Shared with the team via version control.
 
 ## Catalog
 

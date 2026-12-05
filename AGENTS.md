@@ -13,8 +13,8 @@ Starter template: roadmap milestones M1–M8 add features back (see README.md).
   `claude -p` always does); Codex only loads AGENTS.md files from root down to its cwd.
 - Before editing inside a package, read that package's `AGENTS.md` (listed in Map).
   Not every agent loads nested files on its own.
-- Skills: `.claude/skills/<name>/SKILL.md` (canonical); `.agents/skills` is a symlink
-  to it. When a rule here names a skill, open its `SKILL.md` and follow it.
+- Skills: `.agents/skills/<name>/SKILL.md` (canonical); `.claude/skills` is a symlink
+  to it for Claude Code. When a rule here names a skill, open its `SKILL.md` and follow it.
 
 ## Stack
 Node 22+ · TypeScript 5 (ESM) · Fastify 5 · Drizzle ORM + postgres-js ·
@@ -47,7 +47,7 @@ Zod 3 · Vitest 2. pnpm for `server/` + `client/`, npm for `reviewer-core/` + `e
 ## Insights loop
 - After the user's prompt and BEFORE answering or starting work, read the `INSIGHTS.md` of every
   module the request is about or will touch; treat it as high-confidence guidance.
-- At the end of a session/task, follow `.claude/skills/engineering-insights/SKILL.md`
+- At the end of a session/task, follow `.agents/skills/engineering-insights/SKILL.md`
   (Claude Code: `/engineering-insights`). It writes only insights that are
   significant AND not already in the file; if nothing qualifies, it writes nothing.
 - Promote insights that became stable rules to that package's Gotchas.

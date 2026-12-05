@@ -136,7 +136,7 @@ cd ../client && pnpm install && pnpm dev               # web on :3000
 
 Agent rules live in `AGENTS.md` (root + one per package), read by Codex and other
 agents; each `CLAUDE.md` just imports it (`@AGENTS.md`) for Claude Code. Skills are in
-`.claude/skills/` (symlinked as `.agents/skills`). Machine-specific notes go in the
+`.agents/skills/` (symlinked as `.claude/skills` for Claude Code). Machine-specific notes go in the
 git-ignored `AGENTS.local.md`.
 
 ## Testing & CI
