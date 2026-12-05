@@ -1,12 +1,15 @@
 ---
 name: pr-self-review
 description: Self-review of ALL open changes on the branch (commits since main, staged, unstaged, untracked) before a pull request — routes every changed file to the project review skills that apply to it (UI skills only on client files, backend skills only on server files), runs the mechanical checks, reports findings and records a pass/fail stamp that the pre-PR hook requires. Use before `gh pr create`, when asked to self-review / review my changes / check the branch before a PR, or when the pre-PR hook blocked a PR.
+disable-model-invocation: true
 ---
 
 # PR self-review
 
-Runs before every PR (a Claude Code hook blocks `gh pr create` until it passes) and on
-demand (`/pr-self-review`, optional `--base <ref>`). Review only — do not edit code
+Manual only: the user starts it with `/pr-self-review` (optional `--base <ref>`); the
+model cannot auto-invoke it (`disable-model-invocation: true`). A Claude Code hook still
+blocks the agent's `gh pr create` until a review recorded a pass for HEAD — so the user
+runs this skill before the agent may open a PR. Review only — do not edit code
 unless the user asks; fixes come after the report.
 
 ## 1. Build the plan (never pick skills by hand)

@@ -12,12 +12,12 @@ the files it is about.
 
 ## How it is triggered
 
-- **Manually:** `/pr-self-review` in Claude Code; in Codex ask for "pr self-review"
-  (Codex reads the rule in root `AGENTS.md`).
+- **Manually only:** `/pr-self-review` in Claude Code (`disable-model-invocation: true` —
+  the model can't start it on its own); in Codex ask for "pr self-review".
 - **Before a PR (Claude Code):** `.claude/settings.json` registers `pre-pr-gate.sh` on
   every Bash call. On `gh pr create` it runs `route-skills.mjs --verify`; without a
   `pass` stamp for the current HEAD the command is blocked (exit 2) and the agent is
-  told to run the skill. Codex has no such hook — the AGENTS.md rule covers it.
+  told to ask the user to run `/pr-self-review`. Codex has no such hook — the AGENTS.md rule covers it.
 
 The stamp is `$(git rev-parse --git-path pr-self-review.json)` — inside `.git/`, so it is
 never committed and is per worktree.

@@ -59,7 +59,7 @@ if (flag("--verify")) {
     : stamp.head !== head
       ? `last self-review was for ${stamp.head.slice(0, 7)}, HEAD is ${head.slice(0, 7)}`
       : `last self-review result is "${stamp.result}"`;
-  console.error(`pr-self-review: ${why}. Run the pr-self-review skill (/pr-self-review) before opening a PR.`);
+  console.error(`pr-self-review: ${why}. Ask the user to run /pr-self-review (manual-only skill) before opening a PR.`);
   process.exit(flag("--hook") ? 2 : 1);
 }
 
