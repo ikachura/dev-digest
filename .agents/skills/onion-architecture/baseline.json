@@ -1,0 +1,31 @@
+{
+  "note": "Known onion violations; shrink, never grow. Regenerate with --update-baseline after FIXING one.",
+  "violations": [
+    "adapters/auth/local.ts -> ../../db/seed.js",
+    "modules/agents/helpers.ts -> ./repository.js",
+    "modules/polling/routes.ts -> ../../db/schema.js",
+    "modules/polling/routes.ts -> drizzle-orm",
+    "modules/pulls/routes.ts -> ../../db/schema.js",
+    "modules/pulls/routes.ts -> drizzle-orm",
+    "modules/repo-intel/pipeline/full.ts -> ../../../adapters/astgrep/index.js",
+    "modules/repo-intel/pipeline/full.ts -> ../../../adapters/codeindex/extract.js",
+    "modules/repo-intel/pipeline/incremental.ts -> ../../../adapters/astgrep/index.js",
+    "modules/repo-intel/pipeline/incremental.ts -> ../../../adapters/codeindex/extract.js",
+    "modules/repo-intel/pipeline/repo-map.ts -> ../../../adapters/tokenizer/index.js",
+    "modules/repo-intel/service.ts -> ../../adapters/astgrep/index.js",
+    "modules/repo-intel/service.ts -> ../../adapters/codeindex/extract.js",
+    "modules/repos/helpers.ts -> ../../db/schema.js",
+    "modules/reviews/diff-loader.ts -> ../../adapters/git/diff-parser.js",
+    "modules/reviews/diff-loader.ts -> ../../db/schema.js",
+    "modules/reviews/helpers.ts -> ./repository.js",
+    "modules/reviews/run-executor.ts -> ../../db/rows.js",
+    "modules/reviews/run-executor.ts -> ../../db/schema.js",
+    "modules/reviews/service.ts -> ../../db/rows.js",
+    "modules/settings/feature-models.ts -> ../../db/schema.js",
+    "modules/settings/feature-models.ts -> drizzle-orm",
+    "modules/settings/routes.ts -> ../../db/schema.js",
+    "modules/settings/routes.ts -> drizzle-orm",
+    "modules/workspace/routes.ts -> ../../db/schema.js",
+    "modules/workspace/routes.ts -> drizzle-orm"
+  ]
+}

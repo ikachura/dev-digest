@@ -2,6 +2,7 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
+import { useWhenLabel } from "./useWhenLabel";
 import { formatUsd } from "@/lib/format";
 import { Badge, Icon, CircularScore, type IconName } from "@devdigest/ui";
 import type { RunSummary, PrCommit, ReviewRecord, FindingRecord } from "@devdigest/shared";
@@ -111,6 +112,7 @@ export function RunHistory({
 }) {
   const t = useTranslations("prReview");
   const tf = useTranslations("findings");
+  const when = useWhenLabel();
   // Open (non-dismissed) findings per run, from data the page already has — no request.
   const findingsByRun = React.useMemo(() => {
     const m = new Map<string, FindingRecord[]>();
@@ -155,8 +157,8 @@ export function RunHistory({
               </span>
               <span style={{ fontSize: 11, color: "var(--text-muted)", flexShrink: 0 }}>{c.author}</span>
               {c.committed_at && (
-                <span style={{ fontSize: 11, color: "var(--text-muted)", flexShrink: 0 }}>
-                  {new Date(c.committed_at).toLocaleTimeString()}
+                <span style={{ fontSize: 11, color: "var(--text-muted)", flexShrink: 0 }} title={when(c.committed_at).title}>
+                  {when(c.committed_at).label}
                 </span>
               )}
             </div>
@@ -243,7 +245,7 @@ export function RunHistory({
               })()}
             </div>
             <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2, fontSize: 11, color: "var(--text-muted)", flexShrink: 0 }}>
-              {r.ran_at && <span>{new Date(r.ran_at).toLocaleTimeString()}</span>}
+              {r.ran_at && <span title={when(r.ran_at).title}>{when(r.ran_at).label}</span>}
               {settled && (
                 <span
                   className="mono tnum"

@@ -232,7 +232,7 @@ export default async function pullsRoutes(appBase: FastifyInstance) {
     const [repo] = await container.db
       .select()
       .from(t.repos)
-      .where(eq(t.repos.id, pr.repoId));
+      .where(and(eq(t.repos.workspaceId, workspaceId), eq(t.repos.id, pr.repoId)));
     if (!repo) throw new NotFoundError('Repo not found');
 
     // Local-first: refresh detail from GitHub when a token is configured;
@@ -324,7 +324,10 @@ export default async function pullsRoutes(appBase: FastifyInstance) {
       .from(t.pullRequests)
       .where(and(eq(t.pullRequests.workspaceId, workspaceId), eq(t.pullRequests.id, id)));
     if (!pr) throw new NotFoundError('Pull request not found');
-    const [repo] = await container.db.select().from(t.repos).where(eq(t.repos.id, pr.repoId));
+    const [repo] = await container.db
+      .select()
+      .from(t.repos)
+      .where(and(eq(t.repos.workspaceId, workspaceId), eq(t.repos.id, pr.repoId)));
     if (!repo) throw new NotFoundError('Repo not found');
     return { pr, repo };
   }

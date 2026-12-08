@@ -8,8 +8,9 @@ import type {
   Provider,
   ReviewStrategy,
 } from '@devdigest/shared';
-import { AgentsRepository } from './repository.js';
-import { toAgentDto, toAgentVersionDto } from './helpers.js';
+import { NotFoundError } from '../../platform/errors.js';
+import { AgentsRepository, type AgentRow } from './repository.js';
+import { toAgentDto, toAgentVersionDto, toPromptSkills } from './helpers.js';
 
 /**
  * A2 — agents service. Business logic for the Agents tab + Agent Editor.
@@ -57,12 +58,18 @@ export class AgentsService {
 
   async list(workspaceId: string): Promise<Agent[]> {
     const rows = await this.repo.list(workspaceId);
-    return rows.map(toAgentDto);
+    const counts = await this.repo.skillCounts(rows.map((r) => r.id));
+    return rows.map((r) => toAgentDto(r, counts.get(r.id) ?? 0));
   }
 
   async get(workspaceId: string, id: string): Promise<Agent | undefined> {
     const row = await this.repo.getById(workspaceId, id);
-    return row ? toAgentDto(row) : undefined;
+    return row ? this.withSkillCount(row) : undefined;
+  }
+
+  private async withSkillCount(row: AgentRow): Promise<Agent> {
+    const counts = await this.repo.skillCounts([row.id]);
+    return toAgentDto(row, counts.get(row.id) ?? 0);
   }
 
   /** Delete an agent (and its versions/skill-links, via cascade). */
@@ -85,7 +92,7 @@ export class AgentsService {
       enabled: input.enabled,
       createdBy: userId ?? null,
     });
-    return toAgentDto(row);
+    return toAgentDto(row, 0);
   }
 
   async update(
@@ -105,7 +112,7 @@ export class AgentsService {
       ...(patch.repo_intel !== undefined ? { repoIntel: patch.repo_intel } : {}),
       ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
     });
-    return row ? toAgentDto(row) : undefined;
+    return row ? this.withSkillCount(row) : undefined;
   }
 
   /**
@@ -142,6 +149,16 @@ export class AgentsService {
   }
 
   /**
+   * The skill texts for an agent's review prompt: linked skills in link order,
+   * globally disabled ones dropped, each formatted by `formatSkill`. Empty when
+   * nothing is linked — the caller then omits the prompt section entirely.
+   * The caller has already resolved the agent inside its workspace.
+   */
+  async promptSkills(agentId: string): Promise<string[]> {
+    return toPromptSkills(await this.repo.linkedSkills(agentId));
+  }
+
+  /**
    * Set / reorder the agent's linked skills. If `skillIds` is provided, replaces
    * the whole set in that order. Returns the resulting ordered links.
    */
@@ -152,8 +169,17 @@ export class AgentsService {
   ): Promise<AgentSkillLink[] | undefined> {
     const agent = await this.repo.getById(workspaceId, agentId);
     if (!agent) return undefined;
+    await this.assertSkillsInWorkspace(workspaceId, skillIds);
     await this.repo.setSkills(agentId, skillIds);
     return this.skillLinks(agentId);
+  }
+
+  /** Reject skill ids that don't belong to the workspace (404, same as unknown). */
+  private async assertSkillsInWorkspace(workspaceId: string, skillIds: string[]): Promise<void> {
+    const unique = [...new Set(skillIds)];
+    const found = await this.repo.skillIdsInWorkspace(workspaceId, unique);
+    const missing = unique.filter((id) => !found.has(id));
+    if (missing.length > 0) throw new NotFoundError('Skill not found', { skill_ids: missing });
   }
 
   /** Link a single skill (append or set order) — additive to existing links. */
@@ -165,6 +191,7 @@ export class AgentsService {
   ): Promise<AgentSkillLink[] | undefined> {
     const agent = await this.repo.getById(workspaceId, agentId);
     if (!agent) return undefined;
+    await this.assertSkillsInWorkspace(workspaceId, [skillId]);
     const existing = await this.repo.linkedSkills(agentId);
     const resolvedOrder = order ?? existing.length;
     await this.repo.linkSkill(agentId, skillId, resolvedOrder);

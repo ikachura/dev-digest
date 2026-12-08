@@ -8,6 +8,8 @@ Entry format: `- YYYY-MM-DD — <insight> (<file:line>)`. Written via /engineeri
 ## What Doesn't Work
 - 2026-11-22 — `qc.invalidateQueries(["pulls"])` after a run / accept / dismiss does NOT refetch an INACTIVE (off-screen) query — it only marks it stale, so returning to the PR list renders the old Cost/Findings and swaps them ~1s later (visible flicker). Use `refreshPullsLists(qc)` (`refetchType: "all"`) for derived list data (src/lib/hooks/core.ts:111)
 
+- 2026-12-05 — A RUNTIME import (zod schema/enum) from the `@devdigest/shared` barrel breaks `next dev` with "Can't resolve './contracts/findings.js'" (the barrel re-exports with `.js` specifiers; vitest and tsc resolve them, Next's webpack does not) — every page 500s. Type-only imports are fine; for values import the contract file directly: `@devdigest/shared/contracts/knowledge` (src/app/skills/helpers.ts:1)
+
 ## Codebase Patterns
 - 2026-11-22 — `FindingCard` reads `defaultExpanded` only on mount (`useState(defaultExpanded)`), and cards are keyed by `f.id`; after filtering, the new first card stays collapsed unless the filter is part of the key — `key={`${severity ?? "all"}:${f.id}`}` (src/app/repos/[repoId]/pulls/[number]/_components/FindingsPanel/FindingsPanel.tsx:90)
 - 2026-11-22 — Floating UI over the PR list must render through a portal with `position: fixed`: the list container has `overflow: hidden` (src/app/repos/[repoId]/pulls/styles.ts:29). A capture-phase `scroll` listener on window also fires for the popover's OWN list — ignore events whose target is inside the panel, add `overscroll-behavior: contain`, and reposition on page scroll instead of closing (src/components/findings/FindingsPopover/FindingsPopover.tsx:99)

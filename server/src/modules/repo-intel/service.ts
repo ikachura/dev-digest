@@ -19,6 +19,7 @@
  */
 import type { CodeSymbol, RepoRef } from '@devdigest/shared';
 import type { Container } from '../../platform/container.js';
+import { NotFoundError } from '../../platform/errors.js';
 import { extractEndpoints } from '../../adapters/codeindex/extract.js';
 import {
   parseImports,
@@ -169,6 +170,16 @@ export class RepoIntelService implements RepoIntel {
    * The handlers swallow the IndexResult on purpose — JobRunner expects
    * `Promise<void>`. Status/progress is observable via `repo_index_state`.
    */
+  /**
+   * Tenancy guard for the HTTP routes: the indexer itself is tenant-agnostic
+   * (keyed by repoId), so callers must prove the repo is in their workspace.
+   */
+  async assertRepoInWorkspace(workspaceId: string, repoId: string): Promise<void> {
+    if (!(await this.repo.repoInWorkspace(workspaceId, repoId))) {
+      throw new NotFoundError('Repo not found');
+    }
+  }
+
   registerIndexJobHandlers(): void {
     this.container.jobs.register(INDEX_JOB_KIND, async (payload) => {
       await this.indexRepo((payload as IndexPayload).repoId);

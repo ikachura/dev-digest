@@ -1,9 +1,10 @@
 /* hooks/agents.ts — React Query hooks for the A2 Agents tab + Agent Editor. */
 "use client";
 
+import React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
-import type { Agent, ModelInfo, Provider, ReviewStrategy } from "@devdigest/shared";
+import type { Agent, AgentSkillLink, ModelInfo, Provider, ReviewStrategy } from "@devdigest/shared";
 
 export function useAgents() {
   return useQuery({
@@ -87,5 +88,64 @@ export function useProviderModels(provider: Provider | null | undefined) {
     queryFn: () => api.get<ModelInfo[]>(`/providers/${provider}/models`),
     enabled: !!provider,
     staleTime: 5 * 60_000,
+  });
+}
+
+/** Skills linked to an agent, ordered by `order` (= their order in the prompt). */
+export function useAgentSkills(id: string | null | undefined) {
+  return useQuery({
+    queryKey: ["agent-skills", id],
+    queryFn: () => api.get<AgentSkillLink[]>(`/agents/${id}/skills`),
+    enabled: !!id,
+  });
+}
+
+interface SetAgentSkillsContext {
+  prev: AgentSkillLink[] | undefined;
+  seq: number;
+}
+
+/**
+ * Replace an agent's linked skills with the full ordered list `skill_ids`.
+ * Optimistic: the `["agent-skills", id]` cache shows the new list at once.
+ * Latest list wins: requests share a mutation scope so they reach the server in
+ * order, and only the most recent call may write the server reply back or roll
+ * the cache back on error (an older failure is superseded by the newer list).
+ * The global error toast is skipped (`meta.skipGlobalErrorToast`); `onError`
+ * runs for the latest failed save (after the rollback), even if the caller has
+ * unmounted meanwhile — use it for a specific "changes reverted" toast.
+ */
+export function useSetAgentSkills(id: string, opts: { onError?: (err: Error) => void } = {}) {
+  const qc = useQueryClient();
+  const latest = React.useRef(0);
+  const key = ["agent-skills", id];
+  return useMutation<AgentSkillLink[], Error, string[], SetAgentSkillsContext>({
+    mutationFn: (skill_ids) => api.post<AgentSkillLink[]>(`/agents/${id}/skills`, { skill_ids }),
+    scope: { id: `agent-skills:${id}` },
+    meta: { skipGlobalErrorToast: true },
+    onMutate: async (skill_ids) => {
+      const seq = ++latest.current;
+      const prev = qc.getQueryData<AgentSkillLink[]>(key);
+      // Write synchronously (before any await) so the list never flashes the old
+      // order; cancelling afterwards is safe — a manual write becomes the state a
+      // cancelled fetch reverts to, so an in-flight GET can't overwrite it.
+      qc.setQueryData<AgentSkillLink[]>(
+        key,
+        skill_ids.map((skill_id, order) => ({ agent_id: id, skill_id, order })),
+      );
+      await qc.cancelQueries({ queryKey: key });
+      return { prev, seq };
+    },
+    onError: (err, _ids, ctx) => {
+      if (!ctx || ctx.seq !== latest.current) return; // superseded by a newer list
+      qc.setQueryData(key, ctx.prev);
+      opts.onError?.(err);
+    },
+    onSuccess: (data, _ids, ctx) => {
+      if (ctx.seq === latest.current) qc.setQueryData(key, data);
+      // skill_count on the agent list/card and the agent itself.
+      qc.invalidateQueries({ queryKey: ["agents"] });
+      qc.invalidateQueries({ queryKey: ["agent", id] });
+    },
   });
 }

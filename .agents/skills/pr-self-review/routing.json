@@ -1,0 +1,87 @@
+{
+  "$comment": "Which review skill applies to which changed files. A skill gets a file when the path matches one of `paths` AND none of `exclude`; if `contains` is set, the file content must also match that regex. Skills not listed here are never used for review. Globs: ** = any dirs, * = any chars except /, {a,b} = alternatives.",
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/.next/**",
+    "**/pnpm-lock.yaml",
+    "**/package-lock.json",
+    "server/src/db/migrations/meta/**",
+    "agent-runner/dist/**"
+  ],
+  "skills": {
+    "frontend-architecture": {
+      "scope": "ui",
+      "paths": ["client/src/**/*.{ts,tsx}", "client/messages/**/*.json"],
+      "exclude": ["client/src/vendor/shared/**"]
+    },
+    "react-best-practices": {
+      "scope": "ui",
+      "paths": ["client/src/**/*.tsx", "client/src/lib/hooks/**/*.ts", "client/src/**/use*.ts"],
+      "exclude": ["client/src/**/*.test.tsx", "client/src/**/*.test.ts"]
+    },
+    "next-best-practices": {
+      "scope": "ui",
+      "paths": ["client/src/app/**/*.tsx", "client/src/app/**/route.ts", "client/src/middleware.ts", "client/next.config.*"],
+      "exclude": ["client/src/**/*.test.tsx", "client/src/**/*.test.ts"]
+    },
+    "react-testing-library": {
+      "scope": "ui",
+      "paths": ["client/src/**/*.test.{ts,tsx}", "client/test/**/*.{ts,tsx}", "client/vitest.*"]
+    },
+    "onion-architecture": {
+      "scope": "backend",
+      "paths": ["server/src/**/*.ts"],
+      "exclude": ["server/src/vendor/shared/**", "server/src/db/migrations/**"]
+    },
+    "fastify-best-practices": {
+      "scope": "backend",
+      "paths": ["server/src/app.ts", "server/src/server.ts", "server/src/platform/**/*.ts", "server/src/modules/**/routes.ts", "server/src/modules/_shared/**/*.ts"]
+    },
+    "drizzle-orm-patterns": {
+      "scope": "backend",
+      "paths": ["server/src/db/**/*.ts", "server/src/modules/**/repository.ts", "server/src/modules/**/repository/**/*.ts", "server/src/**/*.repo.ts", "server/drizzle.config.*"],
+      "exclude": ["server/src/db/migrations/**"]
+    },
+    "postgresql-table-design": {
+      "scope": "backend",
+      "paths": ["server/src/db/schema*.ts", "server/src/db/schema/**/*.ts", "server/src/db/migrations/*.sql"]
+    },
+    "zod": {
+      "scope": "shared",
+      "paths": ["server/src/vendor/shared/**/*.ts", "client/src/vendor/shared/**/*.ts", "server/src/**/*.ts", "client/src/**/*.{ts,tsx}", "reviewer-core/src/**/*.ts"],
+      "contains": "from ['\"]zod['\"]|\\bz\\.(object|string|enum|array|union|infer)\\b"
+    },
+    "security": {
+      "scope": "shared",
+      "paths": [
+        "server/src/adapters/**/*.ts",
+        "server/src/app.ts",
+        "server/src/server.ts",
+        "server/src/modules/**/routes.ts",
+        "server/src/modules/settings/**/*.ts",
+        "reviewer-core/src/prompt.ts",
+        "client/src/lib/api.ts",
+        "client/next.config.*",
+        ".github/workflows/**",
+        "scripts/**"
+      ]
+    },
+    "typescript-expert": {
+      "scope": "shared",
+      "paths": ["**/tsconfig*.json", "**/*.d.ts", "**/package.json", "reviewer-core/src/**/*.ts"],
+      "exclude": [".agents/skills/**"]
+    },
+    "mermaid-diagram": {
+      "scope": "docs",
+      "paths": ["**/*.md"],
+      "exclude": [".agents/skills/**"],
+      "contains": "```mermaid"
+    }
+  },
+  "checks": {
+    "$comment": "Mechanical checks run by route-skills.mjs --checks when a file under `when` changed.",
+    "onion": { "when": ["server/src/**"], "cmd": "node .agents/skills/onion-architecture/scripts/check-onion.mjs" },
+    "shared-sync": { "when": ["server/src/vendor/shared/**", "client/src/vendor/shared/**"], "cmd": "bash scripts/check-shared-sync.sh" }
+  }
+}

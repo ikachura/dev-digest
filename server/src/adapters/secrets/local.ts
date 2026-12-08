@@ -1,5 +1,6 @@
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
+import { randomBytes } from 'node:crypto';
 import type { SecretsProvider, SecretKey } from '@devdigest/shared';
 
 /**
@@ -44,7 +45,26 @@ export class LocalSecretsProvider implements SecretsProvider {
   async set(key: SecretKey, value: string): Promise<void> {
     const data = await this.load();
     data[key as string] = value;
-    await mkdir(dirname(this.filePath), { recursive: true });
-    await writeFile(this.filePath, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600 });
+    const dir = dirname(this.filePath);
+    // A directory created here gets 0700. `mode` is ignored for an existing one,
+    // so tighten the app's own `~/.devdigest` explicitly — but never chmod a
+    // user-chosen parent such as $HOME.
+    const created = await mkdir(dir, { recursive: true, mode: 0o700 });
+    if (!created && basename(dir) === '.devdigest') await chmod(dir, 0o700);
+    // Atomic replace: write a temp file in the SAME directory (rename is only
+    // atomic within one filesystem), then rename over the target — a crash
+    // mid-write never leaves a truncated secrets.json behind.
+    const tmp = join(dir, `.${basename(this.filePath)}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`);
+    try {
+      // 'wx': the temp name must not exist (never follow/overwrite a planted path).
+      await writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
+      // `mode` is masked by umask: enforce it. rename() keeps the mode, so the
+      // final secrets.json is 0600 too.
+      await chmod(tmp, 0o600);
+      await rename(tmp, this.filePath);
+    } catch (err) {
+      await rm(tmp, { force: true });
+      throw err;
+    }
   }
 }

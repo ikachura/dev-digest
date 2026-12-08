@@ -1,0 +1,58 @@
+import type { CSSProperties } from "react";
+
+/** Co-located styles for SkillCard. */
+export const s = {
+  card: (active: boolean, enabled: boolean): CSSProperties => ({
+    padding: 12,
+    borderRadius: 8,
+    cursor: "pointer",
+    border: "1px solid " + (active ? "var(--accent)" : "var(--border)"),
+    background: active ? "var(--bg-hover)" : "var(--bg-elevated)",
+    opacity: enabled ? 1 : 0.6,
+    display: "flex",
+    flexDirection: "column",
+    gap: 8,
+  }),
+  headerRow: { display: "flex", alignItems: "center", gap: 8 } satisfies CSSProperties,
+  icon: (color: string): CSSProperties => ({ color, flexShrink: 0 }),
+  name: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 13.5,
+    fontWeight: 600,
+    textAlign: "left",
+    background: "none",
+    border: "none",
+    padding: 0,
+    color: "var(--text-primary)",
+    cursor: "pointer",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  } satisfies CSSProperties,
+  description: {
+    fontSize: 12.5,
+    color: "var(--text-muted)",
+    lineHeight: 1.4,
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  } satisfies CSSProperties,
+  metaRow: { display: "flex", alignItems: "center", gap: 10 } satisfies CSSProperties,
+  source: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 5,
+    fontSize: 12,
+    color: "var(--text-muted)",
+  } satisfies CSSProperties,
+  footer: {
+    display: "flex",
+    alignItems: "center",
+    gap: 5,
+    fontSize: 12,
+    color: "var(--text-secondary)",
+    borderTop: "1px solid var(--border)",
+    paddingTop: 8,
+  } satisfies CSSProperties,
+} as const;

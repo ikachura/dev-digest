@@ -1,6 +1,6 @@
 /** Output-language check + one-shot repair (HW1 output-language policy). */
 import { describe, it, expect } from 'vitest';
-import type { LLMProvider, Review, StructuredResult } from '@devdigest/shared';
+import type { LLMProvider, Review, StructuredRequest, StructuredResult } from '@devdigest/shared';
 import { MockGitClient } from '../../server/src/adapters/mocks.js';
 import { isOffLanguage, translateReviewProse } from '../src/review/language.js';
 import { reviewPullRequest } from '../src/index.js';
@@ -60,7 +60,7 @@ function provider(first: Review, prose?: unknown | Error) {
   const calls: string[] = [];
   const llm: LLMProvider = {
     id: 'openrouter',
-    async completeStructured<T>(req): Promise<StructuredResult<T>> {
+    async completeStructured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
       calls.push(req.schemaName);
       if (req.schemaName === 'ReviewProse') {
         if (prose instanceof Error) throw prose;

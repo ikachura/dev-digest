@@ -117,6 +117,12 @@
   "timeline": {
     "goToReview": "Jump to this run’s findings below",
     "openTrace": "Open run trace & logs",
-    "deleteRun": "Delete run"
+    "deleteRun": "Delete run",
+    "when": {
+      "today": "Today, {time}",
+      "yesterday": "Yesterday, {time}",
+      "daysAgo": "{days} days ago, {time}",
+      "date": "{date}, {time}"
+    }
   }
 }

@@ -170,10 +170,23 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       });
       return;
     }
-    app.log.error(err);
+    // Unknown error. Fastify's own 4xx errors (bad JSON, payload too large, …)
+    // carry a safe statusCode + message; anything >= 500 may leak internals
+    // (SQL, file paths, stack hints) — log the real error, send a generic one.
     const e = err as { statusCode?: number; message?: string };
-    reply.status(e.statusCode ?? 500).send({
-      error: { code: 'internal_error', message: e.message ?? 'Internal error' },
+    const status =
+      typeof e.statusCode === 'number' && e.statusCode >= 400 && e.statusCode < 600
+        ? e.statusCode
+        : 500;
+    if (status >= 500) {
+      app.log.error({ err }, 'unhandled error');
+      reply.status(status).send({ error: { code: 'internal_error', message: 'Internal error' } });
+      return;
+    }
+    // A client error (bad JSON, 413, 429 from rate-limit…) — not a server fault.
+    app.log.warn({ err }, 'request error');
+    reply.status(status).send({
+      error: { code: 'request_error', message: e.message ?? 'Bad request' },
     });
   });
 

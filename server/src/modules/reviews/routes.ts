@@ -23,13 +23,18 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
 
   // ---- Run a review (manual trigger) -------------------------------
   // Tight per-route limit: each call can fan out to expensive LLM runs.
-  // Body stays a tolerant manual parse (both fields optional; empty body is OK).
+  // Body validated by the route schema (both fields optional; `{}` is valid).
+  // `.nullish()`: Fastify hands a bodiless POST to the validator as `null`
+  // (not `undefined`, so `.default({})` wouldn't fire) — accept it as `{}`.
   app.post(
     '/pulls/:id/review',
-    { schema: { params: IdParams }, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    {
+      schema: { params: IdParams, body: RunRequest.nullish() },
+      config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+    },
     async (req) => {
     const { workspaceId } = await getContext(container, req);
-    const body = RunRequest.parse(req.body ?? {});
+    const body = req.body ?? {};
     const targets = await service.resolveTargets(workspaceId, {
       ...(body.agentId !== undefined ? { agentId: body.agentId } : {}),
       ...(body.all !== undefined ? { all: body.all } : {}),
@@ -49,8 +54,16 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
     '/runs/:id/events',
     { schema: { params: IdParams }, config: { rateLimit: false } },
     async (req, reply) => {
-    await getContext(container, req);
+    const { workspaceId } = await getContext(container, req);
     const runId = req.params.id;
+    // 404 for a run outside the workspace; 'ended' when the run is no longer
+    // running and its in-memory buffer was already evicted — end the stream
+    // immediately instead of waiting forever for a `done` that never comes.
+    const state = await service.runStreamState(workspaceId, runId);
+    if (state === 'ended') {
+      reply.sse((async function* () {})());
+      return;
+    }
 
     reply.sse(
       (async function* () {
@@ -59,10 +72,13 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
         let resolve: (() => void) | null = null;
         let done = false;
 
-        const unsubscribe = container.runBus.subscribe(runId, (e) => {
+        // subscribeIfKnown: the buffer may have been evicted since the state
+        // check above — never re-create state (that stream would hang forever).
+        const unsubscribe = container.runBus.subscribeIfKnown(runId, (e) => {
           queue.push(e);
           resolve?.();
         });
+        if (!unsubscribe) return;
         const offDone = container.runBus.onDone(runId, () => {
           done = true;
           resolve?.();
@@ -112,15 +128,15 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
 
   // ---- Cancel an in-flight run --------------------------------------------
   app.post('/runs/:id/cancel', { schema: { params: IdParams } }, async (req) => {
-    await getContext(container, req);
-    await service.cancelRun(req.params.id);
+    const { workspaceId } = await getContext(container, req);
+    await service.cancelRun(workspaceId, req.params.id);
     return { ok: true };
   });
 
   // ---- Run trace (single document; A5 enriches with multi-agent/stats) ----
   app.get('/runs/:id/trace', { schema: { params: IdParams } }, async (req) => {
-    await getContext(container, req);
-    const trace = await service.getRunTrace(req.params.id);
+    const { workspaceId } = await getContext(container, req);
+    const trace = await service.getRunTrace(workspaceId, req.params.id);
     if (!trace) throw new NotFoundError('Run trace not found');
     return trace;
   });

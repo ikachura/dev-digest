@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatUsd } from "./format";
+import { dayBucket, formatUsd } from "./format";
 
 describe("formatUsd", () => {
   it.each([
@@ -34,5 +34,27 @@ describe("formatUsd", () => {
     expect(formatUsd(1.5, { estimated: true })).toBe("~$1.50");
     expect(formatUsd(null, { estimated: true })).toBe("—");
     expect(formatUsd(0.014, { estimated: false })).toBe("$0.0140");
+  });
+});
+
+describe("dayBucket", () => {
+  const now = new Date(2026, 11, 8, 0, 10); // Dec 8 2026, 00:10 local
+  const at = (m: number, d: number, h = 12, y = 2026) => new Date(y, m, d, h);
+
+  it.each([
+    ["earlier today", at(11, 8, 0), { kind: "today" }],
+    ["future (clock skew)", at(11, 8, 23), { kind: "today" }],
+    ["23:50 yesterday is yesterday, not today", new Date(2026, 11, 7, 23, 50), { kind: "yesterday" }],
+    ["2 days ago", at(11, 6), { kind: "daysAgo", days: 2 }],
+    ["6 days ago", at(11, 2), { kind: "daysAgo", days: 6 }],
+    ["a week ago → date", at(11, 1), { kind: "thisYear" }],
+    ["Jan 1 same year", at(0, 1), { kind: "thisYear" }],
+    ["last year", at(10, 22, 12, 2025), { kind: "olderYear" }],
+  ])("%s", (_label, date, expected) => {
+    expect(dayBucket(date, now)).toEqual(expected);
+  });
+
+  it("year boundary: Dec 31 seen on Jan 1 is yesterday", () => {
+    expect(dayBucket(new Date(2026, 11, 31, 20), new Date(2027, 0, 1, 9))).toEqual({ kind: "yesterday" });
   });
 });

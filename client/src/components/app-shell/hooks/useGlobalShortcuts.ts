@@ -1,8 +1,8 @@
 "use client";
 
 import React from "react";
-import { useRouter } from "next/navigation";
 import { NAV, SETTINGS_ITEM, resolveHref } from "@devdigest/ui";
+import { useGuardedRouter } from "../../../lib/navigation-guard";
 import { useActiveRepo } from "../../../lib/repo-context";
 import { G_NAV_TIMEOUT_MS } from "../constants";
 import { isTextInput } from "../helpers";
@@ -17,7 +17,7 @@ interface GlobalShortcutHandlers {
  * palette, `?` opens shortcuts help, and `g`-then-key navigates to a section.
  */
 export function useGlobalShortcuts({ onOpenPalette, onOpenHelp }: GlobalShortcutHandlers): void {
-  const router = useRouter();
+  const router = useGuardedRouter();
   const { repoId } = useActiveRepo();
 
   React.useEffect(() => {

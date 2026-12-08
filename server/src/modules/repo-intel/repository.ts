@@ -133,6 +133,15 @@ export interface ResolvedCallerRow {
 export class RepoIntelRepository {
   constructor(private db: Db) {}
 
+  /** Whether the repo exists in the workspace (tenancy check for HTTP routes). */
+  async repoInWorkspace(workspaceId: string, repoId: string): Promise<boolean> {
+    const [row] = await this.db
+      .select({ id: t.repos.id })
+      .from(t.repos)
+      .where(and(eq(t.repos.workspaceId, workspaceId), eq(t.repos.id, repoId)));
+    return !!row;
+  }
+
   async getRepoBasics(repoId: string): Promise<RepoBasics | null> {
     const [row] = await this.db
       .select({

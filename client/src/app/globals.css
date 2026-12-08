@@ -22,3 +22,43 @@
     transform: translateY(0);
   }
 }
+
+/* Skill markdown preview (Skills page Preview tab + import modal): restore
+   block spacing / list markers that the base reset removes. */
+.dd-skill-md h1,
+.dd-skill-md h2,
+.dd-skill-md h3,
+.dd-skill-md h4 {
+  font-weight: 700;
+  margin: 18px 0 8px;
+  line-height: 1.3;
+}
+.dd-skill-md h1 { font-size: 1.45em; }
+.dd-skill-md h2 { font-size: 1.25em; }
+.dd-skill-md h3 { font-size: 1.1em; }
+.dd-skill-md > div > :first-child { margin-top: 0; }
+.dd-skill-md ul,
+.dd-skill-md ol {
+  margin: 0 0 10px;
+  padding-left: 22px;
+}
+.dd-skill-md ul { list-style: disc; }
+.dd-skill-md ol { list-style: decimal; }
+.dd-skill-md li { margin: 2px 0; }
+.dd-skill-md pre {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--bg-hover);
+  overflow-x: auto;
+}
+.dd-skill-md pre code { padding: 0; background: transparent; }
+.dd-skill-md blockquote {
+  margin: 0 0 10px;
+  padding-left: 12px;
+  border-left: 3px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+.dd-skill-md table { border-collapse: collapse; margin: 0 0 10px; }
+.dd-skill-md th,
+.dd-skill-md td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; }
