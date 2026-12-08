@@ -59,6 +59,29 @@ export class SkillsService {
   }
 
   /**
+   * Create a skill produced by the Conventions Extractor: type `convention`,
+   * source `extracted`, with the evidence file paths it was built from. Not
+   * reachable through `POST /skills` (its `source` stays manual | imported_url).
+   */
+  async createExtracted(
+    workspaceId: string,
+    body: { name: string; description: string; body: string },
+    evidenceFiles: string[],
+  ): Promise<Skill> {
+    await this.assertNameFree(workspaceId, body.name);
+    return this.repo.insert({
+      workspaceId,
+      name: body.name,
+      description: body.description,
+      type: 'convention',
+      source: 'extracted',
+      body: body.body,
+      enabled: true,
+      evidenceFiles,
+    });
+  }
+
+  /**
    * Update; only a changed body bumps the version (+ snapshot). Returns null when
    * the skill is absent / in another workspace. Rename onto a taken name → 409.
    */

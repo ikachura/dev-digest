@@ -199,6 +199,9 @@ export const CommunitySkill = z.object({
 export type CommunitySkill = z.infer<typeof CommunitySkill>;
 
 // ---- Conventions ----
+export const ConventionStatus = z.enum(['pending', 'accepted', 'rejected']);
+export type ConventionStatus = z.infer<typeof ConventionStatus>;
+
 export const ConventionCandidate = z.object({
   id: z.string(),
   rule: z.string(),
@@ -206,8 +209,48 @@ export const ConventionCandidate = z.object({
   evidence_snippet: z.string(),
   confidence: z.number().min(0).max(1),
   accepted: z.boolean(),
+  // HW2 — review decision (`accepted` mirrors status === 'accepted'), the evidence
+  // line range located by code, and when the candidate was extracted.
+  status: ConventionStatus.optional(),
+  evidence_start_line: z.number().int().nullish(),
+  evidence_end_line: z.number().int().nullish(),
+  created_at: z.string().nullish(),
 });
 export type ConventionCandidate = z.infer<typeof ConventionCandidate>;
+
+/** GET /repos/:id/conventions */
+export const ConventionList = z.object({
+  items: z.array(ConventionCandidate),
+  last_scan_at: z.string().nullable(),
+});
+export type ConventionList = z.infer<typeof ConventionList>;
+
+/** POST /repos/:id/conventions/extract */
+export const ExtractConventionsResult = z.object({
+  items: z.array(ConventionCandidate),
+  last_scan_at: z.string().nullable(),
+  sampled_files: z.array(z.string()),
+  /** Candidates dropped by code: evidence not found, or a duplicate rule. */
+  dropped: z.number().int().nonnegative(),
+});
+export type ExtractConventionsResult = z.infer<typeof ExtractConventionsResult>;
+
+/** PATCH /repos/:id/conventions/:conventionId */
+export const UpdateConventionBody = z
+  .object({
+    rule: z.string().trim().min(1).max(500).optional(),
+    status: ConventionStatus.optional(),
+  })
+  .refine((b) => b.rule !== undefined || b.status !== undefined, {
+    message: 'Provide rule and/or status',
+  });
+export type UpdateConventionBody = z.infer<typeof UpdateConventionBody>;
+
+/** POST /repos/:id/conventions/skill — a `convention` skill (source `extracted`). */
+export const CreateConventionSkillBody = SkillInput.omit({ type: true }).extend({
+  convention_ids: z.array(z.string().uuid()).min(1).max(100),
+});
+export type CreateConventionSkillBody = z.infer<typeof CreateConventionSkillBody>;
 
 // ---- Agents ----
 // 'openrouter' routes through the OpenAI-compatible API (OpenAIProvider with a

@@ -10,7 +10,7 @@ describe("sidebar nav", () => {
   it("has a SKILLS LAB section with Skills (g s) and Agents; Pull Requests stays under WORKSPACE", () => {
     expect(NAV.map((g) => [g.section, g.items.map((i) => i.key)])).toEqual([
       ["WORKSPACE", ["pulls"]],
-      ["SKILLS LAB", ["skills", "agents"]],
+      ["SKILLS LAB", ["skills", "agents", "conventions"]],
     ]);
     expect(NAV[1]!.items[0]).toMatchObject({ href: "/skills", icon: "Sparkles", gKey: "s" });
     expect(SHORTCUTS.some((s) => s.keys === "g s" && s.label === "Go to Skills")).toBe(true);

@@ -17,11 +17,13 @@ Entry format: `- YYYY-MM-DD — <insight> (<file:line>)`. Written via /engineeri
 
 ## Tool & Library Notes
 - 2026-11-22 — In the Claude Code browser pane `document.hasFocus()` is false, so `el.focus()` fires no focus events; verify focus-driven UI by dispatching `focusin`/`focus` (React's `onFocus` listens to `focusin`) or rely on the RTL test (src/components/findings/FindingsPopover/FindingsPopover.test.tsx)
+- 2026-12-08 — next-intl `format.relativeTime(date)` without a `now` throws/logs `ENVIRONMENT_FALLBACK` (no global `now` configured in this app) — pass it explicitly: `format.relativeTime(date, new Date())` (src/app/repos/[repoId]/conventions/_components/ConventionsView/ConventionsView.tsx:57)
 
 ## Recurring Errors & Fixes
 - 2026-11-22 — Pre-existing React warning "Updating borderColor borderLeftColor" whenever a card's focus changes (j/k or filter): `FindingCard/styles.ts` mixes the `borderColor` shorthand with `borderLeftColor`; not fixed in HW1 (task forbids touching FindingCard) — fix by using per-side longhands (src/app/repos/[repoId]/pulls/[number]/_components/FindingCard/styles.ts:10)
 
 ## Session Notes
 - 2026-11-22 — HW1 severity counters + iteration 2 (Timeline/PR-list severity icons with popover, Score aligned with Findings). `/engineering-insights` did NOT trigger on its own during the session; invoked manually at Completion (specs/hw1-severity-counters.md)
+- 2026-12-08 — HW2 Conventions page (`/repos/:repoId/conventions`, cards with accept/reject/edit, CreateSkillModal with per-convention checkboxes) + sidebar entry (specs/hw2-conventions-extractor.md)
 
 ## Open Questions

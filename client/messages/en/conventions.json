@@ -15,12 +15,52 @@
       "body": "Scan the repo to surface house-rules — naming, error handling, structure — each backed by evidence you can turn into a Skill.",
       "cta": "Run extraction"
     },
-    "candidateCount": "{count, plural, one {# candidate} other {# candidates}} · grounded against sampled files"
+    "candidateCount": "{count, plural, one {# candidate} other {# candidates}} · grounded against sampled files",
+    "lastScan": "last scan {when}",
+    "scanSummary": "Analysed {files, plural, one {# file} other {# files}} · {dropped, plural, =0 {no candidates dropped} one {# candidate dropped (no evidence or duplicate)} other {# candidates dropped (no evidence or duplicate)}}",
+    "acceptedCount": "{accepted} of {total} accepted",
+    "createSkill": "Create skill",
+    "allDecided": "All candidates reviewed",
+    "skillCreated": "Skill “{name}” created.",
+    "openSkills": "Open in Skills"
   },
   "card": {
     "confidence": "Confidence",
+    "accept": "Accept",
     "accepted": "Accepted",
     "accepting": "Accepting…",
-    "acceptAsSkill": "Accept as Skill"
+    "reject": "Reject",
+    "rejected": "Rejected",
+    "acceptAsSkill": "Accept as Skill",
+    "edit": "Edit rule",
+    "ruleLabel": "Rule",
+    "save": "Save",
+    "cancel": "Cancel",
+    "copy": "Copy snippet",
+    "copied": "Snippet copied",
+    "openOnGithub": "Open {file} on GitHub"
+  },
+  "modal": {
+    "title": "Create skill from conventions",
+    "subtitle": "Saved as a convention skill (source: Extracted). Link it to an agent in its Skills tab.",
+    "name": "Name",
+    "nameHint": "Lowercase kebab-case, unique in the workspace.",
+    "nameInvalid": "Use lowercase kebab-case, e.g. repo-conventions",
+    "description": "Description",
+    "descriptionHint": "When should a reviewer apply this skill?",
+    "defaultDescription": "House rules of {repo}, extracted from the codebase. Flag code in a PR that breaks one of them.",
+    "conventions": "Conventions in this skill",
+    "noneSelected": "Select at least one convention.",
+    "type": "Type",
+    "body": "Skill body (Markdown)",
+    "bodyEdited": "Edited by hand — changing the selection no longer updates it.",
+    "regenerate": "Regenerate from selection",
+    "cancel": "Cancel",
+    "create": "Create skill",
+    "creating": "Creating…",
+    "bodyTitle": "Repo conventions — {repo}",
+    "bodyIntro": "House rules extracted from the {repo} codebase and reviewed by the team. Flag code in a pull request that breaks one of them; cite the rule.",
+    "bodyRules": "Rules",
+    "bodyEvidence": "Evidence"
   }
 }
