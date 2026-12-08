@@ -8,9 +8,10 @@ import type {
   Provider,
   ReviewStrategy,
 } from '@devdigest/shared';
-import { NotFoundError } from '../../platform/errors.js';
+import { AppError, NotFoundError } from '../../platform/errors.js';
+import { AgentErrorCode } from './constants.js';
 import { AgentsRepository, type AgentRow } from './repository.js';
-import { toAgentDto, toAgentVersionDto, toPromptSkills } from './helpers.js';
+import { toAgentDto, toAgentVersionDto, toPromptSkills, unsafeNewLinks } from './helpers.js';
 
 /**
  * A2 — agents service. Business logic for the Agents tab + Agent Editor.
@@ -170,6 +171,7 @@ export class AgentsService {
     const agent = await this.repo.getById(workspaceId, agentId);
     if (!agent) return undefined;
     await this.assertSkillsInWorkspace(workspaceId, skillIds);
+    await this.assertSafeToLink(workspaceId, agentId, skillIds);
     await this.repo.setSkills(agentId, skillIds);
     return this.skillLinks(agentId);
   }
@@ -182,6 +184,25 @@ export class AgentsService {
     if (missing.length > 0) throw new NotFoundError('Skill not found', { skill_ids: missing });
   }
 
+  /**
+   * Refuse to link a skill whose body trips the prompt-injection check (409
+   * `skill_unsafe`). Only new links are checked: one linked before its body was
+   * flagged can still be reordered or unlinked (and is never sent to the model).
+   */
+  private async assertSafeToLink(workspaceId: string, agentId: string, skillIds: string[]) {
+    const linked = new Set((await this.repo.linkedSkills(agentId)).map((l) => l.skill.id));
+    const bodies = await this.repo.skillBodies(workspaceId, skillIds.filter((id) => !linked.has(id)));
+    const unsafe = unsafeNewLinks(skillIds, linked, bodies);
+    if (unsafe.length > 0) {
+      throw new AppError(
+        AgentErrorCode.skillUnsafe,
+        'This skill contains suspicious instructions and cannot be linked to an agent until they are removed',
+        409,
+        { skill_ids: unsafe },
+      );
+    }
+  }
+
   /** Link a single skill (append or set order) — additive to existing links. */
   async linkSkill(
     workspaceId: string,
@@ -192,6 +213,7 @@ export class AgentsService {
     const agent = await this.repo.getById(workspaceId, agentId);
     if (!agent) return undefined;
     await this.assertSkillsInWorkspace(workspaceId, [skillId]);
+    await this.assertSafeToLink(workspaceId, agentId, [skillId]);
     const existing = await this.repo.linkedSkills(agentId);
     const resolvedOrder = order ?? existing.length;
     await this.repo.linkSkill(agentId, skillId, resolvedOrder);

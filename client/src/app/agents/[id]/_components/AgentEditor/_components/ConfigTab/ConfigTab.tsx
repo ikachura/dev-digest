@@ -4,17 +4,21 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { FormField, TextInput, SelectInput, SearchableSelect, Textarea, Toggle, Button } from "@devdigest/ui";
 import type { Agent, CiFailOn, Provider, ReviewStrategy } from "@devdigest/shared";
-import { useUpdateAgent, useProviderModels } from "../../../../../../../lib/hooks/agents";
+import { useDeleteAgent, useUpdateAgent, useProviderModels } from "../../../../../../../lib/hooks/agents";
+import { ConfirmDialog } from "../../../../../../../components/confirm-dialog";
 import { useToast } from "../../../../../../../lib/toast";
 import { toModelOptions } from "../../../../../../../lib/model-label";
 import { CI_FAIL_ON_VALUES, OUTPUT_SCHEMA_VALUE, PROVIDER_OPTIONS, STRATEGY_VALUES } from "./constants";
 import { s } from "./styles";
 
-/** Config tab — name/description/provider/model/system-prompt + enabled toggle. */
-export function ConfigTab({ agent }: { agent: Agent }) {
+/** Config tab — name/description/provider/model/system-prompt + enabled toggle,
+ *  Save and Delete (asks in the app's ConfirmDialog first). */
+export function ConfigTab({ agent, onDeleted }: { agent: Agent; onDeleted?: () => void }) {
   const t = useTranslations("agents");
   const toast = useToast();
   const update = useUpdateAgent();
+  const del = useDeleteAgent();
+  const [confirmingDelete, setConfirmingDelete] = React.useState(false);
   const [name, setName] = React.useState(agent.name);
   const [description, setDescription] = React.useState(agent.description);
   const [provider, setProvider] = React.useState<Provider>(agent.provider);
@@ -140,7 +144,39 @@ export function ConfigTab({ agent }: { agent: Agent }) {
         {update.isSuccess && (
           <span style={s.savedNote}>{t("config.saved", { version: update.data?.version })}</span>
         )}
+        <span style={s.spacer} />
+        <Button
+          kind="danger"
+          icon="Trash"
+          onClick={() => {
+            del.reset();
+            setConfirmingDelete(true);
+          }}
+          disabled={del.isPending}
+        >
+          {t("config.delete")}
+        </Button>
       </div>
+      {confirmingDelete && (
+        <ConfirmDialog
+          title={t("config.deleteTitle")}
+          body={t.rich("config.deleteBody", { name: agent.name, b: (c) => <b className="mono">{c}</b> })}
+          confirmLabel={del.isPending ? t("config.deleting") : t("config.deleteConfirm")}
+          danger
+          pending={del.isPending}
+          error={del.error ? del.error.message : null}
+          onCancel={() => setConfirmingDelete(false)}
+          onConfirm={() =>
+            del.mutate(agent.id, {
+              onSuccess: () => {
+                setConfirmingDelete(false);
+                toast.success(t("config.deletedToast", { name: agent.name }));
+                onDeleted?.();
+              },
+            })
+          }
+        />
+      )}
     </div>
   );
 }

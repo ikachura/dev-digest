@@ -14,6 +14,10 @@ export const MAX_IMPORT_BYTES = 1_048_576;
 /** Route body cap for the import preview: base64 (≈4/3 of 1 MB) + JSON envelope. */
 export const IMPORT_BODY_LIMIT = 1_600_000;
 
+/** Import from URL: request timeout and the most redirects followed. */
+export const URL_FETCH_TIMEOUT_MS = 10_000;
+export const URL_MAX_REDIRECTS = 3;
+
 /** Zip-bomb guards. */
 export const ZIP_MAX_ENTRIES = 200;
 export const ZIP_MAX_TOTAL_UNCOMPRESSED = 5 * 1_048_576;
@@ -42,4 +46,7 @@ export const SkillErrorCode = {
   unsupportedArchive: 'unsupported_archive',
   encryptedArchive: 'encrypted_archive',
   archiveTooLarge: 'archive_too_large',
+  invalidUrl: 'invalid_url',
+  urlNotAllowed: 'url_not_allowed',
+  fetchFailed: 'fetch_failed',
 } as const;

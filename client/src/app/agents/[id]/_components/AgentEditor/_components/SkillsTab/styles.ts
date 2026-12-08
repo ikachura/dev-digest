@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 
 /** Co-located styles for SkillsTab. */
 export const s = {
-  wrap: { maxWidth: 760 } satisfies CSSProperties,
+  wrap: { maxWidth: 820 } satisfies CSSProperties,
   header: { display: "flex", alignItems: "center", gap: 12, marginBottom: 6 } satisfies CSSProperties,
   h2: { fontSize: 18, fontWeight: 700 } satisfies CSSProperties,
   filter: { marginLeft: "auto", width: 240 } satisfies CSSProperties,

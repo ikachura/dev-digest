@@ -101,9 +101,10 @@ export class ConventionsService {
       temperature: 0.2,
     });
 
-    const decided = await this.repo.decided(workspaceId, repoId);
-    const { kept, dropped } = groundCandidates(result.data.candidates, files, decided);
-    await this.repo.replacePending(workspaceId, repoId, kept);
+    // Every scan starts over: model output differs run to run, so earlier
+    // accept/reject decisions are not carried into the new list.
+    const { kept, dropped } = groundCandidates(result.data.candidates, files);
+    await this.repo.replaceAll(workspaceId, repoId, kept);
     const list = await this.list(workspaceId, repoId);
     return { ...list, sampled_files: files.map((f) => f.path), dropped };
   }

@@ -10,6 +10,7 @@ import type {
   Skill,
   SkillImportPreview,
   SkillImportRequest,
+  SkillImportUrlRequest,
   SkillVersion,
   UpdateSkillBody,
 } from "@devdigest/shared";
@@ -92,11 +93,29 @@ export function useUpdateSkill(opts: { inlineErrors?: boolean } = {}) {
   });
 }
 
+/**
+ * Restore an older version: the server saves its body as a new version marked
+ * `restored_from` (same body as the live one → unchanged skill).
+ */
+export function useRestoreSkillVersion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, version }: { id: string; version: number }) =>
+      api.post<Skill>(`/skills/${id}/versions/${version}/restore`),
+    onSuccess: (skill) => {
+      qc.setQueryData(skillKeys.detail(skill.id), skill);
+      invalidateSkillViews(qc, skill.id);
+    },
+  });
+}
+
 /** Delete a skill; its agent links go by cascade server-side. */
 export function useDeleteSkill() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.del<void>(`/skills/${id}`),
+    // The caller shows the error inline (dialog / form) — no global toast on top.
+    meta: { skipGlobalErrorToast: true },
     onSuccess: (_d, id) => {
       qc.removeQueries({ queryKey: skillKeys.detail(id) });
       qc.removeQueries({ queryKey: skillKeys.versions(id) });
@@ -109,6 +128,14 @@ export function useDeleteSkill() {
 export function useImportSkillPreview() {
   return useMutation({
     mutationFn: (req: SkillImportRequest) => api.post<SkillImportPreview>("/skills/import/preview", req),
+    meta: { skipGlobalErrorToast: true },
+  });
+}
+
+/** Fetch one markdown file from a URL into a preview (the server fetches; never writes). */
+export function useImportSkillUrl() {
+  return useMutation({
+    mutationFn: (req: SkillImportUrlRequest) => api.post<SkillImportPreview>("/skills/import/url", req),
     meta: { skipGlobalErrorToast: true },
   });
 }

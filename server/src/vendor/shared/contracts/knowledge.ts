@@ -118,6 +118,26 @@ export type SkillType = z.infer<typeof SkillType>;
 export const SkillSource = z.enum(['manual', 'imported_url', 'extracted', 'community']);
 export type SkillSource = z.infer<typeof SkillSource>;
 
+/** Rule of the prompt-injection tripwire that matched a skill body. */
+export const InjectionRule = z.enum([
+  'override',
+  'role_spoof',
+  'delimiter',
+  'exfiltration',
+  'remote_exec',
+  'verdict',
+  'hidden_text',
+]);
+export type InjectionRule = z.infer<typeof InjectionRule>;
+
+/** One suspicious instruction in a skill body: the rule, its line and the line's text. */
+export const InjectionFlag = z.object({
+  rule: InjectionRule,
+  line: z.number().int().positive(),
+  excerpt: z.string(),
+});
+export type InjectionFlag = z.infer<typeof InjectionFlag>;
+
 export const Skill = z.object({
   id: z.string(),
   name: z.string(),
@@ -131,6 +151,10 @@ export const Skill = z.object({
   // Number of agents linked to the skill (agent_skills rows). Filled by
   // GET /skills and GET /skills/:id; never stored.
   agent_count: z.number().int().nonnegative().optional(),
+  // Suspicious instructions in the body (prompt-injection tripwire), computed on
+  // read and never stored. Non-empty → the skill cannot be linked to an agent and
+  // is never sent to the model.
+  injection_flags: z.array(InjectionFlag).optional(),
 });
 export type Skill = z.infer<typeof Skill>;
 
@@ -161,10 +185,16 @@ export const UpdateSkillBody = SkillInput.partial()
   });
 export type UpdateSkillBody = z.infer<typeof UpdateSkillBody>;
 
-/** An immutable body snapshot (skill_versions row). */
+/** An immutable snapshot of a skill's versioned fields (skill_versions row). */
 export const SkillVersion = z.object({
   version: z.number().int(),
   body: z.string(),
+  // Metadata at this version; null on snapshots taken before it was tracked.
+  name: z.string().nullish(),
+  description: z.string().nullish(),
+  type: SkillType.nullish(),
+  /** Version this snapshot was restored from; null for an ordinary save. */
+  restored_from: z.number().int().nullish(),
   created_at: z.string(),
 });
 export type SkillVersion = z.infer<typeof SkillVersion>;
@@ -176,6 +206,14 @@ export const SkillImportRequest = z.object({
 });
 export type SkillImportRequest = z.infer<typeof SkillImportRequest>;
 
+/** Import from URL: one markdown file (https, or http on localhost); parse only. */
+export const SkillImportUrlRequest = z.object({
+  url: z.string().trim().min(1).max(2048),
+  /** Optional name; wins over the file's frontmatter when it is valid kebab-case. */
+  name: z.string().trim().max(64).optional(),
+});
+export type SkillImportUrlRequest = z.infer<typeof SkillImportUrlRequest>;
+
 export const SkillImportPreview = z.object({
   name: z.string(),
   description: z.string(),
@@ -186,6 +224,8 @@ export const SkillImportPreview = z.object({
   /** Archive entries that were NOT used — never extracted to disk, never executed. */
   ignored_files: z.array(z.string()),
   warnings: z.array(z.string()),
+  /** Suspicious instructions in the body; saving is still allowed, linking is not. */
+  injection_flags: z.array(InjectionFlag),
 });
 export type SkillImportPreview = z.infer<typeof SkillImportPreview>;
 

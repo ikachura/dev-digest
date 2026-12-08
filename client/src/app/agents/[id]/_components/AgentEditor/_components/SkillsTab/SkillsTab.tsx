@@ -84,6 +84,7 @@ export function SkillsTab({ agentId }: { agentId: string }) {
             <SkillRow
               skill={sk}
               checked
+              position={enabled.indexOf(sk) + 1}
               onToggle={(c) => order.toggle(sk.id, c)}
               reorder={{
                 disabled: filtering,

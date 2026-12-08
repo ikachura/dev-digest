@@ -1,11 +1,12 @@
-/* SkillsListView — left column of the Skills page: title, "Add Skill" menu
-   (Create / Import file), search, and the skill cards. */
+/* SkillsListView — left column of the Skills page: title, "Add Skill" (opens
+   the Add Skill modal), search, and the skill cards. */
 "use client";
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { Button, Dropdown, ErrorState, Icon, Skeleton, TextInput } from "@devdigest/ui";
+import { Button, ErrorState, Icon, Skeleton, TextInput } from "@devdigest/ui";
 import type { Skill } from "@devdigest/shared";
+import { useRevealOnLoad } from "../../../../lib/use-reveal-on-load";
 import { SkillCard } from "../SkillCard";
 import { filterSkills } from "./helpers";
 import { s } from "./styles";
@@ -18,8 +19,7 @@ export function SkillsListView({
   selectedId,
   onSelect,
   onToggle,
-  onCreate,
-  onImport,
+  onAdd,
 }: {
   skills: readonly Skill[] | undefined;
   isLoading: boolean;
@@ -28,12 +28,13 @@ export function SkillsListView({
   selectedId: string | null;
   onSelect: (id: string) => void;
   onToggle: (id: string, enabled: boolean) => void;
-  onCreate: () => void;
-  onImport: () => void;
+  onAdd: () => void;
 }) {
   const t = useTranslations("skills");
   const [query, setQuery] = React.useState("");
   const shown = filterSkills(skills ?? [], query);
+  // Opening the page with a skill selected scrolls to it and flashes it once.
+  useRevealOnLoad(selectedId, skills ? shown.map((sk) => sk.id).join() : null);
 
   let body: React.ReactNode;
   if (error && !skills) {
@@ -72,19 +73,9 @@ export function SkillsListView({
       <div style={s.top}>
         <div style={s.titleRow}>
           <h1 style={s.h1}>{t("page.heading")}</h1>
-          <Dropdown
-            width={190}
-            align="right"
-            trigger={
-              <Button kind="primary" size="sm" icon="Plus" iconRight="ChevronDown">
-                {t("page.addSkill")}
-              </Button>
-            }
-            items={[
-              { label: t("page.menu.create"), icon: "Edit", onClick: onCreate },
-              { label: t("page.menu.importFile"), icon: "Upload", onClick: onImport },
-            ]}
-          />
+          <Button kind="primary" size="sm" icon="Plus" onClick={onAdd}>
+            {t("page.addSkill")}
+          </Button>
         </div>
         <TextInput
           value={query}

@@ -3,7 +3,7 @@
    the route params, the active repo and AppShell are mocked. */
 import React from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, within, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import type { ConventionCandidate } from "@devdigest/shared";
@@ -53,7 +53,10 @@ function setup({ extractError }: { extractError?: boolean } = {}) {
         if (extractError) return json({ error: { code: "repo_not_indexed", message: "The repo is not indexed yet" } }, 409);
         return json({ items: [CANDIDATE], last_scan_at: CANDIDATE.created_at, sampled_files: ["a", "b"], dropped: 1 });
       }
-      if (method === "PATCH") return json({ ...CANDIDATE, status: "accepted", accepted: true });
+      if (method === "PATCH") {
+        const status = (JSON.parse(String(init?.body ?? "{}")) as { status?: string }).status ?? "accepted";
+        return json({ ...CANDIDATE, status, accepted: status === "accepted" });
+      }
       return json({ items: [], last_scan_at: null });
     }),
   );
@@ -78,6 +81,8 @@ describe("ConventionsView", () => {
 
     const card = await screen.findByRole("article", { name: CANDIDATE.rule });
     expect(screen.getByText(/Analysed 2 files · 1 candidate dropped/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(/Analysed 2 files/)).toBeNull();
     expect(screen.getByText("0 of 1 accepted")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create skill" })).toBeDisabled();
 
@@ -97,5 +102,23 @@ describe("ConventionsView", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Extraction failed");
     expect(alert).toHaveTextContent("The repo is not indexed yet");
+  });
+
+  it("slides a rejected candidate out, and Show rejected brings it back", async () => {
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: "Run extraction" }));
+    const card = await screen.findByRole("article", { name: CANDIDATE.rule });
+    expect(screen.getByRole("button", { name: "Re-scan" })).toBeInTheDocument();
+
+    fireEvent.click(within(card).getByRole("button", { name: "Reject" }));
+    // Stays (red) for a moment, then leaves the list.
+    expect(await within(card).findByRole("button", { name: "Rejected" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("article", { name: CANDIDATE.rule })).not.toBeInTheDocument(), {
+      timeout: 3000,
+    });
+    expect(screen.getByText("All candidates reviewed")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show rejected (1)" }));
+    expect(screen.getByRole("article", { name: CANDIDATE.rule })).toBeInTheDocument();
   });
 });

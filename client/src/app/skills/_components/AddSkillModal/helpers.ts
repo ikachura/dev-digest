@@ -10,3 +10,9 @@ export function readFileAsBase64(file: Blob): Promise<string> {
     reader.readAsDataURL(file);
   });
 }
+
+/** True when the file name ends with one of the given extensions. */
+export function hasExt(fileName: string, exts: readonly string[]): boolean {
+  const lower = fileName.toLowerCase();
+  return exts.some((ext) => lower.endsWith(ext));
+}

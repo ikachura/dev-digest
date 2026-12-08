@@ -1,11 +1,8 @@
 import type { IconName } from "@devdigest/ui";
 
-/** `?skill=new` opens the editor in create mode. */
-export const NEW_SKILL_ID = "new";
-
 export type SkillTab = "config" | "preview" | "versions";
 
-/** Editor tabs; `labelKey` resolves under the `skills` namespace. Versions only for saved skills. */
+/** Editor tabs; `labelKey` resolves under the `skills` namespace. */
 export const SKILL_TABS: readonly { key: SkillTab; labelKey: string; icon: IconName }[] = [
   { key: "config", labelKey: "editor.tabs.config", icon: "Settings" },
   { key: "preview", labelKey: "editor.tabs.preview", icon: "Eye" },

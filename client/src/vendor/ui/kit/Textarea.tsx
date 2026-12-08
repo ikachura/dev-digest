@@ -7,16 +7,20 @@ export function Textarea({
   placeholder,
   rows = 5,
   mono,
+  "aria-label": ariaLabel,
 }: {
   value: string;
   onChange?: (v: string) => void;
   placeholder?: string;
   rows?: number;
   mono?: boolean;
+  /** FormField's <label> is not linked to its control, so name the field here. */
+  "aria-label"?: string;
 }) {
   return (
     <textarea
       className={mono ? "mono" : undefined}
+      aria-label={ariaLabel}
       value={value}
       rows={rows}
       placeholder={placeholder}

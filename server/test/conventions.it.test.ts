@@ -60,8 +60,8 @@ const EXTRACTION = {
 /**
  * HW2 Conventions Extractor against real Postgres with a mock LLM: one model
  * call per run, unfounded candidates dropped by code, accept/reject/edit, a
- * re-scan keeping decisions, and a `convention`/`extracted` skill built only
- * from accepted candidates.
+ * re-scan that starts over (all candidates pending again), and a
+ * `convention`/`extracted` skill built only from accepted candidates.
  */
 d('conventions extractor (Testcontainers pg)', () => {
   let pg: PgFixture;
@@ -143,7 +143,7 @@ d('conventions extractor (Testcontainers pg)', () => {
     expect(out.last_scan_at).not.toBeNull();
   });
 
-  it('accepts, rejects and edits; a re-scan keeps the decisions without duplicates', async () => {
+  it('accepts, rejects and edits; a re-scan starts over with every candidate pending', async () => {
     const { items } = (await app.inject({ method: 'GET', url: `/repos/${repoId}/conventions` })).json() as ConventionList;
     const [asyncRule, redisRule] = items;
     const acc = await patch(asyncRule!.id, { status: 'accepted', rule: 'Use async/await, never .then() chains' });
@@ -153,15 +153,16 @@ d('conventions extractor (Testcontainers pg)', () => {
     expect((await patch(redisRule!.id, {})).statusCode).toBe(422);
 
     const again = await extract();
-    // Neither the rejected rule nor the (since edited) accepted one is re-proposed.
-    expect(again.items.map((i) => i.status)).toEqual(['accepted', 'rejected']);
-    expect(again.dropped).toBe(4);
+    // Earlier decisions are not carried over: the fresh list is all pending.
+    expect(again.items.map((i) => i.status)).toEqual(['pending', 'pending']);
+    expect(again.items.map((i) => i.rule)).toContain('Always use async/await instead of .then() chains');
+    expect(again.dropped).toBe(2);
   });
 
   it('builds a convention/extracted skill only from accepted candidates', async () => {
     const { items } = (await app.inject({ method: 'GET', url: `/repos/${repoId}/conventions` })).json() as ConventionList;
-    const accepted = items.find((i) => i.status === 'accepted') as ConventionCandidate;
-    const rejected = items.find((i) => i.status === 'rejected') as ConventionCandidate;
+    const accepted = (await patch(items[0]!.id, { status: 'accepted' })).json() as ConventionCandidate;
+    const rejected = (await patch(items[1]!.id, { status: 'rejected' })).json() as ConventionCandidate;
 
     const bad = await app.inject({
       method: 'POST',

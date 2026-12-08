@@ -1,4 +1,7 @@
 import type { CSSProperties } from "react";
+import { REJECT_EXIT_MS } from "../../constants";
+
+const SLIDE_MS = Math.round(REJECT_EXIT_MS * 0.6);
 
 /** Co-located styles for ConventionsView. */
 export const s = {
@@ -9,7 +12,23 @@ export const s = {
   subtitle: { margin: "6px 0 0", fontSize: 14, color: "var(--text-secondary)" } satisfies CSSProperties,
   toolbar: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 16 } satisfies CSSProperties,
   count: { fontSize: 13.5, color: "var(--text-muted)" } satisfies CSSProperties,
-  list: { display: "flex", flexDirection: "column", gap: 16 } satisfies CSSProperties,
+  toolbarActions: { display: "flex", alignItems: "center", gap: 8 } satisfies CSSProperties,
+  allDecided: { margin: "8px 0 16px", fontSize: 13.5, color: "var(--text-muted)" } satisfies CSSProperties,
+  /* No flex gap: each card's slot carries its own bottom space, so a leaving
+     card collapses to nothing (grid 1fr → 0fr) after it slides right. */
+  list: { display: "flex", flexDirection: "column" } satisfies CSSProperties,
+  slot: (leaving: boolean): CSSProperties => ({
+    display: "grid",
+    gridTemplateRows: leaving ? "0fr" : "1fr",
+    transition: `grid-template-rows ${REJECT_EXIT_MS - SLIDE_MS}ms ease ${SLIDE_MS}ms`,
+  }),
+  slotInner: { minHeight: 0, overflow: "hidden" } satisfies CSSProperties,
+  slotCard: (leaving: boolean): CSSProperties => ({
+    paddingBottom: 16,
+    transform: leaving ? "translateX(105%)" : "none",
+    opacity: leaving ? 0 : 1,
+    transition: `transform ${SLIDE_MS}ms ease-in, opacity ${SLIDE_MS}ms ease-in`,
+  }),
   banner: (kind: "error" | "info" | "ok"): CSSProperties => ({
     display: "flex",
     alignItems: "center",

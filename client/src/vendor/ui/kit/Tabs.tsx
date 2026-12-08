@@ -41,7 +41,11 @@ export function Tabs({
             }}
           >
             {I && <I size={14} style={{ color: on ? "var(--accent)" : "var(--text-muted)" }} />}
-            {label}
+            {/* The ::after copy (styles.css) reserves the bold width, so a tab does not
+                widen when it becomes active and its neighbours do not shift. */}
+            <span className="dd-tab-label" data-label={typeof label === "string" ? label : undefined}>
+              {label}
+            </span>
             {typeof t === "object" && t.count != null && (
               <span className="tnum" style={{ fontSize: 12, color: "var(--text-muted)" }}>
                 {t.count}

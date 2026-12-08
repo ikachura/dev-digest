@@ -38,7 +38,7 @@ export function SkillFields({
           aria-invalid={nameError ? true : undefined}
         />
       </FormField>
-      <FormField label={t("config.description")} hint={t("config.descriptionHint")}>
+      <FormField label={t("config.description")} required hint={t("config.descriptionHint")}>
         <TextInput
           value={value.description}
           onChange={(description) => onChange({ description })}

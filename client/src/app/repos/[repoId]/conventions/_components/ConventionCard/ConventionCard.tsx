@@ -1,6 +1,7 @@
 /* ConventionCard — one extracted convention: the rule (editable inline), its
    evidence (file:lines linking to GitHub + the snippet, copyable), the model's
-   confidence, and Accept / Reject (clicking the active one returns it to pending). */
+   confidence, and Accept / Reject (clicking the active one returns it to pending)
+   / Edit (makes the rule an inline text field). */
 "use client";
 
 import React from "react";
@@ -42,23 +43,29 @@ export function ConventionCard({
   const saveRule = async () => {
     const next = draft?.trim();
     if (!next || next === c.rule) return setDraft(null);
-    await onRule(next);
-    setDraft(null);
+    try {
+      await onRule(next);
+      setDraft(null);
+    } catch {
+      // The mutation's global toast says what failed; keep the edit so it can be retried.
+    }
   };
 
   const copy = async () => {
-    await navigator.clipboard?.writeText(c.evidence_snippet);
-    toast.success(t("copied"));
+    try {
+      if (!navigator.clipboard) throw new Error("no clipboard");
+      await navigator.clipboard.writeText(c.evidence_snippet);
+      toast.success(t("copied"));
+    } catch {
+      toast.error(t("copyFailed"));
+    }
   };
 
   return (
     <article style={s.card(status)} aria-label={c.rule} data-status={status}>
       <div style={s.main}>
         {draft === null ? (
-          <div style={s.ruleRow}>
-            <h3 style={s.rule}>{c.rule}</h3>
-            <IconBtn icon="Edit" label={t("edit")} onClick={() => setDraft(c.rule)} />
-          </div>
+          <h3 style={s.rule}>{c.rule}</h3>
         ) : (
           <div style={s.editBox}>
             <textarea
@@ -135,6 +142,9 @@ export function ConventionCard({
           onClick={() => onStatus(nextStatus(status, "rejected"))}
         >
           {status === "rejected" ? t("rejected") : t("reject")}
+        </Button>
+        <Button kind="secondary" icon="Edit" disabled={busy || draft !== null} onClick={() => setDraft(c.rule)}>
+          {t("edit")}
         </Button>
       </div>
     </article>

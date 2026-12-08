@@ -32,12 +32,13 @@ function renderCard(props: Partial<React.ComponentProps<typeof SkillCard>> = {})
 }
 
 describe("SkillCard", () => {
-  it("shows name, description, type, source and agent count; toggle and select are separate", () => {
+  it("shows name, description, type, source, version and agent count; toggle and select are separate", () => {
     const { onSelect, onToggle } = renderCard();
     expect(screen.getByRole("button", { name: "owasp-top10" })).toBeInTheDocument();
     expect(screen.getByText(SKILL.description)).toBeInTheDocument();
     expect(screen.getByText("security")).toBeInTheDocument();
     expect(screen.getByText("Imported")).toBeInTheDocument();
+    expect(screen.getByText("v3")).toHaveAttribute("title", "Current version: 3");
     expect(screen.getByText("2 agents")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("switch", { name: "Enable owasp-top10" }));

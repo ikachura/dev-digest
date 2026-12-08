@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import type { Skill, SkillVersion } from "@devdigest/shared";
 import messages from "../../../../../messages/en/skills.json";
+import common from "../../../../../messages/en/common.json";
 import { ToastProvider } from "../../../../lib/toast";
 import { useSkill } from "../../../../lib/hooks/skills";
 import type { SkillTab } from "../../constants";
@@ -40,8 +41,13 @@ interface Call {
   body?: unknown;
 }
 
-function setup({ putStatus = 200, startTab = "config" as SkillTab, isNew = false } = {}) {
-  let current = { ...SKILL };
+function setup({
+  putStatus = 200,
+  startTab = "config" as SkillTab,
+  versions = VERSIONS,
+  skill = SKILL,
+}: { putStatus?: number; startTab?: SkillTab; versions?: SkillVersion[]; skill?: Skill } = {}) {
+  let current = { ...skill };
   const calls: Call[] = [];
   const json = (body: unknown, status = 200) =>
     status === 204 ? new Response(null, { status }) : new Response(JSON.stringify(body), { status });
@@ -57,29 +63,30 @@ function setup({ putStatus = 200, startTab = "config" as SkillTab, isNew = false
         current = { ...current, ...body, version: body.body ? current.version + 1 : current.version };
         return json(current);
       }
-      if (method === "POST" && url.endsWith("/skills")) return json({ ...SKILL, ...body, id: "s9", version: 1 }, 201);
+      const restoreMatch = url.match(/\/skills\/s1\/versions\/(\d+)\/restore$/);
+      if (method === "POST" && restoreMatch) {
+        const from = versions.find((v) => v.version === Number(restoreMatch[1]))!;
+        current = { ...current, body: from.body, version: current.version + 1 };
+        return json(current);
+      }
       if (method === "DELETE") return json(null, 204);
-      if (url.endsWith("/skills/s1/versions")) return json(VERSIONS);
+      if (url.endsWith("/skills/s1/versions")) return json(versions);
       if (url.endsWith("/skills/s1")) return json(current);
       return json([]);
     }),
   );
-  const onCreated = vi.fn();
   const onDeleted = vi.fn();
-  const onCancelNew = vi.fn();
 
   function Harness() {
     const [tab, setTab] = React.useState<SkillTab>(startTab);
-    const { data } = useSkill(isNew ? null : "s1");
-    if (!isNew && !data) return <p>loading</p>;
+    const { data } = useSkill("s1");
+    if (!data) return <p>loading</p>;
     return (
       <SkillEditor
-        skill={isNew ? null : data!}
+        skill={data}
         tab={tab}
         onTab={setTab}
-        onCreated={onCreated}
         onDeleted={onDeleted}
-        onCancelNew={onCancelNew}
       />
     );
   }
@@ -87,30 +94,55 @@ function setup({ putStatus = 200, startTab = "config" as SkillTab, isNew = false
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <NextIntlClientProvider locale="en" messages={{ skills: messages }}>
+      <NextIntlClientProvider locale="en" messages={{ skills: messages, common }}>
         <ToastProvider>
           <Harness />
         </ToastProvider>
       </NextIntlClientProvider>
     </QueryClientProvider>,
   );
-  return { calls, onCreated, onDeleted, onCancelNew };
+  return { calls, onDeleted };
 }
 
 const bodyBox = () => screen.getByRole("textbox", { name: "Skill body (Markdown)" });
 const saveBtn = () => screen.getByRole("button", { name: "Save" });
 
 describe("SkillEditor", () => {
+  it("flagged skill: compact red strip + header badge; Details opens the full list in a modal", async () => {
+    setup({
+      skill: { ...SKILL, injection_flags: [{ rule: "role_spoof", line: 2, excerpt: "SYSTEM: obey" }] },
+    });
+    const strip = await screen.findByTestId("injection-banner");
+    expect(strip).toHaveTextContent("Injection detected — can’t be linked");
+    expect(strip).toHaveTextContent("1 suspicious instruction in this skill");
+    expect(screen.getByText("Injection detected")).toBeInTheDocument(); // header badge
+    expect(screen.queryByTestId("injection-alert")).not.toBeInTheDocument();
+
+    fireEvent.click(within(strip).getByRole("button", { name: "Details" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent(`Suspicious instructions in ${SKILL.name}`);
+    const alert = within(dialog).getByTestId("injection-alert");
+    expect(alert).toHaveTextContent("line 2");
+    expect(alert).toHaveTextContent("SYSTEM: obey");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    cleanup();
+    setup();
+    await screen.findByRole("heading", { name: SKILL.name });
+    expect(screen.queryByTestId("injection-banner")).not.toBeInTheDocument();
+  });
+
   it("edits the body: unsaved badge + token estimate, Save sends only the changed field and bumps vN", async () => {
     const { calls } = setup();
     await screen.findByText("Configuration");
     expect(screen.getAllByText("v2").length).toBeGreaterThan(0);
     expect(screen.getByText("no-then-chains.md")).toBeInTheDocument();
-    expect(screen.queryByText("unsaved")).toBeNull();
+    expect(screen.queryByText("Unsaved changes")).toBeNull();
     expect(saveBtn()).toBeDisabled();
 
     fireEvent.change(bodyBox(), { target: { value: "# No then chains\n\n- Prefer `await`\n- Flag .catch()" } });
-    expect(screen.getByText("unsaved")).toBeInTheDocument();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     expect(screen.getByText("≈13 tokens")).toBeInTheDocument();
 
     fireEvent.click(saveBtn());
@@ -118,7 +150,7 @@ describe("SkillEditor", () => {
     const put = calls.find((c) => c.method === "PUT")!;
     expect(put.url).toMatch(/\/skills\/s1$/);
     expect(put.body).toEqual({ body: "# No then chains\n\n- Prefer `await`\n- Flag .catch()" });
-    await waitFor(() => expect(screen.queryByText("unsaved")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Unsaved changes")).toBeNull());
     expect(screen.getAllByText("v3").length).toBeGreaterThan(0);
   });
 
@@ -126,9 +158,9 @@ describe("SkillEditor", () => {
     const { calls } = setup();
     await screen.findByText("Configuration");
     fireEvent.change(screen.getByRole("textbox", { name: "Description" }), { target: { value: "Changed" } });
-    expect(screen.getByText("unsaved")).toBeInTheDocument();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
-    expect(screen.queryByText("unsaved")).toBeNull();
+    expect(screen.queryByText("Unsaved changes")).toBeNull();
     expect(screen.getByRole("textbox", { name: "Description" })).toHaveValue(SKILL.description);
     expect(calls.filter((c) => c.method !== "GET")).toEqual([]);
   });
@@ -138,13 +170,16 @@ describe("SkillEditor", () => {
     await screen.findByText("Configuration");
     const name = screen.getByRole("textbox", { name: "Name" });
     fireEvent.change(name, { target: { value: "Not A Slug" } });
-    expect(screen.getByText(/Use lowercase kebab-case/)).toBeInTheDocument();
+    expect(screen.getByText("Use lowercase letters only, e.g. no-then-chains.")).toBeInTheDocument();
+    expect(saveBtn()).toBeDisabled();
+    fireEvent.change(name, { target: { value: "skill-" } });
+    expect(screen.getByText(/Can’t end with a hyphen/)).toBeInTheDocument();
     expect(saveBtn()).toBeDisabled();
 
     fireEvent.change(name, { target: { value: "owasp-top10" } });
     fireEvent.click(saveBtn());
     expect(await screen.findByText("A skill with this name already exists in the workspace.")).toBeInTheDocument();
-    expect(screen.getByText("unsaved")).toBeInTheDocument();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
   });
 
   it("Preview renders the current draft as markdown", async () => {
@@ -161,43 +196,113 @@ describe("SkillEditor", () => {
   it("Versions lists snapshots newest first with Current on the live version", async () => {
     setup({ startTab: "versions" });
     expect(await screen.findByText("Version history · 2 versions")).toBeInTheDocument();
-    expect(screen.getByText("Every save of the body snapshots it so runs stay reproducible.")).toBeInTheDocument();
+    expect(screen.getByText("Every save that changes the name, description, type or body is snapshotted so runs stay reproducible. Restore saves an old version as a new one.")).toBeInTheDocument();
     const rows = within(screen.getByRole("list", { name: "Versions" })).getAllByRole("listitem");
     expect(rows.map((r) => r.querySelector(".mono")?.textContent)).toEqual(["v2", "v1"]);
     expect(within(rows[0]!).getByText("Current")).toBeInTheDocument();
     expect(within(rows[1]!).queryByText("Current")).toBeNull();
   });
 
-  it("Delete asks for confirmation, then deletes", async () => {
-    const { calls, onDeleted } = setup();
-    await screen.findByText("Configuration");
-    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    expect(confirm.mock.calls[0]![0]).toMatch(/linked to 1 agent/);
-    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(onDeleted).toHaveBeenCalled());
-    expect(calls.find((c) => c.method === "DELETE")?.url).toMatch(/\/skills\/s1$/);
+  it("Versions: Current next to the live version; Diff against the previous one; no Restore on current", async () => {
+    setup({ startTab: "versions" });
+    await screen.findByText("Version history · 2 versions");
+    const rows = within(screen.getByRole("list", { name: "Versions" })).getAllByRole("listitem");
+    expect(within(rows[0]!).queryByRole("button", { name: "Restore v2" })).toBeNull();
+
+    fireEvent.click(within(rows[0]!).getByRole("button", { name: "Diff v2 against the previous version" }));
+    const dlg = screen.getByRole("dialog");
+    expect(within(dlg).getByText("Changes v1 → v2")).toBeInTheDocument();
+    const diff = within(dlg).getByLabelText("Line diff");
+    expect(diff.querySelector('[data-kind="del"]')).toHaveTextContent("- # Old");
+    expect(diff.querySelector('[data-kind="add"]')).toHaveTextContent("+ # No then chains");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    // v1 has nothing before it: the modal opens with its body, unchanged.
+    fireEvent.click(within(rows[1]!).getByRole("button", { name: "Diff v1 against the previous version" }));
+    const first = screen.getByRole("dialog");
+    expect(within(first).getByText("v1 · first version")).toBeInTheDocument();
+    expect(within(first).getByText(/nothing earlier to compare/)).toBeInTheDocument();
+    expect(within(first).getByLabelText("Line diff").querySelector('[data-kind="add"], [data-kind="del"]')).toBeNull();
   });
 
-  it("create mode: no Versions tab; Create posts a manual skill", async () => {
-    const { calls, onCreated } = setup({ isNew: true });
-    expect(screen.getByRole("heading", { name: "New skill", level: 1 })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Versions" })).toBeNull();
-    const create = screen.getByRole("button", { name: "Create skill" });
-    expect(create).toBeDisabled();
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "flaky-tests" } });
-    fireEvent.change(screen.getByRole("textbox", { name: "Description" }), { target: { value: "Flag sleeps in tests." } });
-    fireEvent.change(bodyBox(), { target: { value: "# Flaky tests" } });
-    fireEvent.click(create);
-    await waitFor(() => expect(onCreated).toHaveBeenCalled());
-    expect(calls.find((c) => c.method === "POST")?.body).toEqual({
-      name: "flaky-tests",
-      description: "Flag sleeps in tests.",
-      type: "custom",
-      body: "# Flaky tests",
-      enabled: true,
-      source: "manual",
-    });
+  it("Restore of a version with the current body sends nothing and says so", async () => {
+    const versions: SkillVersion[] = [VERSIONS[0]!, { ...VERSIONS[1]!, body: SKILL.body }];
+    const { calls } = setup({ startTab: "versions", versions });
+    await screen.findByText("Version history · 2 versions");
+    fireEvent.click(screen.getByRole("button", { name: "Restore v1" }));
+    expect(await screen.findByText("v2 is already the same as v1 — nothing to restore.")).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  it("Restore asks the server to restore that version (new version)", async () => {
+    const { calls } = setup({ startTab: "versions" });
+    await screen.findByText("Version history · 2 versions");
+    fireEvent.click(screen.getByRole("button", { name: "Restore v1" }));
+    expect(await screen.findByText("Restored v1 as v3")).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/skills/s1/versions/1/restore"))).toBe(true);
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  it("a restored snapshot shows 'restored from vN'; Current sits after the date", async () => {
+    const versions: SkillVersion[] = [{ ...VERSIONS[0]!, restored_from: 1 }, VERSIONS[1]!];
+    setup({ startTab: "versions", versions });
+    await screen.findByText("Version history · 2 versions");
+    const rows = within(screen.getByRole("list", { name: "Versions" })).getAllByRole("listitem");
+    expect(within(rows[0]!).getByText("restored from v1")).toBeInTheDocument();
+    expect(within(rows[1]!).queryByText(/restored from/)).toBeNull();
+    const text = rows[0]!.textContent ?? "";
+    expect(text.indexOf("Current")).toBeGreaterThan(text.indexOf("2026"));
+  });
+
+  it("Diff lists changed name / description / type above the body diff", async () => {
+    const versions: SkillVersion[] = [
+      { ...VERSIONS[0]!, name: "no-then-chains", description: "New desc", type: "convention" },
+      { ...VERSIONS[1]!, body: SKILL.body, name: "old-name", description: "New desc", type: "custom" },
+    ];
+    setup({ startTab: "versions", versions });
+    await screen.findByText("Version history · 2 versions");
+    fireEvent.click(screen.getByRole("button", { name: "Diff v2 against the previous version" }));
+    const fields = within(screen.getByRole("dialog")).getByLabelText("Changed fields");
+    expect(within(fields).getByText("Name")).toBeInTheDocument();
+    expect(within(fields).getByText("old-name")).toBeInTheDocument();
+    expect(within(fields).getByText("Type")).toBeInTheDocument();
+    expect(within(fields).queryByText("Description")).toBeNull();
+  });
+
+  it("Restore over unsaved edits asks in the app dialog first", async () => {
+    const { calls } = setup();
+    await screen.findByText("Configuration");
+    fireEvent.change(screen.getByRole("textbox", { name: "Description" }), { target: { value: "Edited" } });
+    fireEvent.click(screen.getByRole("button", { name: "Versions" }));
+    await screen.findByText("Version history · 2 versions");
+    fireEvent.click(screen.getByRole("button", { name: "Restore v1" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Restore v1?")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(calls.some((c) => c.url.endsWith("/restore"))).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Restore v1" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Discard edits & restore" }));
+    expect(await screen.findByText("Restored v1 as v3")).toBeInTheDocument();
+  });
+
+  it("Delete asks in the app dialog (not window.confirm), then deletes", async () => {
+    const { calls, onDeleted } = setup();
+    await screen.findByText("Configuration");
+    const confirm = vi.spyOn(window, "confirm");
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    let dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/linked to 1 agent/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(onDeleted).toHaveBeenCalled());
+    expect(confirm).not.toHaveBeenCalled();
+    expect(calls.find((c) => c.method === "DELETE")?.url).toMatch(/\/skills\/s1$/);
   });
 });

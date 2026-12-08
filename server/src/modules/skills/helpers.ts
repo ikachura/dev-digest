@@ -5,13 +5,25 @@ import { FALLBACK_SKILL_NAME, SKILL_NAME_MAX } from './constants.js';
  * Pure rules of the skills module (no I/O).
  */
 
+/** The versioned fields of a skill: what a snapshot captures and Restore brings back. */
+export interface VersionedSkillFields {
+  name: string;
+  description: string;
+  type: string;
+  body: string;
+}
+
+const VERSIONED_KEYS = ['name', 'description', 'type', 'body'] as const;
+
 /**
- * Versions track the prompt text only: an update bumps the version iff it
- * carries a `body` that differs from the stored one. Name, description, type
- * and `enabled` changes never bump.
+ * An update bumps the version iff it carries a name, description, type or body
+ * that differs from the stored one. `enabled` never bumps.
  */
-export function isBodyChange(currentBody: string, patch: { body?: string }): boolean {
-  return patch.body !== undefined && patch.body !== currentBody;
+export function isVersionedChange(
+  current: VersionedSkillFields,
+  patch: Partial<VersionedSkillFields>,
+): boolean {
+  return VERSIONED_KEYS.some((k) => patch[k] !== undefined && patch[k] !== current[k]);
 }
 
 /** True when `name` is a valid skill name (kebab-case slug, ≤ 64 chars). */

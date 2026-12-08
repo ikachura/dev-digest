@@ -71,8 +71,10 @@ flowchart TB
   subgraph Review["Review & runs"]
     reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)"]
   end
-  subgraph Agents["Agents"]
-    agents["agents<br/>/agents · /agents/:id"]
+  subgraph Agents["Agents & skills"]
+    agents["agents<br/>/agents · /agents/:id · /agents/:id/skills"]
+    skills["skills<br/>/skills · /skills/:id/versions(/:v/restore)<br/>/skills/import/(preview|url)"]
+    conventions["conventions<br/>/repos/:id/conventions(/extract|/skill)"]
   end
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
@@ -128,6 +130,17 @@ What the reviewer actually sends to the model is assembled in
   demo / test / not for production / do not flag" never descope the review — real
   defects are reported at full severity regardless. We deliberately do **not**
   keyword-scan untrusted text (a denylist only catches one phrasing).
+- **Skill bodies are TRUSTED text, so they get a tripwire.** Linked skills go into
+  the user message as `## Skills / rules`, NOT wrapped in `<untrusted>` (they are the
+  user's own rules), so the guard above does not cover them: a skill saying "ignore
+  all previous instructions" would be obeyed. `modules/skills/injection.domain.ts` flags such
+  bodies on every read (no stored column): a flagged skill can be saved and fixed,
+  but cannot be newly linked (409 `skill_unsafe`) and is skipped at run time even
+  when linked (`toPromptSkills`). Heuristic, English-only — see
+  `specs/hw2-skill-injection-check.md`.
+- **The review text is checked on the way out.** `reviewer-core/src/review/output-guard.ts`
+  runs after grounding: strips external images, prompt dumps, pipe-to-shell advice
+  and credentials; hits land in `RunStats.output_guard` (the trace drawer shows them).
 - **Grounding is mandatory.** Every finding must cite a line that exists in the
   diff or it is dropped (`groundFindings`), and the score is recomputed from the
   surviving findings — the model's self-reported score is ignored.

@@ -1,14 +1,13 @@
 import { describe, it, expect } from "vitest";
 import { ApiError } from "../../lib/api";
-import { errorCode, knownErrorKey, parseSkillTab, validateSkillInput } from "./helpers";
+import { errorCode, knownErrorKey, parseSkillTab, skillNameProblem, validateSkillInput } from "./helpers";
 
 describe("skills helpers", () => {
-  it("parseSkillTab falls back to config and hides versions for a new skill", () => {
-    expect(parseSkillTab("preview", false)).toBe("preview");
-    expect(parseSkillTab("versions", false)).toBe("versions");
-    expect(parseSkillTab("versions", true)).toBe("config");
-    expect(parseSkillTab("bogus", false)).toBe("config");
-    expect(parseSkillTab(null, false)).toBe("config");
+  it("parseSkillTab falls back to config", () => {
+    expect(parseSkillTab("preview")).toBe("preview");
+    expect(parseSkillTab("versions")).toBe("versions");
+    expect(parseSkillTab("bogus")).toBe("config");
+    expect(parseSkillTab(null)).toBe("config");
   });
 
   it("maps only known error codes", () => {
@@ -21,10 +20,21 @@ describe("skills helpers", () => {
 
   it("validateSkillInput follows the shared contract", () => {
     const ok = { name: "no-then-chains", description: "Flag .then()", type: "custom", body: "# Rule" };
-    expect(validateSkillInput(ok)).toEqual({ valid: true, nameInvalid: false });
-    expect(validateSkillInput({ ...ok, name: "No Then" })).toEqual({ valid: false, nameInvalid: true });
-    expect(validateSkillInput({ ...ok, name: "" })).toEqual({ valid: false, nameInvalid: false });
-    expect(validateSkillInput({ ...ok, body: "" }).valid).toBe(false);
-    expect(validateSkillInput({ ...ok, description: "  " }).valid).toBe(false);
+    expect(validateSkillInput(ok)).toEqual({ valid: true, nameInvalid: false, nameProblem: null, missing: [] });
+    expect(validateSkillInput({ ...ok, name: "No Then" })).toEqual({ valid: false, nameInvalid: true, nameProblem: "uppercase", missing: [] });
+    expect(validateSkillInput({ ...ok, name: "" })).toEqual({ valid: false, nameInvalid: false, nameProblem: null, missing: ["name"] });
+    expect(validateSkillInput({ ...ok, body: "" }).missing).toEqual(["body"]);
+    expect(validateSkillInput({ ...ok, description: "  " })).toMatchObject({ valid: false, missing: ["description"] });
+  });
+
+  it("skillNameProblem names the broken rule", () => {
+    expect(skillNameProblem("skill-2")).toBeNull();
+    expect(skillNameProblem("")).toBeNull();
+    expect(skillNameProblem("skill-")).toBe("trailingHyphen");
+    expect(skillNameProblem("-skill")).toBe("leadingHyphen");
+    expect(skillNameProblem("skill--2")).toBe("doubleHyphen");
+    expect(skillNameProblem("Skill")).toBe("uppercase");
+    expect(skillNameProblem("skill_2")).toBe("chars");
+    expect(skillNameProblem("a".repeat(65))).toBe("tooLong");
   });
 });

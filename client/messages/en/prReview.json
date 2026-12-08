@@ -1,4 +1,18 @@
 {
+  "deleteRun": {
+    "title": "Delete run?",
+    "body": "Delete this run from history? Its logs are removed too. This cannot be undone.",
+    "confirm": "Delete run",
+    "deleting": "Deleting…"
+  },
+  "deleteReview": {
+    "button": "Delete this review run",
+    "title": "Delete review run?",
+    "body": "Delete this <b>{agent}</b> review run and its findings? This cannot be undone.",
+    "agentFallback": "agent",
+    "confirm": "Delete review run",
+    "deleting": "Deleting…"
+  },
   "finding": {
     "accepted": "accepted",
     "dismissed": "dismissed",

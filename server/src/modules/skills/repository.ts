@@ -3,6 +3,7 @@ import type { Skill, SkillSource, SkillType, SkillVersion } from '@devdigest/sha
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import { INITIAL_SKILL_VERSION } from './constants.js';
+import type { VersionedSkillFields } from './helpers.js';
 
 /**
  * Skills data-access. Owns the `skills` and `skill_versions` tables
@@ -29,6 +30,23 @@ export interface UpdateSkill {
   type?: SkillType;
   body?: string;
   enabled?: boolean;
+}
+
+/** The skill_versions row values capturing a skill's versioned fields. */
+function snapshotOf(row: SkillRow) {
+  return { skillId: row.id, name: row.name, description: row.description, type: row.type, body: row.body };
+}
+
+function toVersionDto(r: typeof t.skillVersions.$inferSelect): SkillVersion {
+  return {
+    version: r.version,
+    body: r.body,
+    name: r.name,
+    description: r.description,
+    type: r.type,
+    restored_from: r.restoredFrom,
+    created_at: r.createdAt.toISOString(),
+  };
 }
 
 /** Map a persisted skill row to the public `Skill` DTO. */
@@ -79,9 +97,15 @@ export class SkillsRepository {
   }
 
   /** Raw row lookup (workspace-scoped) for update decisions. */
-  async getBody(workspaceId: string, id: string): Promise<{ body: string } | undefined> {
+  /** The versioned fields of a skill (scoped), or undefined. */
+  async getVersioned(workspaceId: string, id: string): Promise<VersionedSkillFields | undefined> {
     const [row] = await this.db
-      .select({ body: t.skills.body })
+      .select({
+        name: t.skills.name,
+        description: t.skills.description,
+        type: t.skills.type,
+        body: t.skills.body,
+      })
       .from(t.skills)
       .where(and(eq(t.skills.workspaceId, workspaceId), eq(t.skills.id, id)));
     return row;
@@ -112,7 +136,7 @@ export class SkillsRepository {
         .returning();
       await tx
         .insert(t.skillVersions)
-        .values({ skillId: row!.id, version: INITIAL_SKILL_VERSION, body: row!.body });
+        .values({ ...snapshotOf(row!), version: INITIAL_SKILL_VERSION });
       return toSkillDto(row!, 0);
     });
   }
@@ -127,6 +151,7 @@ export class SkillsRepository {
     id: string,
     patch: UpdateSkill,
     bumpVersion: boolean,
+    restoredFrom: number | null = null,
   ): Promise<string | undefined> {
     return this.db.transaction(async (tx) => {
       const [row] = await tx
@@ -145,7 +170,7 @@ export class SkillsRepository {
       if (bumpVersion) {
         await tx
           .insert(t.skillVersions)
-          .values({ skillId: row.id, version: row.version, body: row.body });
+          .values({ ...snapshotOf(row), version: row.version, restoredFrom });
       }
       return row.id;
     });
@@ -167,10 +192,15 @@ export class SkillsRepository {
       .from(t.skillVersions)
       .where(eq(t.skillVersions.skillId, skillId))
       .orderBy(desc(t.skillVersions.version));
-    return rows.map((r) => ({
-      version: r.version,
-      body: r.body,
-      created_at: r.createdAt.toISOString(),
-    }));
+    return rows.map(toVersionDto);
+  }
+
+  /** One body snapshot of a skill (caller checks tenancy), or undefined. */
+  async getVersion(skillId: string, version: number): Promise<SkillVersion | undefined> {
+    const [r] = await this.db
+      .select()
+      .from(t.skillVersions)
+      .where(and(eq(t.skillVersions.skillId, skillId), eq(t.skillVersions.version, version)));
+    return r ? toVersionDto(r) : undefined;
   }
 }

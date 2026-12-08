@@ -18,9 +18,12 @@
     "candidateCount": "{count, plural, one {# candidate} other {# candidates}} · grounded against sampled files",
     "lastScan": "last scan {when}",
     "scanSummary": "Analysed {files, plural, one {# file} other {# files}} · {dropped, plural, =0 {no candidates dropped} one {# candidate dropped (no evidence or duplicate)} other {# candidates dropped (no evidence or duplicate)}}",
+    "dismissSummary": "Dismiss",
     "acceptedCount": "{accepted} of {total} accepted",
     "createSkill": "Create skill",
     "allDecided": "All candidates reviewed",
+    "showRejected": "Show rejected ({count})",
+    "hideRejected": "Hide rejected",
     "skillCreated": "Skill “{name}” created.",
     "openSkills": "Open in Skills"
   },
@@ -32,13 +35,14 @@
     "reject": "Reject",
     "rejected": "Rejected",
     "acceptAsSkill": "Accept as Skill",
-    "edit": "Edit rule",
+    "edit": "Edit",
     "ruleLabel": "Rule",
     "save": "Save",
     "cancel": "Cancel",
     "copy": "Copy snippet",
     "copied": "Snippet copied",
-    "openOnGithub": "Open {file} on GitHub"
+    "openOnGithub": "Open {file} on GitHub",
+    "copyFailed": "Couldn’t copy — select the snippet and copy it by hand"
   },
   "modal": {
     "title": "Create skill from conventions",

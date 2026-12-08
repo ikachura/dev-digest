@@ -36,6 +36,15 @@
       "items": "{count, plural, one {# item} other {# items}}",
       "none": "none"
     },
+    "guard": {
+      "title": "{count, plural, one {Output guard removed # item from this review} other {Output guard removed # items from this review}}",
+      "kinds": {
+        "external_image": "Image to an external URL (could leak data)",
+        "prompt_leak": "Text repeating the reviewer’s instructions",
+        "remote_exec": "Pipe-to-shell command",
+        "secret": "Credential (redacted)"
+      }
+    },
     "stat": {
       "duration": "DURATION",
       "tokens": "TOKENS",

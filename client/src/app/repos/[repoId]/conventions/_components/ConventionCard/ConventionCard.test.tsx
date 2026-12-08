@@ -23,9 +23,8 @@ const C: ConventionCandidate = {
   status: "pending",
 };
 
-function setup(over: Partial<ConventionCandidate> = {}) {
+function setup(over: Partial<ConventionCandidate> = {}, onRule = vi.fn(async (_rule: string) => undefined)) {
   const onStatus = vi.fn();
-  const onRule = vi.fn(async () => undefined);
   render(
     <NextIntlClientProvider locale="en" messages={{ conventions: messages }}>
       <ToastProvider>
@@ -69,12 +68,33 @@ describe("ConventionCard", () => {
 
   it("edits the rule inline", async () => {
     const { onRule } = setup();
-    fireEvent.click(screen.getByRole("button", { name: "Edit rule" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     const box = screen.getByRole("textbox", { name: "Rule" });
     fireEvent.change(box, { target: { value: "Use async/await, never .then()" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onRule).toHaveBeenCalledWith("Use async/await, never .then()");
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "Rule" })).not.toBeInTheDocument());
+  });
+
+  it("keeps the editor open with the edit when saving fails", async () => {
+    const onRule = vi.fn(async (_rule: string) => {
+      throw new Error("PATCH failed");
+    });
+    setup({}, onRule);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Rule" }), { target: { value: "Edited rule" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onRule).toHaveBeenCalled());
+    expect(screen.getByRole("textbox", { name: "Rule" })).toHaveValue("Edited rule");
+  });
+
+  it("says when the snippet could not be copied", async () => {
+    const clipboard = navigator.clipboard;
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: /copy/i }));
+    expect(await screen.findByText(/Couldn’t copy/)).toBeInTheDocument();
+    Object.defineProperty(navigator, "clipboard", { value: clipboard, configurable: true });
   });
 });
 

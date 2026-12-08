@@ -60,3 +60,11 @@ export {
 // CI runner and the server's openrouter path. Owns session grouping + guards.
 export { OpenRouterProvider, type OpenRouterProviderOptions } from './llm/openrouter.js';
 export { isOffLanguage, translateReviewProse } from './review/language.js';
+export {
+  guardReviewOutput,
+  describeGuardHits,
+  PROMPT_LEAK_MIN_WORDS,
+  type OutputGuardHit,
+  type OutputGuardResult,
+  type OutputLeakKind,
+} from './review/output-guard.js';

@@ -13,6 +13,7 @@ Entry format: `- YYYY-MM-DD — <insight> (<file:line>)`. Written via /engineeri
 - 2026-11-22 — Any field added to `RunStats` must be `.nullish()`, not required: `run_traces.trace` is one jsonb document per run, so traces written before the field existed lack it and the drawer would fail to parse them (src/vendor/shared/contracts/trace.ts:61)
 - 2026-11-22 — PR-list `findings_summary` + `score` = latest `review` per (PR, agent) with `orderBy(desc(createdAt), desc(id))` (id breaks timestamp ties — seed/batch inserts share `now()`), dismissed excluded, score via reviewer-core `scoreFromFindings`; the client popover (`client/src/components/findings/summary.ts`) mirrors this rule (src/modules/pulls/routes.ts:136)
 - 2026-12-08 — Conventions re-scan dedupe must also match on evidence location (same file + overlapping lines), not only the normalized rule: once the user edits an accepted rule, the model re-proposes its original wording and a text-only dedupe brings it back as a pending duplicate (src/modules/conventions/helpers.ts:163)
+- 2026-12-08 — Supersedes 2026-12-08 (conventions re-scan dedupe by evidence location): that dedupe was dropped — every scan now deletes ALL candidates of the repo, accepted ones included, and inserts the new list (`replaceAll`), so there is nothing to dedupe against; the helpers.ts:163 reference is stale (src/modules/conventions/service.ts:106)
 
 ## Tool & Library Notes
 

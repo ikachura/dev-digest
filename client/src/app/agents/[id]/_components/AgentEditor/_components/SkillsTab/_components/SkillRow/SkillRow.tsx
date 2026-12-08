@@ -1,9 +1,10 @@
 /* SkillRow — one skill in the Skills tab: drag handle · checkbox · mono name ·
-   type badge. Description shows as a tooltip on hover. Only enabled (linked)
+   type badge · "#N" prompt position (linked rows only). Description shows as a tooltip on hover. Only enabled (linked)
    rows get `reorder`; unlinked rows render a spacer instead of the handle. */
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Checkbox, Icon } from "@devdigest/ui";
 import type { Skill } from "@devdigest/shared";
@@ -26,14 +27,23 @@ export function SkillRow({
   checked,
   onToggle,
   reorder,
+  position,
 }: {
   skill: Skill;
   checked: boolean;
   onToggle: (checked: boolean) => void;
   reorder?: SkillRowReorder;
+  /** 1-based place in the assembled prompt; linked rows only. */
+  position?: number;
 }) {
   const t = useTranslations("agents");
   const canDrag = !!reorder && !reorder.disabled;
+  // Suspicious instructions in the body: the toggle is frozen as it is. Unlinked →
+  // cannot be switched on. Linked before it was flagged → stays on but paused: the
+  // run guard skips it, and once the skill is fixed it is back in this agent's
+  // reviews with no change here.
+  const unsafe = (skill.injection_flags?.length ?? 0) > 0;
+  const locked = unsafe;
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (!canDrag) return;
@@ -94,6 +104,7 @@ export function SkillRow({
       <Checkbox
         checked={checked}
         onChange={onToggle}
+        disabled={locked}
         label={
           <span className="mono" style={s.name}>
             {skill.name}
@@ -104,6 +115,20 @@ export function SkillRow({
       <SkillTypeBadge type={skill.type} style={s.badge}>
         {t(`skills.types.${skill.type}`)}
       </SkillTypeBadge>
+      {position != null && (
+        <span className="mono tnum" style={s.position} title={t("skills.positionTitle", { position })}>
+          #{position}
+        </span>
+      )}
+      {unsafe && (
+        <span style={s.unsafe} role="note">
+          <Icon.AlertOctagon size={13} aria-hidden />
+          {checked ? t("skills.unsafeLinked") : t("skills.unsafeBlocked")}
+          <Link href={`/skills?skill=${skill.id}`} style={s.unsafeLink} onClick={(e) => e.stopPropagation()}>
+            {t("skills.unsafeFix")}
+          </Link>
+        </span>
+      )}
     </div>
   );
 }

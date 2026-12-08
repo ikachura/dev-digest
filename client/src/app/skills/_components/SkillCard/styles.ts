@@ -46,6 +46,7 @@ export const s = {
     fontSize: 12,
     color: "var(--text-muted)",
   } satisfies CSSProperties,
+  version: { marginLeft: "auto", fontSize: 11.5, color: "var(--text-muted)" } satisfies CSSProperties,
   footer: {
     display: "flex",
     alignItems: "center",
@@ -55,4 +56,5 @@ export const s = {
     borderTop: "1px solid var(--border)",
     paddingTop: 8,
   } satisfies CSSProperties,
+  unsafe: { display: "inline-flex", color: "var(--crit)", flexShrink: 0 } satisfies CSSProperties,
 } as const;

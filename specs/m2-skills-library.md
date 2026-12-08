@@ -34,6 +34,17 @@ the library through an agent into the review prompt.
 4. `pr-self-review`: `disable-model-invocation: true` + keep the PreToolUse hook.
 5. Test Quality Reviewer + skills: drafts in `docs/lab-l02/`; the user creates them in the UI.
 
+## Changes after M2 (2026-12-08, HW2)
+- Versions now track the whole skill definition: a change to name, description, type
+  or body bumps the version (`enabled` still doesn't). `skill_versions` gained
+  `name`, `description`, `type` (nullable for old rows) and `restored_from`
+  (migrations 0013, 0014). `SkillVersion` carries them.
+- `POST /skills/:id/versions/:version/restore` saves an old version as a new one
+  (`restored_from` set); restoring what is already live is a no-op.
+- Add Skill modal: Manual · From file (.md / .zip) · Import from URL
+  (`POST /skills/import/url`), and the prompt-injection check — see
+  `hw2-skill-injection-check.md`. The rules below are the original M2 design.
+
 ## Design
 
 ### Data

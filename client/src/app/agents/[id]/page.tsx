@@ -8,11 +8,24 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Button, Dropdown, ErrorState, Skeleton, Icon, Badge } from "@devdigest/ui";
 import { AppShell } from "../../../components/app-shell";
 import { AgentCard } from "../_components/AgentCard";
+import { CreateAgentModal } from "../_components/CreateAgentModal";
 import { AgentEditor } from "./_components/AgentEditor";
 import { useAgents, useAgent, useUpdateAgent } from "../../../lib/hooks/agents";
 import { ApiError } from "../../../lib/api";
+import { neighbourAfterDelete } from "./helpers";
+import { useRevealOnLoad } from "../../../lib/use-reveal-on-load";
 
 const VALID_TABS = ["config", "skills"];
+
+/* Opening another agent changes the dynamic segment, so Next remounts this page
+   and the sidebar list would jump back to the top. Its scroll position is kept
+   here, outside the component, and restored on mount. */
+let sidebarScrollTop = 0;
+
+/* The last agent opened by a click in the sidebar. Such a click remounts this
+   page too, but must not scroll / flash the card the user just clicked. */
+let sidebarClick: { id: string; at: number } | null = null;
+const SIDEBAR_CLICK_WINDOW_MS = 3000;
 
 export default function AgentEditorPage() {
   const params = useParams<{ id: string }>();
@@ -23,13 +36,37 @@ export default function AgentEditorPage() {
   const { data: agents } = useAgents();
   const { data: agent, isLoading, isError, error, refetch } = useAgent(id);
   const update = useUpdateAgent();
+  const [creating, setCreating] = React.useState(false);
+  const listRef = React.useRef<HTMLDivElement>(null);
+  const hasAgents = (agents?.length ?? 0) > 0;
+  React.useLayoutEffect(() => {
+    if (hasAgents && listRef.current) listRef.current.scrollTop = sidebarScrollTop;
+  }, [hasAgents]);
+  const [fromSidebar] = React.useState(
+    () => !!sidebarClick && sidebarClick.id === id && Date.now() - sidebarClick.at < SIDEBAR_CLICK_WINDOW_MS,
+  );
+  // Opening the page any other way (link, reload, after a delete) scrolls to the agent and flashes it.
+  useRevealOnLoad(id, agents ? agents.map((a) => a.id).join() : null, !fromSidebar);
 
   const tab = VALID_TABS.includes(search.get("tab") ?? "") ? search.get("tab")! : "config";
   const setTab = (t: string) => {
     const sp = new URLSearchParams(search.toString());
     sp.set("tab", t);
-    router.replace(`/agents/${id}?${sp.toString()}`);
+    router.replace(`/agents/${id}?${sp.toString()}`, { scroll: false });
   };
+
+  const ids = React.useMemo(() => (agents ?? []).map((a) => a.id), [agents]);
+  const openAgent = React.useCallback(
+    (next: string | null) => router.replace(next ? `/agents/${next}?tab=${tab}` : "/agents", { scroll: false }),
+    [router, tab],
+  );
+  // Deleting the open agent moves to its neighbour (or the agents list when none is left).
+  const onDeleted = () => openAgent(neighbourAfterDelete(ids, id));
+  // A URL for an agent that no longer exists (stale tab, bookmark) opens the first agent instead.
+  const gone = isError && !!agents && !ids.includes(id);
+  React.useEffect(() => {
+    if (gone) openAgent(ids[0] ?? null);
+  }, [gone, ids, openAgent]);
 
   const crumb = [
     { label: "Skills Lab" },
@@ -37,7 +74,7 @@ export default function AgentEditorPage() {
     { label: agent?.name ?? "Agent" },
   ];
 
-  if (isError || (!isLoading && !agent)) {
+  if (!gone && (isError || (!isLoading && !agent))) {
     return (
       <AppShell crumb={crumb}>
         <ErrorState
@@ -52,11 +89,12 @@ export default function AgentEditorPage() {
 
   return (
     <AppShell crumb={crumb}>
+      {creating && <CreateAgentModal onClose={() => setCreating(false)} />}
       <div style={{ display: "flex", height: "calc(100vh - 52px)" }}>
         {/* left: agent list */}
         <div
           style={{
-            width: 280,
+            width: 320,
             flexShrink: 0,
             borderRight: "1px solid var(--border)",
             display: "flex",
@@ -75,18 +113,27 @@ export default function AgentEditorPage() {
                     Add
                   </Button>
                 }
-                items={[{ label: "Create from scratch", icon: "Edit", onClick: () => router.push("/agents") }]}
+                items={[{ label: "Create from scratch", icon: "Edit", onClick: () => setCreating(true) }]}
               />
             </div>
           </div>
-          <div style={{ flex: 1, overflow: "auto", padding: "0 12px 12px" }}>
+          <div
+            ref={listRef}
+            onScroll={(e) => {
+              sidebarScrollTop = e.currentTarget.scrollTop;
+            }}
+            style={{ flex: 1, overflow: "auto", padding: "0 12px 12px" }}
+          >
             {(agents ?? []).map((a) => (
               <AgentCard
                 key={a.id}
                 ag={a}
                 active={a.id === id}
                 skillCount={a.skill_count}
-                onClick={() => router.push(`/agents/${a.id}?tab=${tab}`)}
+                onClick={() => {
+                  sidebarClick = { id: a.id, at: Date.now() };
+                  router.push(`/agents/${a.id}?tab=${tab}`, { scroll: false });
+                }}
                 onToggle={(enabled) => update.mutate({ id: a.id, patch: { enabled } })}
               />
             ))}
@@ -115,7 +162,7 @@ export default function AgentEditorPage() {
               </div>
             </div>
             <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
-              <AgentEditor agent={agent} tab={tab} onTab={setTab} />
+              <AgentEditor agent={agent} tab={tab} onTab={setTab} onDeleted={onDeleted} />
             </div>
           </div>
         )}

@@ -9,7 +9,7 @@ import {
   previewFromMarkdown,
 } from '../src/modules/skills/import.js';
 import { listZipEntries, readZipEntry } from '../src/modules/skills/zip.js';
-import { isBodyChange, slugifySkillName } from '../src/modules/skills/helpers.js';
+import { isVersionedChange, slugifySkillName } from '../src/modules/skills/helpers.js';
 
 // ---- tiny ZIP builder (hand-written headers) -----------------------------
 
@@ -187,10 +187,14 @@ describe('skill name slug', () => {
     expect(slugifySkillName('!!!')).toBe('');
   });
 
-  it('isBodyChange only for a different body', () => {
-    expect(isBodyChange('a', { body: 'b' })).toBe(true);
-    expect(isBodyChange('a', { body: 'a' })).toBe(false);
-    expect(isBodyChange('a', {})).toBe(false);
+  it('isVersionedChange for a different name, description, type or body only', () => {
+    const cur = { name: 'n', description: 'd', type: 'custom', body: 'a' };
+    expect(isVersionedChange(cur, { body: 'b' })).toBe(true);
+    expect(isVersionedChange(cur, { name: 'm' })).toBe(true);
+    expect(isVersionedChange(cur, { description: 'e' })).toBe(true);
+    expect(isVersionedChange(cur, { type: 'security' })).toBe(true);
+    expect(isVersionedChange(cur, { body: 'a', name: 'n' })).toBe(false);
+    expect(isVersionedChange(cur, {})).toBe(false);
   });
 });
 

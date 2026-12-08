@@ -113,34 +113,17 @@ export function buildExtractionUserMessage(repoName: string, files: SampleFile[]
   ].join('\n');
 }
 
-/** An already decided (accepted / rejected) convention, for re-scan dedupe. */
-export interface DecidedConvention {
-  rule: string;
-  evidencePath: string | null;
-  startLine: number | null;
-  endLine: number | null;
-}
-
-/** Same file and overlapping line ranges. */
-function sameEvidence(c: GroundedCandidate, d: DecidedConvention): boolean {
-  if (d.evidencePath !== c.evidencePath || d.startLine == null || d.endLine == null) return false;
-  return c.startLine <= d.endLine && d.startLine <= c.endLine;
-}
-
 /**
  * The evidence gate. Keeps a candidate only when its file is one of the sampled
- * files AND its snippet is found in that file's content. Also drops duplicates —
- * within the batch (same normalized rule) and against `decided` (already
- * accepted / rejected): same normalized rule, or the same evidence location
- * (catches a rule the user has since edited). Returns kept + drop count.
+ * files AND its snippet is found in that file's content. Also drops duplicates
+ * within the batch (same normalized rule). Returns kept + drop count.
  */
 export function groundCandidates(
   raw: RawCandidate[],
   files: SampleFile[],
-  decided: DecidedConvention[] = [],
 ): { kept: GroundedCandidate[]; dropped: number } {
   const byPath = new Map(files.map((f) => [f.path, f.content]));
-  const seen = new Set(decided.map((d) => normalizeRule(d.rule)));
+  const seen = new Set<string>();
   const kept: GroundedCandidate[] = [];
   for (const c of raw) {
     if (kept.length >= MAX_CANDIDATES) break;
@@ -160,7 +143,6 @@ export function groundCandidates(
       endLine: where.endLine,
       confidence: c.confidence,
     };
-    if (decided.some((d) => sameEvidence(grounded, d))) continue;
     seen.add(key);
     kept.push(grounded);
   }

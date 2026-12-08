@@ -82,4 +82,25 @@ describe("Run Trace drawer — cost stat (M1)", () => {
       "Estimated from tokens × list price (not the billed amount)",
     );
   });
+
+  it("lists what the output guard removed; nothing when it removed nothing", () => {
+    renderWithIntl(<RunTraceDrawer runId="r1" agentName="Security" prNumber={482} onClose={() => {}} />);
+    expect(screen.queryByTestId("output-guard-note")).not.toBeInTheDocument();
+    cleanup();
+    currentTrace = {
+      ...TRACE,
+      stats: {
+        ...TRACE.stats,
+        output_guard: [
+          { kind: "external_image", where: "summary" },
+          { kind: "secret", where: "Hardcoded key · rationale" },
+        ],
+      },
+    };
+    renderWithIntl(<RunTraceDrawer runId="r1" agentName="Security" prNumber={482} onClose={() => {}} />);
+    const note = screen.getByTestId("output-guard-note");
+    expect(note).toHaveTextContent("Output guard removed 2 items from this review");
+    expect(note).toHaveTextContent("Image to an external URL (could leak data) · summary");
+    expect(note).toHaveTextContent("Credential (redacted) · Hardcoded key · rationale");
+  });
 });

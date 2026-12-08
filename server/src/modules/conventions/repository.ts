@@ -2,7 +2,7 @@ import { and, eq, inArray, max } from 'drizzle-orm';
 import type { ConventionCandidate, ConventionStatus } from '@devdigest/shared';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
-import type { DecidedConvention, GroundedCandidate } from './helpers.js';
+import type { GroundedCandidate } from './helpers.js';
 
 /**
  * Conventions data-access. Owns the `conventions` table (workspace + repo
@@ -72,29 +72,12 @@ export class ConventionsRepository {
     return row?.at ? new Date(row.at).toISOString() : null;
   }
 
-  /** Conventions already decided on (accepted or rejected) — kept across re-scans. */
-  async decided(workspaceId: string, repoId: string): Promise<DecidedConvention[]> {
-    return this.db
-      .select({
-        rule: t.conventions.rule,
-        evidencePath: t.conventions.evidencePath,
-        startLine: t.conventions.evidenceStartLine,
-        endLine: t.conventions.evidenceEndLine,
-      })
-      .from(t.conventions)
-      .where(
-        and(
-          this.scope(workspaceId, repoId),
-          inArray(t.conventions.status, ['accepted', 'rejected']),
-        ),
-      );
-  }
-
   /**
-   * Re-scan write: in ONE transaction drop the repo's pending candidates and
-   * insert the new ones as pending. Accepted/rejected rows are left alone.
+   * Re-scan write: in ONE transaction drop ALL of the repo's candidates
+   * (pending, accepted and rejected — every scan starts over) and insert the
+   * new ones as pending. Skills built earlier are separate rows and stay.
    */
-  async replacePending(
+  async replaceAll(
     workspaceId: string,
     repoId: string,
     candidates: GroundedCandidate[],
@@ -102,7 +85,7 @@ export class ConventionsRepository {
     await this.db.transaction(async (tx) => {
       await tx
         .delete(t.conventions)
-        .where(and(this.scope(workspaceId, repoId), eq(t.conventions.status, 'pending')));
+        .where(this.scope(workspaceId, repoId));
       if (candidates.length === 0) return;
       await tx.insert(t.conventions).values(
         candidates.map((c) => ({

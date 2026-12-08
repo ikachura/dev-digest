@@ -7,7 +7,9 @@
 - `src/prompt.ts` — `assemblePrompt`, `wrapUntrusted`, `INJECTION_GUARD`
 - `src/llm/` — `openrouter.ts` (provider), `structured.ts` (Zod → JSON Schema, parse-with-repair)
 - `src/grounding.ts` — citation gate vs the diff
-- `src/review/` — `run.ts` (orchestration), `reduce.ts` (score + map-reduce merge)
+- `src/review/` — `run.ts` (orchestration), `reduce.ts` (score + map-reduce merge),
+  `language.ts` (output-language check), `output-guard.ts` (last step: strips leaking images,
+  prompt dumps, pipe-to-shell advice, credentials from the review text)
 - `src/output/to-review.ts` — CI review payload (used from M6)
 
 ## Conventions

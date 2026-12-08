@@ -78,25 +78,13 @@ describe('groundCandidates', () => {
     expect(dropped).toBe(2);
   });
 
-  it('drops duplicates within the batch and against decided rules', () => {
+  it('drops duplicates within the batch', () => {
     const { kept, dropped } = groundCandidates(
-      [cand({}), cand({ rule: 'use async/await instead of .then() chains!' }), cand({ rule: 'Name files in kebab-case' })],
+      [cand({}), cand({ rule: 'use async/await instead of .then() chains!' })],
       files,
-      [{ rule: 'Name files in kebab-case.', evidencePath: null, startLine: null, endLine: null }],
     );
     expect(kept.map((k) => k.rule)).toEqual(['Use async/await instead of .then() chains']);
-    expect(dropped).toBe(2);
-  });
-
-  it('drops a candidate on the same evidence as an edited decided rule', () => {
-    const { kept } = groundCandidates([cand({})], files, [
-      { rule: 'Prefer await (edited by the user)', evidencePath: 'src/users.ts', startLine: 3, endLine: 5 },
-    ]);
-    expect(kept).toHaveLength(0);
-    const other = groundCandidates([cand({})], files, [
-      { rule: 'x', evidencePath: 'src/users.ts', startLine: 6, endLine: 7 },
-    ]);
-    expect(other.kept).toHaveLength(1);
+    expect(dropped).toBe(1);
   });
 });
 

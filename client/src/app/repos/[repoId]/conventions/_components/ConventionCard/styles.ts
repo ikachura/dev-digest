@@ -22,7 +22,6 @@ export const s = {
     transition: "opacity .15s",
   }),
   main: { minWidth: 0, display: "flex", flexDirection: "column", gap: 12 } satisfies CSSProperties,
-  ruleRow: { display: "flex", alignItems: "flex-start", gap: 8 } satisfies CSSProperties,
   rule: {
     flex: 1,
     margin: 0,

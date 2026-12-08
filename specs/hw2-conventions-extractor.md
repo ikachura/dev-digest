@@ -26,8 +26,10 @@ review prompt. Part B: an **API Contract Reviewer** agent built from 4 skills, p
 ## Decisions (agreed 2026-12-08)
 1. Rejected state is stored: new `status` column (`pending | accepted | rejected`).
    `accepted` stays and is kept in sync (`accepted = status === 'accepted'`).
-2. Re-scan keeps accepted + rejected, replaces pending, and drops new candidates whose
-   rule duplicates an existing accepted/rejected one (normalized text).
+2. Re-scan starts over: it replaces ALL candidates (pending, accepted, rejected) with the
+   new run's, all pending — model output differs run to run, so old decisions are not
+   carried over. Skills already built from accepted ones stay. (Changed 2026-12-08 at the
+   user's request; first version kept accepted + rejected across re-scans.)
 3. The modal lists accepted candidates with checkboxes (all on). One skill per save;
    saving again with another subset/name gives several skills (P3).
 4. Part B: I draft the prompt + skills and help with the experiment PR; the agent is
@@ -79,8 +81,8 @@ an id that is not an accepted convention of this repo → 422.
 3. Evidence check in code (pure domain function, unit-tested): the file must exist in
    the clone, and the snippet must be found in it (whitespace-normalized, line by line).
    This also gives start/end lines. No match → dropped (counted in `dropped`).
-4. Dedupe by normalized rule (within the batch, and against accepted/rejected).
-   Delete old pending rows, insert new ones as pending, in one transaction.
+4. Dedupe by normalized rule within the batch.
+   Delete all of the repo's rows, insert the new ones as pending, in one transaction.
 
 ### Skill from conventions
 `POST …/skill` checks that every id is an accepted convention of the repo, then calls
@@ -119,7 +121,7 @@ with skills; the result goes into the PR description.
 - [ ] P2: evidence = file + lines + snippet, links to GitHub; unfounded ones are dropped by code.
 - [ ] P2: files picked by `getConventionSamples`; exactly one LLM call per run.
 - [ ] P2: rule and skill text are editable before saving; skill saved as `convention` / `extracted`.
-- [ ] P3: several skills possible; Re-scan keeps decisions, no duplicates; empty + error states; i18n.
+- [ ] P3: several skills possible; Re-scan starts over (all pending), no duplicates; empty + error states; i18n.
 - [ ] Tests: server unit (snippet locator, input builder, dedupe), server integration
   `conventions.it.test.ts` with `MockLLMProvider({ structuredBySchema })`
   (extract → drop unfounded → patch → skill type/source, 1 LLM call); client RTL tests for

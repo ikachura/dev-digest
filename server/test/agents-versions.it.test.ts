@@ -109,6 +109,18 @@ d('GET /agents/:id/versions', () => {
     await app.close();
   });
 
+  it('toggling enabled keeps the agent at the same place in GET /agents', async () => {
+    const app = await makeApp();
+    const ids = (await app.inject({ method: 'GET', url: '/agents' })).json().map((a: { id: string }) => a.id);
+    expect(ids.length).toBeGreaterThan(2);
+    const middle = ids[1] as string;
+    await app.inject({ method: 'PUT', url: `/agents/${middle}`, payload: { enabled: false } });
+    const after = (await app.inject({ method: 'GET', url: '/agents' })).json().map((a: { id: string }) => a.id);
+    expect(after).toEqual(ids);
+    await app.inject({ method: 'PUT', url: `/agents/${middle}`, payload: { enabled: true } });
+    await app.close();
+  });
+
   it('GET /agents/:id/versions/:version returns one snapshot', async () => {
     const app = await makeApp();
     const agentId = (

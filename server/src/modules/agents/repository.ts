@@ -51,8 +51,16 @@ export interface LinkedSkillRow {
 export class AgentsRepository {
   constructor(private db: Db) {}
 
+  /**
+   * Stable order (oldest first, then name). Without ORDER BY Postgres returns heap
+   * order, and an UPDATE (e.g. the enable toggle) moved the row to the end.
+   */
   async list(workspaceId: string): Promise<AgentRow[]> {
-    return this.db.select().from(t.agents).where(eq(t.agents.workspaceId, workspaceId));
+    return this.db
+      .select()
+      .from(t.agents)
+      .where(eq(t.agents.workspaceId, workspaceId))
+      .orderBy(asc(t.agents.createdAt), asc(t.agents.name), asc(t.agents.id));
   }
 
   async listEnabled(workspaceId: string): Promise<AgentRow[]> {
@@ -226,6 +234,16 @@ export class AgentsRepository {
       .from(t.skills)
       .where(and(eq(t.skills.workspaceId, workspaceId), inArray(t.skills.id, skillIds)));
     return new Set(rows.map((r) => r.id));
+  }
+
+  /** Bodies of the given skills of the workspace, by id (for the injection check on link). */
+  async skillBodies(workspaceId: string, skillIds: string[]): Promise<Map<string, string>> {
+    if (skillIds.length === 0) return new Map();
+    const rows = await this.db
+      .select({ id: t.skills.id, body: t.skills.body })
+      .from(t.skills)
+      .where(and(eq(t.skills.workspaceId, workspaceId), inArray(t.skills.id, skillIds)));
+    return new Map(rows.map((r) => [r.id, r.body]));
   }
 
   /** Link a skill to an agent at a given order (idempotent: upserts order). */

@@ -1,6 +1,8 @@
 /* ConventionsView — /repos/:repoId/conventions. Runs the extractor (one model
    call on code-picked files), lists the grounded candidates (accept / reject /
-   edit each) and opens CreateSkillModal with the accepted ones.
+   edit each) and opens CreateSkillModal with the accepted ones. A rejected
+   candidate slides out of the list (useRejectExit); "Show rejected" brings
+   them back.
    States: loading · load error · empty (never scanned) · scanning · extraction
    error banner · list. */
 "use client";
@@ -9,8 +11,8 @@ import React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { Button, EmptyState, ErrorState, Skeleton } from "@devdigest/ui";
-import type { ExtractConventionsResult, Skill } from "@devdigest/shared";
+import { Button, EmptyState, ErrorState, IconBtn, Skeleton } from "@devdigest/ui";
+import type { ConventionStatus, ExtractConventionsResult, Skill } from "@devdigest/shared";
 import { AppShell } from "@/components/app-shell";
 import { RepoNotFound } from "@/components/repo-not-found";
 import { useConventions, useExtractConventions, useUpdateConvention } from "@/lib/hooks/conventions";
@@ -19,6 +21,7 @@ import { ApiError } from "@/lib/api";
 import { SKELETON_CARDS } from "../../constants";
 import { ConventionCard } from "../ConventionCard";
 import { CreateSkillModal } from "../CreateSkillModal";
+import { useRejectExit } from "./hooks/useRejectExit";
 import { s } from "./styles";
 
 export function ConventionsView() {
@@ -33,15 +36,26 @@ export function ConventionsView() {
   const [lastRun, setLastRun] = React.useState<ExtractConventionsResult | null>(null);
   const [modalOpen, setModalOpen] = React.useState(false);
   const [created, setCreated] = React.useState<Skill | null>(null);
+  const [showRejected, setShowRejected] = React.useState(false);
+  const exit = useRejectExit();
 
   const repoName = activeRepo?.name ?? t("repoFallback");
   const crumb = [{ label: t("crumbLab") }, { label: t("crumbConventions") }];
   const items = list.data?.items ?? [];
-  const accepted = items.filter((c) => c.status === "accepted");
   const lastScan = list.data?.last_scan_at;
+  const accepted = items.filter((c) => c.status === "accepted");
+  const rejectedCount = items.filter((c) => c.status === "rejected").length;
+  const visible = items.filter((c) => c.status !== "rejected" || showRejected || exit.phases[c.id]);
+
+  const setStatus = (id: string, status: ConventionStatus) => {
+    update.mutate({ id, patch: { status } });
+    if (status === "rejected" && !showRejected) exit.start(id);
+    else exit.cancel(id);
+  };
 
   const run = () => {
     setCreated(null);
+    setShowRejected(false);
     extract.mutate(undefined, { onSuccess: setLastRun });
   };
 
@@ -70,11 +84,6 @@ export function ConventionsView() {
             </h1>
             <p style={s.subtitle}>{subtitle}</p>
           </div>
-          {items.length > 0 && (
-            <Button kind="secondary" icon="RefreshCw" loading={extract.isPending} onClick={run} disabled={extract.isPending}>
-              {extract.isPending ? t("scanning") : t("rescan")}
-            </Button>
-          )}
         </header>
 
         {extract.error && (
@@ -90,6 +99,7 @@ export function ConventionsView() {
             <span style={s.bannerText}>
               {t("scanSummary", { files: lastRun.sampled_files.length, dropped: lastRun.dropped })}
             </span>
+            <IconBtn icon="X" label={t("dismissSummary")} onClick={() => setLastRun(null)} />
           </div>
         )}
         {created && (
@@ -126,21 +136,43 @@ export function ConventionsView() {
           <>
             <div style={s.toolbar}>
               <span style={s.count}>{t("acceptedCount", { accepted: accepted.length, total: items.length })}</span>
-              <Button kind="primary" icon="Sparkles" disabled={accepted.length === 0} onClick={() => setModalOpen(true)}>
-                {t("createSkill")}
-              </Button>
+              <div style={s.toolbarActions}>
+                {rejectedCount > 0 && (
+                  <Button
+                    kind="ghost"
+                    size="sm"
+                    icon={showRejected ? "EyeOff" : "Eye"}
+                    aria-pressed={showRejected}
+                    onClick={() => setShowRejected((v) => !v)}
+                  >
+                    {showRejected ? t("hideRejected") : t("showRejected", { count: rejectedCount })}
+                  </Button>
+                )}
+                <Button kind="secondary" icon="RefreshCw" loading={extract.isPending} onClick={run} disabled={extract.isPending}>
+                  {extract.isPending ? t("scanning") : t("rescan")}
+                </Button>
+                <Button kind="primary" icon="Sparkles" disabled={accepted.length === 0} onClick={() => setModalOpen(true)}>
+                  {t("createSkill")}
+                </Button>
+              </div>
             </div>
+            {visible.length === 0 && <p style={s.allDecided}>{t("allDecided")}</p>}
             <div style={s.list}>
-              {items.map((c) => (
-                <ConventionCard
-                  key={c.id}
-                  convention={c}
-                  repoFullName={activeRepo?.full_name}
-                  branch={activeRepo?.default_branch}
-                  busy={update.isPending && update.variables?.id === c.id}
-                  onStatus={(status) => update.mutate({ id: c.id, patch: { status } })}
-                  onRule={(rule) => update.mutateAsync({ id: c.id, patch: { rule } })}
-                />
+              {visible.map((c) => (
+                <div key={c.id} style={s.slot(exit.phases[c.id] === "leaving")} data-exit={exit.phases[c.id]}>
+                  <div style={s.slotInner}>
+                    <div style={s.slotCard(exit.phases[c.id] === "leaving")}>
+                      <ConventionCard
+                        convention={c}
+                        repoFullName={activeRepo?.full_name}
+                        branch={activeRepo?.default_branch}
+                        busy={update.isPending && update.variables?.id === c.id}
+                        onStatus={(status) => setStatus(c.id, status)}
+                        onRule={(rule) => update.mutateAsync({ id: c.id, patch: { rule } })}
+                      />
+                    </div>
+                  </div>
+                </div>
               ))}
             </div>
           </>
