@@ -291,6 +291,7 @@ export class ReviewRunExecutor {
           cost_estimated: costEstimated,
           findings: findingRows.length,
           grounding,
+          output_guard: outcome.outputGuard.length > 0 ? outcome.outputGuard : null,
         },
         prompt_assembly: outcome.assembly,
         tool_calls: outcome.chunks.map((c) => ({

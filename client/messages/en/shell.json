@@ -11,7 +11,10 @@
     "light": "light"
   },
   "removeRepo": {
-    "confirm": "Remove {name} from DevDigest?\n\nThis only removes it from DevDigest (and its imported PRs). Nothing is deleted on GitHub, and your local clone on disk is left untouched.",
+    "title": "Remove repository?",
+    "body": "Remove <b>{name}</b> from DevDigest? This only removes it from DevDigest (and its imported PRs). Nothing is deleted on GitHub, and your local clone on disk is left untouched.",
+    "confirmButton": "Remove repository",
+    "removing": "Removing…",
     "fallbackName": "this repository"
   },
   "nav": {

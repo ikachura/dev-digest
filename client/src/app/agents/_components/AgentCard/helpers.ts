@@ -1,6 +1,6 @@
-import { MODEL_COLOR } from "./constants";
-
-/** Resolve the chip colour for an agent's model (unknown → secondary token). */
-export function modelColor(model: string): string {
-  return MODEL_COLOR[model] ?? "var(--text-secondary)";
+/** Short chip text: the model without its vendor prefix ("deepseek/…"); the
+ *  full id is the tooltip. */
+export function modelLabel(model: string): string {
+  const i = model.indexOf("/");
+  return i === -1 ? model : model.slice(i + 1);
 }

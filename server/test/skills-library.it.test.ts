@@ -95,6 +95,7 @@ d('skills library (Testcontainers pg)', () => {
     for (const req of [
       { method: 'GET' as const, url: `/skills/${foreignSkillId}` },
       { method: 'GET' as const, url: `/skills/${foreignSkillId}/versions` },
+      { method: 'POST' as const, url: `/skills/${foreignSkillId}/versions/1/restore` },
       { method: 'PUT' as const, url: `/skills/${foreignSkillId}`, payload: { body: 'hijack' } },
       { method: 'DELETE' as const, url: `/skills/${foreignSkillId}` },
     ]) {
@@ -121,29 +122,69 @@ d('skills library (Testcontainers pg)', () => {
     expect(same.statusCode).toBe(200);
   });
 
-  it('bumps the version only when the body changes; versions newest first', async () => {
+  it('bumps the version on a name, description, type or body change (not enabled); newest first', async () => {
     const s = await createSkill('versioned');
     const put = (payload: Record<string, unknown>) =>
       app.inject({ method: 'PUT', url: `/skills/${s.id}`, payload });
 
-    const meta = await put({ name: 'versioned-renamed', description: 'New', type: 'security', enabled: false });
+    expect((await put({ enabled: false })).json()).toMatchObject({ version: 1, enabled: false });
+    expect((await put({ body: '# Rule\nFlag it.' })).json().version).toBe(1);
+
+    const meta = await put({ name: 'versioned-renamed', description: 'New', type: 'security' });
     expect(meta.statusCode).toBe(200);
-    expect(meta.json()).toMatchObject({ version: 1, name: 'versioned-renamed', type: 'security', enabled: false });
-
-    const sameBody = await put({ body: '# Rule\nFlag it.' });
-    expect(sameBody.json().version).toBe(1);
-
-    expect((await put({ body: 'v2 body' })).json().version).toBe(2);
-    expect((await put({ body: 'v3 body', enabled: true })).json()).toMatchObject({ version: 3, enabled: true });
+    expect(meta.json()).toMatchObject({ version: 2, name: 'versioned-renamed', type: 'security' });
+    expect((await put({ description: 'Newer' })).json().version).toBe(3);
+    expect((await put({ body: 'v4 body', enabled: true })).json()).toMatchObject({ version: 4, enabled: true });
 
     const versions = (await app.inject({ method: 'GET', url: `/skills/${s.id}/versions` })).json();
-    expect(versions.map((v: { version: number }) => v.version)).toEqual([3, 2, 1]);
-    expect(versions[0].body).toBe('v3 body');
+    expect(versions.map((v: { version: number }) => v.version)).toEqual([4, 3, 2, 1]);
+    expect(versions[0]).toMatchObject({ body: 'v4 body', name: 'versioned-renamed', description: 'Newer', type: 'security' });
+    expect(versions[3]).toMatchObject({ name: 'versioned', type: 'rubric' });
 
     const got = (await app.inject({ method: 'GET', url: `/skills/${s.id}` })).json();
-    expect(got).toMatchObject({ version: 3, body: 'v3 body' });
+    expect(got).toMatchObject({ version: 4, body: 'v4 body' });
 
     expect((await put({})).statusCode).toBe(422);
+  });
+
+  it('restore saves an old body as a new version marked restored_from; same body is a no-op', async () => {
+    const s = await createSkill('restorable');
+    const put = (body: string) => app.inject({ method: 'PUT', url: `/skills/${s.id}`, payload: { body } });
+    const restore = (v: number | string) =>
+      app.inject({ method: 'POST', url: `/skills/${s.id}/versions/${v}/restore` });
+    await put('v2 body');
+
+    const res = await restore(1);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ version: 3, body: '# Rule\nFlag it.' });
+
+    const versions = (await app.inject({ method: 'GET', url: `/skills/${s.id}/versions` })).json();
+    expect(versions.map((v: { version: number; restored_from: number | null }) => [v.version, v.restored_from])).toEqual([
+      [3, 1],
+      [2, null],
+      [1, null],
+    ]);
+
+    // v1 now equals the live skill → nothing new.
+    expect((await restore(1)).json().version).toBe(3);
+
+    // Restore brings metadata back too.
+    await app.inject({ method: 'PUT', url: `/skills/${s.id}`, payload: { name: 'restorable-renamed', type: 'security' } });
+    expect((await restore(1)).json()).toMatchObject({ version: 5, name: 'restorable', type: 'rubric' });
+    expect((await restore(9)).statusCode).toBe(404);
+    expect((await restore('zero')).statusCode).toBe(422);
+  });
+
+  it('restore refuses an old name that another skill took since (409), and changes nothing', async () => {
+    const s = await createSkill('old-name');
+    await app.inject({ method: 'PUT', url: `/skills/${s.id}`, payload: { name: 'new-name' } });
+    await createSkill('old-name'); // someone took the old name
+
+    const res = await app.inject({ method: 'POST', url: `/skills/${s.id}/versions/1/restore` });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error.code).toBe('skill_name_taken');
+    const got = (await app.inject({ method: 'GET', url: `/skills/${s.id}` })).json();
+    expect(got).toMatchObject({ name: 'new-name', version: 2 });
   });
 
   it('agent_count on list/get; delete → 204 and cascades agent_skills', async () => {
@@ -213,5 +254,24 @@ d('skills library (Testcontainers pg)', () => {
     });
     expect(res.statusCode).toBe(200);
     expect(res.json().warnings.some((w: string) => w.includes('50000'))).toBe(true);
+  });
+
+  it('POST /skills/import/url refuses unsafe URLs before any request', async () => {
+    const cases: [string, string][] = [
+      ['not a url', 'invalid_url'],
+      ['http://example.com/skill.md', 'url_not_allowed'],
+      ['https://169.254.169.254/latest/meta-data', 'url_not_allowed'],
+      ['https://10.0.0.1/skill.md', 'url_not_allowed'],
+      ['https://[::ffff:10.0.0.1]/skill.md', 'url_not_allowed'],
+      ['https://[::ffff:a9fe:a9fe]/latest/meta-data', 'url_not_allowed'],
+      ['https://[64:ff9b::a00:1]/skill.md', 'url_not_allowed'],
+      ['https://user:pw@example.com/skill.md', 'url_not_allowed'],
+      ['ftp://example.com/skill.md', 'url_not_allowed'],
+    ];
+    for (const [url, code] of cases) {
+      const res = await app.inject({ method: 'POST', url: '/skills/import/url', payload: { url } });
+      expect(res.statusCode, url).toBe(422);
+      expect(res.json().error.code, url).toBe(code);
+    }
   });
 });

@@ -11,6 +11,7 @@ import { assemblePrompt } from '../prompt.js';
 import { groundFindings, groundingSummary } from '../grounding.js';
 import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
 import { isOffLanguage, translateReviewProse } from './language.js';
+import { describeGuardHits, guardReviewOutput, type OutputGuardHit } from './output-guard.js';
 
 /**
  * reviewPullRequest — the review engine entry point.
@@ -115,6 +116,8 @@ export interface ReviewOutcome {
   costEstimated: boolean;
   /** Joined raw model outputs (for the run trace). */
   raw: string;
+  /** What the output guard removed from the review text (empty = nothing). */
+  outputGuard: OutputGuardHit[];
 }
 
 function selectMode(strategy: ReviewStrategy, diff: UnifiedDiff, threshold: number): ReviewMode {
@@ -236,11 +239,21 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   }
   emit('result', `Citation grounding: ${grounding}`);
 
+  // Output guard — the last step: remove data-leaking images, verbatim prompt
+  // dumps, pipe-to-shell advice and credentials from the text people will see.
+  const guarded = guardReviewOutput(
+    { ...merged, findings: ground.kept },
+    { systemPrompt: assembly.system },
+  );
+  if (guarded.hits.length > 0) {
+    emit('info', `output guard removed: ${describeGuardHits(guarded.hits)}`);
+  }
+
   // Score is derived from the findings that SURVIVED grounding (not the model's
   // self-reported number, and not the pre-grounding set) so the score, the
   // findings list, and the deterministic event always agree.
   return {
-    review: { ...merged, findings: ground.kept, score: scoreFromFindings(ground.kept) },
+    review: { ...guarded.review, score: scoreFromFindings(guarded.review.findings) },
     grounding,
     dropped: ground.dropped,
     mode,
@@ -251,5 +264,6 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     costUsd,
     costEstimated: costUsd != null && costEstimated,
     raw: raws.join('\n---\n'),
+    outputGuard: guarded.hits,
   };
 }

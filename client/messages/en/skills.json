@@ -2,7 +2,6 @@
   "page": {
     "crumbLab": "Skills Lab",
     "crumbSkills": "Skills",
-    "crumbNew": "New skill",
     "heading": "Skills",
     "addSkill": "Add Skill",
     "searchPlaceholder": "Search skills…",
@@ -11,15 +10,10 @@
     "loadErrorTitle": "Couldn’t load skills",
     "noMatches": "No skills match “{query}”.",
     "listEmpty": "No skills yet.",
-    "menu": {
-      "create": "Create",
-      "importFile": "Import file"
-    },
     "empty": {
       "title": "No skills yet",
       "body": "A skill is a reusable block of review instructions. Write one, or import a .md / .zip, then link it to an agent.",
-      "create": "Create skill",
-      "import": "Import file"
+      "add": "Add skill"
     },
     "selectPrompt": {
       "title": "Select a skill",
@@ -45,10 +39,10 @@
   },
   "card": {
     "agentCount": "{count, plural, =0 {No agents} one {# agent} other {# agents}}",
-    "toggleLabel": "Enable {name}"
+    "toggleLabel": "Enable {name}",
+    "versionTitle": "Current version: {version}"
   },
   "editor": {
-    "newTitle": "New skill",
     "version": "v{version}",
     "tabs": {
       "config": "Config",
@@ -58,27 +52,34 @@
   },
   "config": {
     "title": "Configuration",
-    "titleNew": "New skill",
     "enabled": "Enabled",
     "name": "Name",
     "namePlaceholder": "no-then-chains",
     "nameHint": "Lowercase kebab-case, unique in the workspace.",
-    "nameInvalid": "Use lowercase kebab-case, e.g. no-then-chains (max 64 characters).",
+    "nameProblems": {
+      "tooLong": "Too long — at most 64 characters.",
+      "uppercase": "Use lowercase letters only, e.g. no-then-chains.",
+      "chars": "Only lowercase letters, digits and hyphens, e.g. no-then-chains.",
+      "leadingHyphen": "Can’t start with a hyphen — e.g. no-then-chains.",
+      "trailingHyphen": "Can’t end with a hyphen — add a word after it, e.g. skill-2.",
+      "doubleHyphen": "Use single hyphens between words, e.g. no-then-chains."
+    },
     "description": "Description",
     "descriptionPlaceholder": "Flag promise .then() chains in async code; suggest async/await.",
     "descriptionHint": "This is the skill's interface — write it as a directive: when to apply it and what to flag.",
     "type": "Type",
     "body": "Skill body",
+    "missing": "Fill in: {fields}",
     "bodyLabel": "Skill body (Markdown)",
-    "bodyHint": "Saving a changed body creates a new version.",
-    "unsaved": "unsaved",
+    "bodyHint": "Saving a change to the name, description, type or body creates a new version.",
+    "unsaved": "Unsaved changes",
     "tokens": "≈{count, number} tokens",
     "save": "Save",
-    "create": "Create skill",
     "saving": "Saving…",
     "discard": "Discard",
-    "cancel": "Cancel",
     "delete": "Delete",
+    "deleteTitle": "Delete skill?",
+    "deleting": "Deleting…",
     "deleteConfirm": "Delete skill “{name}”? {count, plural, =0 {} one {It is linked to # agent and will be removed from it. } other {It is linked to # agents and will be removed from them. }}This cannot be undone.",
     "savedToast": "Saved {name} (v{version})",
     "createdToast": "Created {name}",
@@ -91,26 +92,47 @@
   },
   "versions": {
     "title": "Version history · {count, plural, one {# version} other {# versions}}",
-    "hint": "Every save of the body snapshots it so runs stay reproducible.",
+    "hint": "Every save that changes the name, description, type or body is snapshotted so runs stay reproducible. Restore saves an old version as a new one.",
     "current": "Current",
+    "diff": "Diff",
+    "diffLabelFor": "Diff v{version} against the previous version",
+    "diffTitle": "Changes v{from} → v{to}",
+    "diffTitleFirst": "v{version} · first version",
+    "diffFirst": "This is the first version — there is nothing earlier to compare it with.",
+    "diffLabel": "Line diff",
+    "metaLabel": "Changed fields",
+    "bodyLabel": "Body",
+    "bodyUnchanged": "unchanged",
+    "meta": {
+      "name": "Name",
+      "description": "Description",
+      "type": "Type"
+    },
+    "diffAdded": "+{count, plural, one {# line} other {# lines}}",
+    "diffRemoved": "−{count, plural, one {# line} other {# lines}}",
+    "diffNoChanges": "Nothing changed compared with the previous version.",
+    "restore": "Restore",
+    "restoreLabelFor": "Restore v{version}",
+    "restoring": "Restoring…",
+    "restoredFrom": "restored from v{version}",
+    "alreadyCurrent": "v{version} is already the same as v{from} — nothing to restore.",
+    "restoredToast": "Restored v{from} as v{version}",
+    "restoreDirtyTitle": "Restore v{version}?",
+    "restoreDirtyConfirm": "You have unsaved edits. Restoring v{version} discards them.",
+    "restoreDiscard": "Discard edits & restore",
     "listLabel": "Versions",
     "loadError": "Couldn’t load versions",
     "empty": "No versions yet."
   },
   "import": {
-    "title": "Import a skill",
-    "subtitle": "A .md file, or a .zip with a SKILL.md inside. Nothing is saved until you confirm.",
-    "fileLabel": "Skill file (.md or .zip)",
     "parsing": "Reading {file}…",
     "trustNote": "An imported skill is someone else's instructions inside your agent's prompt — read it before saving.",
     "sourceFile": "Taken from {file}",
     "warnings": "Warnings",
     "ignoredTitle": "{count, plural, one {# file} other {# files}} not imported, never executed",
     "bodyTitle": "Skill body",
-    "save": "Save skill",
-    "saving": "Saving…",
-    "cancel": "Cancel",
-    "savedToast": "Imported {name}"
+    "savedToast": "Imported {name}",
+    "change": "Change"
   },
   "errors": {
     "skill_name_taken": "A skill with this name already exists in the workspace.",
@@ -127,6 +149,35 @@
     "read_failed": "Couldn’t read the file.",
     "generic": "Something went wrong."
   },
+  "injection": {
+    "title": "{count, plural, one {Suspicious instruction found} other {# suspicious instructions found}}",
+    "body": {
+      "import": "This text tries to change how the reviewer behaves. You can still save it to fix it, but it can’t be linked to an agent until these lines are removed.",
+      "editor": "This skill can’t be linked to agents and is never sent to a review until these lines are removed. Edit the body and save — the check runs again on every version."
+    },
+    "line": "line {line}",
+    "rules": {
+      "override": "Tries to override the reviewer’s instructions",
+      "role_spoof": "Pretends to be a system message or changes the reviewer’s role",
+      "delimiter": "Fakes the prompt’s untrusted-data markers",
+      "exfiltration": "Tries to leak the prompt or data",
+      "remote_exec": "Asks to run a remote script",
+      "verdict": "Tries to force the review verdict",
+      "hidden_text": "Contains hidden (zero-width or bidi) characters"
+    },
+    "cardMark": "Suspicious instructions — can’t be linked to agents",
+    "badge": "Injection detected",
+    "banner": {
+      "title": "Injection detected — can’t be linked",
+      "text": "{count, plural, one {# suspicious instruction in this skill. It is blocked for agents until fixed.} other {# suspicious instructions in this skill. It is blocked for agents until fixed.}}",
+      "details": "Details"
+    },
+    "modal": {
+      "title": "Suspicious instructions in {name}",
+      "subtitle": "Lines of the skill body that try to change how the reviewer behaves.",
+      "close": "Close"
+    }
+  },
   "unsaved": {
     "title": "Unsaved changes",
     "body": "You have unsaved changes in <b>{name}</b>. Save them before leaving?",
@@ -134,7 +185,39 @@
     "invalid": "Some fields are empty or invalid — fix them to save, or discard the changes.",
     "save": "Save & leave",
     "saving": "Saving…",
-    "discard": "Discard & leave",
-    "stay": "Keep editing"
+    "discard": "Discard & leave"
+  },
+  "add": {
+    "title": "Add a skill",
+    "subtitle": "Write it here, import a .md / .zip file, or fetch a .md from a URL. Nothing is saved until you create it.",
+    "tabs": {
+      "write": "Manual",
+      "file": "From file",
+      "url": "Import from URL"
+    },
+    "fileLabel": "Skill file (.md or .zip)",
+    "hint": {
+      "file": "A markdown file (optional frontmatter: name, description, type), or a .zip with a SKILL.md inside. Other files in an archive are only listed — never extracted or run.",
+      "url": "One markdown file, fetched by the DevDigest server: https:// on any public host, or http:// on localhost."
+    },
+    "drop": {
+      "choose": "Choose a .md or .zip file",
+      "orDrop": "or drop it here",
+      "limit": "Up to 1 MB",
+      "replace": "Click or drop another file to replace it"
+    },
+    "url": {
+      "label": "URL",
+      "placeholder": "https://raw.githubusercontent.com/org/repo/main/SKILL.md",
+      "nameLabel": "Skill name",
+      "namePlaceholder": "Taken from the file when empty",
+      "fetch": "Import from URL",
+      "fetching": "Fetching…"
+    },
+    "wrongKind": "Pick a .md or .zip file.",
+    "bodyHint": "Markdown instructions the agent follows when this skill is linked.",
+    "create": "Create skill",
+    "creating": "Creating…",
+    "cancel": "Cancel"
   }
 }

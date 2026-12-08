@@ -23,7 +23,7 @@ const sk = (id: string, name: string, description = ""): Skill => ({
 type Props = React.ComponentProps<typeof SkillsListView>;
 
 function renderList(props: Partial<Props> = {}) {
-  const handlers = { onRetry: vi.fn(), onSelect: vi.fn(), onToggle: vi.fn(), onCreate: vi.fn(), onImport: vi.fn() };
+  const handlers = { onRetry: vi.fn(), onSelect: vi.fn(), onToggle: vi.fn(), onAdd: vi.fn() };
   render(
     <NextIntlClientProvider locale="en" messages={{ skills: messages }}>
       <SkillsListView skills={[]} isLoading={false} error={null} selectedId={null} {...handlers} {...props} />
@@ -33,7 +33,7 @@ function renderList(props: Partial<Props> = {}) {
 }
 
 describe("SkillsListView", () => {
-  it("filters cards by search and opens Create / Import from the Add Skill menu", () => {
+  it("filters cards by search; Add Skill opens the add modal", () => {
     const h = renderList({ skills: [sk("a", "no-then-chains", "async style"), sk("b", "owasp-top10", "security")] });
     const list = screen.getByRole("list", { name: "Skills" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
@@ -44,11 +44,7 @@ describe("SkillsListView", () => {
     expect(screen.getByText("No skills match “zzz”.")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Add Skill/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Create" }));
-    expect(h.onCreate).toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: /Add Skill/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Import file" }));
-    expect(h.onImport).toHaveBeenCalled();
+    expect(h.onAdd).toHaveBeenCalled();
   });
 
   it("shows loading skeletons, then an error with retry", () => {

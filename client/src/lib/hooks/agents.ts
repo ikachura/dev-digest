@@ -3,7 +3,7 @@
 
 import React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "../api";
+import { api, ApiError } from "../api";
 import type { Agent, AgentSkillLink, ModelInfo, Provider, ReviewStrategy } from "@devdigest/shared";
 
 export function useAgents() {
@@ -18,6 +18,8 @@ export function useAgent(id: string | null | undefined) {
     queryKey: ["agent", id],
     queryFn: () => api.get<Agent>(`/agents/${id}`),
     enabled: !!id,
+    // A deleted agent is gone for good: don't retry its 404 (the page moves on).
+    retry: (failures, err) => !(err instanceof ApiError && err.status === 404) && failures < 1,
   });
 }
 
@@ -36,6 +38,8 @@ export function useCreateAgent() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateAgentInput) => api.post<Agent>("/agents", input),
+    // The caller shows the error inline (dialog / form) — no global toast on top.
+    meta: { skipGlobalErrorToast: true },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["agents"] }),
   });
 }
@@ -74,6 +78,8 @@ export function useDeleteAgent() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.del<{ ok: boolean }>(`/agents/${id}`),
+    // The caller shows the error inline (dialog / form) — no global toast on top.
+    meta: { skipGlobalErrorToast: true },
     onSuccess: (_d, id) => {
       qc.invalidateQueries({ queryKey: ["agents"] });
       qc.removeQueries({ queryKey: ["agent", id] });

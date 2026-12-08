@@ -8,6 +8,7 @@ import {
 } from './constants.js';
 import { isValidSkillName, toSkillNameOrFallback } from './helpers.js';
 import { listZipEntries, readZipEntry, type ZipEntry } from './zip.js';
+import { scanSkillBody } from './injection.domain.js';
 
 /**
  * Skill import parsing — pure (no DB, no disk). Turns an uploaded `.md` or
@@ -211,6 +212,7 @@ export function previewFromMarkdown(
     source_file: opts.sourceFile,
     ignored_files: opts.ignoredFiles ?? [],
     warnings,
+    injection_flags: scanSkillBody(body),
   };
 }
 

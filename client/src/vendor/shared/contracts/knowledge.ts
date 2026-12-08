@@ -118,6 +118,26 @@ export type SkillType = z.infer<typeof SkillType>;
 export const SkillSource = z.enum(['manual', 'imported_url', 'extracted', 'community']);
 export type SkillSource = z.infer<typeof SkillSource>;
 
+/** Rule of the prompt-injection tripwire that matched a skill body. */
+export const InjectionRule = z.enum([
+  'override',
+  'role_spoof',
+  'delimiter',
+  'exfiltration',
+  'remote_exec',
+  'verdict',
+  'hidden_text',
+]);
+export type InjectionRule = z.infer<typeof InjectionRule>;
+
+/** One suspicious instruction in a skill body: the rule, its line and the line's text. */
+export const InjectionFlag = z.object({
+  rule: InjectionRule,
+  line: z.number().int().positive(),
+  excerpt: z.string(),
+});
+export type InjectionFlag = z.infer<typeof InjectionFlag>;
+
 export const Skill = z.object({
   id: z.string(),
   name: z.string(),
@@ -131,6 +151,10 @@ export const Skill = z.object({
   // Number of agents linked to the skill (agent_skills rows). Filled by
   // GET /skills and GET /skills/:id; never stored.
   agent_count: z.number().int().nonnegative().optional(),
+  // Suspicious instructions in the body (prompt-injection tripwire), computed on
+  // read and never stored. Non-empty → the skill cannot be linked to an agent and
+  // is never sent to the model.
+  injection_flags: z.array(InjectionFlag).optional(),
 });
 export type Skill = z.infer<typeof Skill>;
 
@@ -161,10 +185,16 @@ export const UpdateSkillBody = SkillInput.partial()
   });
 export type UpdateSkillBody = z.infer<typeof UpdateSkillBody>;
 
-/** An immutable body snapshot (skill_versions row). */
+/** An immutable snapshot of a skill's versioned fields (skill_versions row). */
 export const SkillVersion = z.object({
   version: z.number().int(),
   body: z.string(),
+  // Metadata at this version; null on snapshots taken before it was tracked.
+  name: z.string().nullish(),
+  description: z.string().nullish(),
+  type: SkillType.nullish(),
+  /** Version this snapshot was restored from; null for an ordinary save. */
+  restored_from: z.number().int().nullish(),
   created_at: z.string(),
 });
 export type SkillVersion = z.infer<typeof SkillVersion>;
@@ -176,6 +206,14 @@ export const SkillImportRequest = z.object({
 });
 export type SkillImportRequest = z.infer<typeof SkillImportRequest>;
 
+/** Import from URL: one markdown file (https, or http on localhost); parse only. */
+export const SkillImportUrlRequest = z.object({
+  url: z.string().trim().min(1).max(2048),
+  /** Optional name; wins over the file's frontmatter when it is valid kebab-case. */
+  name: z.string().trim().max(64).optional(),
+});
+export type SkillImportUrlRequest = z.infer<typeof SkillImportUrlRequest>;
+
 export const SkillImportPreview = z.object({
   name: z.string(),
   description: z.string(),
@@ -186,6 +224,8 @@ export const SkillImportPreview = z.object({
   /** Archive entries that were NOT used — never extracted to disk, never executed. */
   ignored_files: z.array(z.string()),
   warnings: z.array(z.string()),
+  /** Suspicious instructions in the body; saving is still allowed, linking is not. */
+  injection_flags: z.array(InjectionFlag),
 });
 export type SkillImportPreview = z.infer<typeof SkillImportPreview>;
 
@@ -199,6 +239,9 @@ export const CommunitySkill = z.object({
 export type CommunitySkill = z.infer<typeof CommunitySkill>;
 
 // ---- Conventions ----
+export const ConventionStatus = z.enum(['pending', 'accepted', 'rejected']);
+export type ConventionStatus = z.infer<typeof ConventionStatus>;
+
 export const ConventionCandidate = z.object({
   id: z.string(),
   rule: z.string(),
@@ -206,8 +249,48 @@ export const ConventionCandidate = z.object({
   evidence_snippet: z.string(),
   confidence: z.number().min(0).max(1),
   accepted: z.boolean(),
+  // HW2 — review decision (`accepted` mirrors status === 'accepted'), the evidence
+  // line range located by code, and when the candidate was extracted.
+  status: ConventionStatus.optional(),
+  evidence_start_line: z.number().int().nullish(),
+  evidence_end_line: z.number().int().nullish(),
+  created_at: z.string().nullish(),
 });
 export type ConventionCandidate = z.infer<typeof ConventionCandidate>;
+
+/** GET /repos/:id/conventions */
+export const ConventionList = z.object({
+  items: z.array(ConventionCandidate),
+  last_scan_at: z.string().nullable(),
+});
+export type ConventionList = z.infer<typeof ConventionList>;
+
+/** POST /repos/:id/conventions/extract */
+export const ExtractConventionsResult = z.object({
+  items: z.array(ConventionCandidate),
+  last_scan_at: z.string().nullable(),
+  sampled_files: z.array(z.string()),
+  /** Candidates dropped by code: evidence not found, or a duplicate rule. */
+  dropped: z.number().int().nonnegative(),
+});
+export type ExtractConventionsResult = z.infer<typeof ExtractConventionsResult>;
+
+/** PATCH /repos/:id/conventions/:conventionId */
+export const UpdateConventionBody = z
+  .object({
+    rule: z.string().trim().min(1).max(500).optional(),
+    status: ConventionStatus.optional(),
+  })
+  .refine((b) => b.rule !== undefined || b.status !== undefined, {
+    message: 'Provide rule and/or status',
+  });
+export type UpdateConventionBody = z.infer<typeof UpdateConventionBody>;
+
+/** POST /repos/:id/conventions/skill — a `convention` skill (source `extracted`). */
+export const CreateConventionSkillBody = SkillInput.omit({ type: true }).extend({
+  convention_ids: z.array(z.string().uuid()).min(1).max(100),
+});
+export type CreateConventionSkillBody = z.infer<typeof CreateConventionSkillBody>;
 
 // ---- Agents ----
 // 'openrouter' routes through the OpenAI-compatible API (OpenAIProvider with a

@@ -62,6 +62,8 @@ export function useDeleteRun(prId: string | null | undefined) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (runId: string) => api.del<{ ok: boolean }>(`/runs/${runId}`),
+    // The caller shows the error inline (dialog / form) — no global toast on top.
+    meta: { skipGlobalErrorToast: true },
     // Deleting a run also deletes the review it produced (server-side), so drop
     // both the timeline and the Review Runs list from cache.
     onSuccess: () => {
@@ -85,6 +87,8 @@ export function useDeleteReview(prId: string | null | undefined) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (reviewId: string) => api.del<{ ok: boolean }>(`/reviews/${reviewId}`),
+    // The caller shows the error inline (dialog / form) — no global toast on top.
+    meta: { skipGlobalErrorToast: true },
     // Mirror useDeleteRun: the run history and the PR-list Cost / Findings / Score
     // are derived from reviews too, so refresh them as well (off-screen included).
     onSuccess: () => {

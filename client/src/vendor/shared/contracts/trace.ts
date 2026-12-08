@@ -68,6 +68,18 @@ export const RunStats = z.object({
   cost_estimated: z.boolean().nullish(),
   findings: z.number().int(),
   grounding: z.string(),
+  /**
+   * What the output guard removed from the review text (leaking images, prompt
+   * dumps, pipe-to-shell advice, credentials). Nullish: older traces lack it.
+   */
+  output_guard: z
+    .array(
+      z.object({
+        kind: z.enum(['external_image', 'prompt_leak', 'remote_exec', 'secret']),
+        where: z.string(),
+      }),
+    )
+    .nullish(),
 });
 export type RunStats = z.infer<typeof RunStats>;
 

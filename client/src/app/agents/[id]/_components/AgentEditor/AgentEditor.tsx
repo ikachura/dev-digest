@@ -12,7 +12,18 @@ import { SkillsTab } from "./_components/SkillsTab";
 import { TABS } from "./constants";
 import { s } from "./styles";
 
-export function AgentEditor({ agent, tab, onTab }: { agent: Agent; tab: string; onTab: (t: string) => void }) {
+export function AgentEditor({
+  agent,
+  tab,
+  onTab,
+  onDeleted,
+}: {
+  agent: Agent;
+  tab: string;
+  onTab: (t: string) => void;
+  /** Called after the agent was deleted from its Config tab. */
+  onDeleted?: () => void;
+}) {
   const t = useTranslations("agents");
   const tabs = TABS.map((tb) => ({ key: tb.key, label: t(tb.labelKey), icon: tb.icon }));
   return (
@@ -21,7 +32,7 @@ export function AgentEditor({ agent, tab, onTab }: { agent: Agent; tab: string; 
         <Tabs tabs={tabs} value={tab} onChange={onTab} pad="0 24px" />
       </div>
       <div style={s.body}>
-        {tab === "skills" ? <SkillsTab key={agent.id} agentId={agent.id} /> : <ConfigTab agent={agent} />}
+        {tab === "skills" ? <SkillsTab key={agent.id} agentId={agent.id} /> : <ConfigTab agent={agent} onDeleted={onDeleted} />}
       </div>
     </div>
   );

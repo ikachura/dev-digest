@@ -28,6 +28,12 @@ export const skillVersions = pgTable(
       .references(() => skills.id, { onDelete: 'cascade' }),
     version: integer('version').notNull(),
     body: text('body').notNull(),
+    // Metadata at this version (null on snapshots taken before they were tracked).
+    name: text('name'),
+    description: text('description'),
+    type: text('type', { enum: ['rubric', 'convention', 'security', 'custom'] }),
+    /** Set when this snapshot was made by restoring an older version (its number). */
+    restoredFrom: integer('restored_from'),
     createdAt: now(),
   },
   (t) => ({ pk: primaryKey({ columns: [t.skillId, t.version] }) }),

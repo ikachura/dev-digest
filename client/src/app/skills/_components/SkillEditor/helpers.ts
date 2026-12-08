@@ -1,4 +1,4 @@
-import type { Skill, SkillType, UpdateSkillBody } from "@devdigest/shared";
+import type { Skill, SkillType, SkillVersion, UpdateSkillBody } from "@devdigest/shared";
 
 /** The editable fields of a skill, held as a local draft by the editor. */
 export interface SkillDraft {
@@ -31,4 +31,20 @@ export function isDirty(draft: SkillDraft, base: SkillDraft): boolean {
 /** Rough token estimate (≈ chars / 4) — enough to show prompt cost growing. */
 export function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);
+}
+
+/**
+ * True when restoring `v` would change nothing: same body and, where the
+ * snapshot recorded them, the same name / description / type.
+ */
+export function sameAsSkill(
+  v: Pick<SkillVersion, "body" | "name" | "description" | "type">,
+  skill: Pick<Skill, "body" | "name" | "description" | "type">,
+): boolean {
+  return (
+    v.body === skill.body &&
+    (v.name == null || v.name === skill.name) &&
+    (v.description == null || v.description === skill.description) &&
+    (v.type == null || v.type === skill.type)
+  );
 }

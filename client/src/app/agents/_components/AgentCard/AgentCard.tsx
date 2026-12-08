@@ -1,14 +1,15 @@
-/* AgentCard — model chip, skills count, enabled toggle. Stats are an A5 mount;
-   we render the provider/model + skill count here. */
+/* AgentCard — model chip, skills count, enabled toggle. Deleting lives in the
+   agent editor (Config tab), not on the card. Stats are an A5 mount; we render
+   the provider/model + skill count here. */
 "use client";
 
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Icon, Badge, Toggle } from "@devdigest/ui";
 import type { Agent } from "@devdigest/shared";
-import { useDeleteAgent } from "../../../../lib/hooks/agents";
-import { modelColor } from "./helpers";
-import { s } from "./styles";
+import { MODEL_CHIP_COLOR } from "./constants";
+import { modelLabel } from "./helpers";
+import { SKILLS_BADGE_BG, s } from "./styles";
 
 export function AgentCard({
   ag,
@@ -24,49 +25,32 @@ export function AgentCard({
   onToggle?: (enabled: boolean) => void;
 }) {
   const t = useTranslations("agents");
-  const del = useDeleteAgent();
-  const color = modelColor(ag.model);
   return (
-    <div onClick={onClick} style={s.card(!!active, ag.enabled)}>
+    <div data-reveal-id={ag.id} onClick={onClick} style={s.card(!!active, ag.enabled)}>
       <div style={s.headerRow}>
         <div style={s.iconBox}>
           <Icon.Cpu size={15} />
         </div>
-        <span style={s.name}>{ag.name}</span>
+        <span style={s.name} title={ag.name}>
+          {ag.name}
+        </span>
         {onToggle && (
           <div onClick={(e) => e.stopPropagation()}>
             <Toggle on={ag.enabled} onChange={onToggle} size={14} />
           </div>
         )}
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            if (window.confirm(`Delete agent "${ag.name}"? This cannot be undone.`)) del.mutate(ag.id);
-          }}
-          disabled={del.isPending}
-          title="Delete agent"
-          aria-label="Delete agent"
-          style={{
-            background: "none",
-            border: "none",
-            cursor: del.isPending ? "not-allowed" : "pointer",
-            color: "var(--text-muted)",
-            display: "inline-flex",
-            padding: 4,
-          }}
-        >
-          <Icon.Trash size={14} style={del.isPending ? { animation: "ddspin 1s linear infinite" } : undefined} />
-        </button>
       </div>
       <div style={s.description}>{ag.description || t("card.noDescription")}</div>
       <div style={s.metaRow}>
-        <span className="mono" style={s.modelChip(color)}>
-          {ag.model}
+        <span className="mono" style={s.modelChip(MODEL_CHIP_COLOR)} title={ag.model}>
+          {modelLabel(ag.model)}
         </span>
         {skillCount != null && (
-          <Badge color="var(--text-secondary)" icon="Sparkles">
-            {t("card.skillCount", { count: skillCount })}
-          </Badge>
+          <span style={s.skills}>
+            <Badge color="var(--text-secondary)" bg={SKILLS_BADGE_BG} icon="Sparkles">
+              {t("card.skillCount", { count: skillCount })}
+            </Badge>
+          </span>
         )}
       </div>
     </div>

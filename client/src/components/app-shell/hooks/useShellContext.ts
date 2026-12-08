@@ -2,16 +2,17 @@
 
 import React from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
 import { type ShellContext } from "@devdigest/ui";
 import { useTheme } from "../../../lib/theme";
 import { useActiveRepo } from "../../../lib/repo-context";
-import { usePulls, useDeleteRepo } from "../../../lib/hooks";
+import { usePulls } from "../../../lib/hooks";
 import { GuardedLink, useGuard, useGuardedRouter } from "../../../lib/navigation-guard";
 import { activeKeyFor, toShellRepo } from "../helpers";
 
 interface ShellContextOptions {
   onOpenCommandPalette: () => void;
+  /** Asks before removing a repo (the AppShell's ConfirmDialog). */
+  onRemoveRepo: (id: string) => void;
 }
 
 /**
@@ -19,8 +20,7 @@ interface ShellContextOptions {
  * list/active repo (mapped to the shell shape), theme, PR count, and the repo
  * selection / add / removal actions.
  */
-export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): ShellContext {
-  const t = useTranslations("shell");
+export function useShellContext({ onOpenCommandPalette, onRemoveRepo }: ShellContextOptions): ShellContext {
   const pathname = usePathname() ?? "/";
   const router = useGuardedRouter();
   const rawRouter = useRouter();
@@ -28,7 +28,6 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
   const { theme, toggle } = useTheme();
   const { repoId, repos, activeRepo, setRepoId } = useActiveRepo();
   const { data: pulls } = usePulls(repoId);
-  const deleteRepo = useDeleteRepo();
 
   const onSelectRepo = React.useCallback(
     // Guard the whole switch: the repo must not change if the user stays.
@@ -42,24 +41,6 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
 
   const onAddRepo = React.useCallback(() => router.push("/onboarding"), [router]);
 
-  const onRemoveRepo = React.useCallback(
-    (id: string) => {
-      const target = repos.find((r) => r.id === id);
-      const ok = window.confirm(
-        t("removeRepo.confirm", { name: target?.full_name ?? t("removeRepo.fallbackName") }),
-      );
-      if (!ok) return;
-      deleteRepo.mutate(id, {
-        onSuccess: () => {
-          if (repoId === id) {
-            const next = repos.find((r) => r.id !== id);
-            router.push(next ? `/repos/${next.id}/pulls` : "/onboarding");
-          }
-        },
-      });
-    },
-    [repos, repoId, t, deleteRepo, router],
-  );
 
   return React.useMemo<ShellContext>(
     () => ({

@@ -6,12 +6,14 @@
 "use client";
 
 import React from "react";
+import { useTranslations } from "next-intl";
 import { Icon, Badge } from "@devdigest/ui";
 import type { ReviewRecord, Verdict } from "@devdigest/shared";
 import { FindingsPanel } from "../FindingsPanel";
 import { VerdictBanner } from "../VerdictBanner";
 import { activeFindings, countBySeverity, SeverityIcons, totalCount } from "@/components/findings";
 import { useDeleteReview } from "../../../../../../../lib/hooks/reviews";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 
 const VERDICT_COLOR: Record<string, string> = {
   request_changes: "var(--crit)",
@@ -53,6 +55,8 @@ export function ReviewRunAccordion({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetRunId, targetNonce, review.run_id]);
   const del = useDeleteReview(prId);
+  const t = useTranslations("prReview.deleteReview");
+  const [confirming, setConfirming] = React.useState(false);
   const findings = review.findings;
   const blockers = findings.filter((f) => f.severity === "CRITICAL" && !f.dismissed_at).length;
   const openCounts = React.useMemo(() => countBySeverity(activeFindings(findings)), [findings]);
@@ -116,13 +120,12 @@ export function ReviewRunAccordion({
         <button
           onClick={(e) => {
             e.stopPropagation();
-            if (window.confirm(`Delete this "${review.agent_name ?? "agent"}" review run and its findings?`)) {
-              del.mutate(review.id);
-            }
+            del.reset();
+            setConfirming(true);
           }}
           disabled={del.isPending}
-          title="Delete this review run"
-          aria-label="Delete this review run"
+          title={t("button")}
+          aria-label={t("button")}
           style={{
             background: "none",
             border: "none",
@@ -161,6 +164,18 @@ export function ReviewRunAccordion({
             headSha={headSha}
           />
         </div>
+      )}
+      {confirming && (
+        <ConfirmDialog
+          title={t("title")}
+          body={t.rich("body", { agent: review.agent_name ?? t("agentFallback"), b: (c) => <b>{c}</b> })}
+          confirmLabel={del.isPending ? t("deleting") : t("confirm")}
+          danger
+          pending={del.isPending}
+          error={del.error ? del.error.message : null}
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => del.mutate(review.id, { onSuccess: () => setConfirming(false) })}
+        />
       )}
     </div>
   );

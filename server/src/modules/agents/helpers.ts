@@ -1,6 +1,7 @@
 import type { Agent, AgentVersion, CiFailOn, Provider, ReviewStrategy } from '@devdigest/shared';
 import { AgentVersionConfig } from '@devdigest/shared';
 import type { AgentRow, AgentVersionRow } from './repository.js';
+import { isUnsafeSkillBody } from '../skills/injection.domain.js';
 
 /**
  * Pure helpers for the agents module — DB row ⇄ DTO mapping and the
@@ -43,12 +44,27 @@ export function formatSkill(skill: Pick<PromptSkill, 'name' | 'body'>): string {
 }
 
 /**
+ * Skills that would become NEWLY linked and whose body trips the injection check.
+ * Already-linked ones are left alone so a reorder / unlink keeps working.
+ */
+export function unsafeNewLinks(
+  requested: string[],
+  alreadyLinked: ReadonlySet<string>,
+  bodies: ReadonlyMap<string, string>,
+): string[] {
+  return requested.filter((id) => !alreadyLinked.has(id) && isUnsafeSkillBody(bodies.get(id) ?? ''));
+}
+
+/**
  * The skill texts sent to the reviewer, from an agent's linked skills (already
  * ordered). A globally disabled skill (`enabled = false`) is never sent, even
- * when linked.
+ * when linked — nor is one whose body trips the prompt-injection check (it may
+ * have been linked before an edit made it malicious).
  */
 export function toPromptSkills(linked: { skill: PromptSkill }[]): string[] {
-  return linked.filter((l) => l.skill.enabled).map((l) => formatSkill(l.skill));
+  return linked
+    .filter((l) => l.skill.enabled && !isUnsafeSkillBody(l.skill.body))
+    .map((l) => formatSkill(l.skill));
 }
 
 /**

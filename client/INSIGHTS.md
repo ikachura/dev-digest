@@ -14,14 +14,19 @@ Entry format: `- YYYY-MM-DD — <insight> (<file:line>)`. Written via /engineeri
 - 2026-11-22 — `FindingCard` reads `defaultExpanded` only on mount (`useState(defaultExpanded)`), and cards are keyed by `f.id`; after filtering, the new first card stays collapsed unless the filter is part of the key — `key={`${severity ?? "all"}:${f.id}`}` (src/app/repos/[repoId]/pulls/[number]/_components/FindingsPanel/FindingsPanel.tsx:90)
 - 2026-11-22 — Floating UI over the PR list must render through a portal with `position: fixed`: the list container has `overflow: hidden` (src/app/repos/[repoId]/pulls/styles.ts:29). A capture-phase `scroll` listener on window also fires for the popover's OWN list — ignore events whose target is inside the panel, add `overscroll-behavior: contain`, and reposition on page scroll instead of closing (src/components/findings/FindingsPopover/FindingsPopover.tsx:99)
 - 2026-11-22 — PR-list Findings/Score and the popover must use the SAME selection rule as the server: latest `review` per agent, ties on equal `created_at` broken by the larger id, dismissed excluded — `summary.ts` mirrors `pulls/routes.ts`; change both together (src/components/findings/summary.ts:41)
+- 2026-12-08 — Scrolling lists (skills, agents) have `overflow: auto` and no top padding, so an item scrolled to the top touches the clip edge: any OUTER ring/shadow on it (`box-shadow: 0 0 0 2px`) is cut along the top and looks like a broken border. Draw item highlights `inset` (src/app/globals.css:69)
+- 2026-12-08 — Locking a modal's height to one tab's measured height: floor the rect (`Math.floor(getBoundingClientRect().height)`) — a fractional min-height makes the modal body overflow by <1px and shows a stray scrollbar on the other tabs; the wrapper also needs `display: flow-root` or child margins collapse through it (~4px off) (src/app/skills/_components/AddSkillModal/AddSkillModal.tsx:47)
 
 ## Tool & Library Notes
 - 2026-11-22 — In the Claude Code browser pane `document.hasFocus()` is false, so `el.focus()` fires no focus events; verify focus-driven UI by dispatching `focusin`/`focus` (React's `onFocus` listens to `focusin`) or rely on the RTL test (src/components/findings/FindingsPopover/FindingsPopover.test.tsx)
+- 2026-12-08 — next-intl `format.relativeTime(date)` without a `now` throws/logs `ENVIRONMENT_FALLBACK` (no global `now` configured in this app) — pass it explicitly: `format.relativeTime(date, new Date())` (src/app/repos/[repoId]/conventions/_components/ConventionsView/ConventionsView.tsx:57)
 
 ## Recurring Errors & Fixes
 - 2026-11-22 — Pre-existing React warning "Updating borderColor borderLeftColor" whenever a card's focus changes (j/k or filter): `FindingCard/styles.ts` mixes the `borderColor` shorthand with `borderLeftColor`; not fixed in HW1 (task forbids touching FindingCard) — fix by using per-side longhands (src/app/repos/[repoId]/pulls/[number]/_components/FindingCard/styles.ts:10)
 
 ## Session Notes
 - 2026-11-22 — HW1 severity counters + iteration 2 (Timeline/PR-list severity icons with popover, Score aligned with Findings). `/engineering-insights` did NOT trigger on its own during the session; invoked manually at Completion (specs/hw1-severity-counters.md)
+- 2026-12-08 — HW2 Conventions page (`/repos/:repoId/conventions`, cards with accept/reject/edit, CreateSkillModal with per-convention checkboxes) + sidebar entry (specs/hw2-conventions-extractor.md)
+- 2026-12-08 — HW2 follow-up: Add Skill modal (Manual / From file / Import from URL), skill prompt-injection tripwire UI (red alert, banner + details modal, card mark, locked agent toggles), output-guard note in the trace drawer (specs/hw2-skill-injection-check.md)
 
 ## Open Questions

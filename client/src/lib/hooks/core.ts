@@ -94,6 +94,8 @@ export function useDeleteRepo() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (repoId: string) => api.del<{ deleted: string }>(`/repos/${repoId}`),
+    // The caller shows the error inline (dialog / form) — no global toast on top.
+    meta: { skipGlobalErrorToast: true },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["repos"] }),
   });
 }

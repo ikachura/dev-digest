@@ -6,10 +6,13 @@ export function Checkbox({
   checked,
   onChange,
   label,
+  disabled = false,
 }: {
   checked: boolean;
   onChange?: (v: boolean) => void;
   label?: React.ReactNode;
+  /** Shown but not changeable (dimmed, no click). */
+  disabled?: boolean;
 }) {
   return (
     <label
@@ -19,13 +22,16 @@ export function Checkbox({
         gap: 10,
         fontSize: 14,
         color: "var(--text-secondary)",
-        cursor: "pointer",
+        cursor: disabled ? "not-allowed" : "pointer",
+        opacity: disabled ? 0.55 : 1,
       }}
     >
       <button
         type="button"
         role="checkbox"
         aria-checked={checked}
+        aria-disabled={disabled || undefined}
+        disabled={disabled}
         onClick={() => onChange?.(!checked)}
         style={{
           width: 16,

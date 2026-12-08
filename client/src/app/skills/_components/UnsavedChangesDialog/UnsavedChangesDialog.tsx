@@ -1,6 +1,6 @@
 /* UnsavedChangesDialog — asked before leaving a skill with unsaved edits
    (another skill, Create / Import, sidebar, breadcrumbs, shortcuts).
-   Save & leave · Discard & leave · Keep editing. Esc = keep editing. */
+   Save & leave · Discard & leave. × or Esc = keep editing. */
 "use client";
 
 import React from "react";
@@ -40,14 +40,11 @@ export function UnsavedChangesDialog({
       onClose={onStay}
       footer={
         <div style={s.footer}>
-          <Button kind="ghost" onClick={onStay} autoFocus>
-            {t("stay")}
-          </Button>
-          <span style={s.spacer} />
           <Button kind="danger" onClick={onDiscard} disabled={saving}>
             {t("discard")}
           </Button>
-          <Button kind="primary" icon="Check" onClick={onSave} disabled={!canSave || saving}>
+          {/* Focus lands on the safe choice, never on Discard. */}
+          <Button kind="primary" icon="Check" onClick={onSave} disabled={!canSave || saving} autoFocus>
             {saving ? t("saving") : t("save")}
           </Button>
         </div>

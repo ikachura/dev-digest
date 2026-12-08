@@ -3,11 +3,12 @@
    pass-through (the shell's guarded links are covered in navigation-guard.test). */
 import React from "react";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import type { Skill } from "@devdigest/shared";
 import messages from "../../../../../messages/en/skills.json";
+import common from "../../../../../messages/en/common.json";
 import { ToastProvider } from "../../../../lib/toast";
 import { NavigationGuardProvider, useGuardedRouter } from "../../../../lib/navigation-guard";
 import { SkillsLibrary } from "./SkillsLibrary";
@@ -90,7 +91,7 @@ function setup() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <NextIntlClientProvider locale="en" messages={{ skills: messages }}>
+      <NextIntlClientProvider locale="en" messages={{ skills: messages, common }}>
         <ToastProvider>
           <NavigationGuardProvider>
             <ElsewhereButton />
@@ -129,13 +130,14 @@ describe("SkillsLibrary — unsaved changes guard", () => {
     expect(description()).toHaveValue("Edited");
   });
 
-  it("asks before switching skills; Keep editing stays with the draft", async () => {
+  it("asks before switching skills; closing the dialog (×) stays with the draft", async () => {
     setup();
     await editDescription();
     await clickSkill("beta-skill");
     expect(dialog()).toBeInTheDocument();
     expect(url.push).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.queryByRole("button", { name: "Keep editing" })).toBeNull();
+    fireEvent.click(within(dialog()!).getByRole("button", { name: "Close" }));
     expect(dialog()).not.toBeInTheDocument();
     expect(description()).toHaveValue("Edited");
   });

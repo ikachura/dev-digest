@@ -8,6 +8,8 @@
 
 :root,
 [data-theme="dark"] {
+  /* Native widgets (textarea resizer, scrollbar corner) follow the theme. */
+  color-scheme: dark;
   --bg-primary: #0a0a0a;
   --bg-surface: #141414;
   --bg-elevated: #1c1c1c;
@@ -47,6 +49,7 @@
 }
 
 [data-theme="light"] {
+  color-scheme: light;
   --bg-primary: #ffffff;
   --bg-surface: #fafafa;
   --bg-elevated: #ffffff;
@@ -181,6 +184,28 @@ body {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-muted);
+}
+/* The corner under a textarea's resize handle; unstyled it renders white. */
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ---- tabs ---- */
+/* An invisible bold copy of the label sets the tab's width, so switching the
+   active (bold) tab never changes any tab's size. */
+.dd-tab-label {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+}
+.dd-tab-label[data-label]::after {
+  content: attr(data-label);
+  font-weight: 600;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
 }
 
 ::selection {

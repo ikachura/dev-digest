@@ -1,11 +1,19 @@
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { CreateSkillBody, SkillImportRequest, UpdateSkillBody } from '@devdigest/shared';
+import {
+  CreateSkillBody,
+  SkillImportRequest,
+  SkillImportUrlRequest,
+  UpdateSkillBody,
+} from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { NotFoundError } from '../../platform/errors.js';
 import { IMPORT_BODY_LIMIT } from './constants.js';
 import { SkillsService } from './service.js';
+
+const SkillVersionParams = IdParams.extend({ version: z.coerce.number().int().min(1) });
 
 /**
  * Skills module (workspace-scoped).
@@ -15,7 +23,9 @@ import { SkillsService } from './service.js';
  *   PUT    /skills/:id              → Skill (body change → version + 1 + snapshot)
  *   DELETE /skills/:id              → 204 (agent_skills cascade)
  *   GET    /skills/:id/versions     → SkillVersion[], newest first
+ *   POST   /skills/:id/versions/:version/restore → Skill (old body as a new version)
  *   POST   /skills/import/preview   → SkillImportPreview (parse only, never writes)
+ *   POST   /skills/import/url       → SkillImportPreview (fetch one .md from a URL, never writes)
  */
 export default async function skillsRoutes(appBase: FastifyInstance) {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
@@ -66,6 +76,17 @@ export default async function skillsRoutes(appBase: FastifyInstance) {
   });
 
   app.post(
+    '/skills/:id/versions/:version/restore',
+    { schema: { params: SkillVersionParams } },
+    async (req) => {
+      const { workspaceId } = await getContext(app.container, req);
+      const skill = await service.restoreVersion(workspaceId, req.params.id, req.params.version);
+      if (!skill) throw new NotFoundError('Skill version not found');
+      return skill;
+    },
+  );
+
+  app.post(
     '/skills/import/preview',
     {
       schema: { body: SkillImportRequest },
@@ -76,6 +97,18 @@ export default async function skillsRoutes(appBase: FastifyInstance) {
       // Tenancy is resolved for consistency even though nothing is read or written.
       await getContext(app.container, req);
       return service.previewImport(req.body);
+    },
+  );
+
+  app.post(
+    '/skills/import/url',
+    {
+      schema: { body: SkillImportUrlRequest },
+      config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
+    },
+    async (req) => {
+      await getContext(app.container, req);
+      return service.previewImportUrl(req.body);
     },
   );
 }

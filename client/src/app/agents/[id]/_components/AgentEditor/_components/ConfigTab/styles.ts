@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 
 /** Co-located styles for ConfigTab. */
 export const s = {
-  wrap: { maxWidth: 760 } satisfies CSSProperties,
+  wrap: { maxWidth: 820 } satisfies CSSProperties,
   header: { display: "flex", alignItems: "center", marginBottom: 20 } satisfies CSSProperties,
   h2: { fontSize: 18, fontWeight: 700 } satisfies CSSProperties,
   enabledLabel: {
@@ -14,5 +14,6 @@ export const s = {
     color: "var(--text-secondary)",
   } satisfies CSSProperties,
   actions: { display: "flex", gap: 10, marginTop: 10 } satisfies CSSProperties,
+  spacer: { flex: 1 } satisfies CSSProperties,
   savedNote: { alignSelf: "center", fontSize: 13, color: "var(--ok)" } satisfies CSSProperties,
 } as const;

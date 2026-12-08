@@ -1,11 +1,14 @@
 /* AppShell.tsx — thin orchestrator: wires @devdigest/ui AppFrame to the command
-   palette, shortcuts help, global keyboard shortcuts, and the shell context.
+   palette, shortcuts help, global keyboard shortcuts, the shell context and the
+   remove-repo confirmation (the app's ConfirmDialog).
    All concerns live in ./hooks; overlay open/close is local view state. */
 "use client";
 
 import React from "react";
 import { AppFrame, CommandPalette, ShortcutsHelp, type Crumb } from "@devdigest/ui";
-import { useGlobalShortcuts, useShellCommands, useShellContext } from "./hooks";
+import { useTranslations } from "next-intl";
+import { ConfirmDialog } from "../confirm-dialog";
+import { useGlobalShortcuts, useRemoveRepo, useShellCommands, useShellContext } from "./hooks";
 
 export function AppShell({ children, crumb }: { children: React.ReactNode; crumb?: Crumb[] }) {
   const [paletteOpen, setPaletteOpen] = React.useState(false);
@@ -17,7 +20,9 @@ export function AppShell({ children, crumb }: { children: React.ReactNode; crumb
 
   useGlobalShortcuts({ onOpenPalette: openPalette, onOpenHelp: openHelp });
   const commands = useShellCommands();
-  const ctx = useShellContext({ onOpenCommandPalette: openPalette });
+  const t = useTranslations("shell.removeRepo");
+  const removeRepo = useRemoveRepo();
+  const ctx = useShellContext({ onOpenCommandPalette: openPalette, onRemoveRepo: removeRepo.request });
 
   return (
     <>
@@ -26,6 +31,21 @@ export function AppShell({ children, crumb }: { children: React.ReactNode; crumb
       </AppFrame>
       <CommandPalette open={paletteOpen} commands={commands} onClose={closePalette} />
       <ShortcutsHelp open={helpOpen} onClose={closeHelp} />
+      {removeRepo.pending && (
+        <ConfirmDialog
+          title={t("title")}
+          body={t.rich("body", {
+            name: removeRepo.targetName ?? t("fallbackName"),
+            b: (c) => <b className="mono">{c}</b>,
+          })}
+          confirmLabel={removeRepo.isPending ? t("removing") : t("confirmButton")}
+          danger
+          pending={removeRepo.isPending}
+          error={removeRepo.error}
+          onCancel={removeRepo.cancel}
+          onConfirm={removeRepo.confirm}
+        />
+      )}
     </>
   );
 }

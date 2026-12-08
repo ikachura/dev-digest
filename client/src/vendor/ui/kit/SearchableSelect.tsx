@@ -42,7 +42,7 @@ export function SearchableSelect({
     if (open) {
       setQuery("");
       setHi(0);
-      inputRef.current?.focus();
+      inputRef.current?.focus({ preventScroll: true });
     }
   }, [open]);
 

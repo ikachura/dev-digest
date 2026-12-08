@@ -22,7 +22,8 @@
     "cancel": "Cancel",
     "create": "Create agent",
     "creating": "Creating…",
-    "defaultName": "New Agent",
+    "createdToast": "Agent “{name}” created",
+    "missing": "Fill in: {fields}",
     "defaultSystemPrompt": "You are a code reviewer. Examine the diff and return at most 5 high-value findings, each citing an exact file:line.",
     "fields": {
       "name": "Name",
@@ -85,7 +86,13 @@
     "save": "Save agent",
     "saving": "Saving…",
     "saved": "Saved (v{version})",
-    "savedToast": "Agent saved (v{version})"
+    "savedToast": "Agent saved (v{version})",
+    "delete": "Delete",
+    "deleteTitle": "Delete agent?",
+    "deleteBody": "Delete <b>{name}</b>? Its version history and skill links are removed; past review runs stay. This cannot be undone.",
+    "deleteConfirm": "Delete agent",
+    "deleting": "Deleting…",
+    "deletedToast": "Agent “{name}” deleted"
   },
   "skills": {
     "title": "Skills",
@@ -102,8 +109,12 @@
     "noMatches": "No skills match “{query}”.",
     "reorderLabel": "Reorder {name}",
     "reorderHint": "Drag, or focus and press ↑/↓ to reorder",
+    "positionTitle": "Position {position} in the assembled prompt",
     "reorderDisabledHint": "Clear the filter to reorder",
     "moved": "Moved {name} to position {position} of {total}",
+    "unsafeBlocked": "Suspicious instructions — can’t be linked",
+    "unsafeLinked": "Suspicious instructions — paused for this agent until fixed",
+    "unsafeFix": "Fix the skill",
     "globallyDisabled": "Disabled globally — not sent to the prompt",
     "saveError": "Couldn’t save skills — changes reverted. {message}",
     "types": {

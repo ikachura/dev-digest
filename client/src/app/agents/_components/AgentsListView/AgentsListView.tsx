@@ -9,7 +9,7 @@ import { Button, Dropdown, EmptyState, ErrorState, Skeleton, Icon } from "@devdi
 import { AppShell } from "../../../../components/app-shell";
 import { useAgents, useUpdateAgent } from "../../../../lib/hooks/agents";
 import { AgentCard } from "../AgentCard";
-import { CreateAgentModal } from "./_components/CreateAgentModal";
+import { CreateAgentModal } from "../CreateAgentModal";
 import { TEMPLATES } from "./constants";
 import { filterAgents } from "./helpers";
 import { s } from "./styles";

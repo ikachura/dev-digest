@@ -4,8 +4,10 @@ import type { CSSProperties } from "react";
 export const s = {
   row: (opts: { dragging: boolean; disabled: boolean }): CSSProperties => ({
     display: "flex",
+    flexWrap: "wrap",
     alignItems: "center",
     gap: 12,
+    rowGap: 4,
     padding: "10px 14px",
     borderBottom: "1px solid var(--border)",
     background: opts.dragging ? "var(--bg-hover)" : "transparent",
@@ -27,7 +29,20 @@ export const s = {
     flexShrink: 0,
   }),
   handleSpacer: { width: 20, flexShrink: 0 } satisfies CSSProperties,
-  name: { fontSize: 13, color: "var(--text-primary)" } satisfies CSSProperties,
+  name: { fontSize: 13, color: "var(--text-primary)", whiteSpace: "nowrap" } satisfies CSSProperties,
   disabledHint: { fontSize: 12, color: "var(--text-muted)", fontStyle: "italic" } satisfies CSSProperties,
   badge: { marginLeft: "auto" } satisfies CSSProperties,
+  position: { minWidth: 24, textAlign: "right", fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
+  /** Own line under the name: handle (20) + gap (12) + checkbox (16) + gap (10). */
+  unsafe: {
+    flexBasis: "100%",
+    display: "flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 5,
+    paddingLeft: 58,
+    fontSize: 12,
+    color: "var(--crit)",
+  } satisfies CSSProperties,
+  unsafeLink: { color: "var(--crit)", textDecoration: "underline", fontWeight: 600 } satisfies CSSProperties,
 } as const;

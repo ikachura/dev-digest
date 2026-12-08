@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { draftPatch, estimateTokens, isDirty, EMPTY_DRAFT } from "./helpers";
+import { draftPatch, estimateTokens, isDirty, EMPTY_DRAFT, sameAsSkill } from "./helpers";
 
 describe("SkillEditor helpers", () => {
   const base = { name: "a", description: "d", type: "custom" as const, body: "b" };
@@ -16,5 +16,15 @@ describe("SkillEditor helpers", () => {
     expect(estimateTokens("")).toBe(0);
     expect(estimateTokens("abcd")).toBe(1);
     expect(estimateTokens("abcde")).toBe(2);
+  });
+});
+
+describe("sameAsSkill", () => {
+  const skill = { body: "b", name: "n", description: "d", type: "custom" as const };
+  it("compares body and the recorded metadata; null metadata is ignored", () => {
+    expect(sameAsSkill({ body: "b", name: "n", description: "d", type: "custom" }, skill)).toBe(true);
+    expect(sameAsSkill({ body: "b", name: null, description: null, type: null }, skill)).toBe(true);
+    expect(sameAsSkill({ body: "b", name: "other" }, skill)).toBe(false);
+    expect(sameAsSkill({ body: "x" }, skill)).toBe(false);
   });
 });

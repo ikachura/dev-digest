@@ -7,9 +7,11 @@
 
 import React from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { ErrorState } from "@devdigest/ui";
 import { AppShell } from "../../../../../components/app-shell";
 import { RepoNotFound } from "@/components/repo-not-found";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PrDetailHeader } from "./_components/PrDetailHeader";
 import { PrDetailSkeleton } from "./_components/PrDetailSkeleton";
 import { OverviewTab } from "./_components/OverviewTab";
@@ -47,6 +49,9 @@ export default function PRDetailPage() {
   const { data: activeRuns } = usePrActiveRuns(prId);
   const { data: prRuns } = usePrRuns(prId);
   const deleteRun = useDeleteRun(prId);
+  const tRuns = useTranslations("prReview.deleteRun");
+  // Run to delete from history, asked in the app's ConfirmDialog.
+  const [runToDelete, setRunToDelete] = React.useState<string | null>(null);
   const liveRunIds = (activeRuns ?? []).map((r) => r.run_id);
   const reviewRunning = liveRunIds.length > 0;
   const cancel = useCancelRun();
@@ -148,8 +153,8 @@ export default function PRDetailPage() {
             cancelMutation={cancel}
             onOpenTrace={(id) => setParam("trace", id)}
             onDelete={(id) => {
-              if (window.confirm("Delete this run from history? (its logs are removed too)"))
-                deleteRun.mutate(id);
+              deleteRun.reset();
+              setRunToDelete(id);
             }}
             onRunDone={() => {
               invalidateActiveRuns();
@@ -179,6 +184,18 @@ export default function PRDetailPage() {
           findings={runs.find((r) => r.run_id === traceRunId)?.findings ?? []}
           agentName={runs.find((r) => r.run_id === traceRunId)?.agent_name ?? null}
           onClose={() => setParam("trace", null)}
+        />
+      )}
+      {runToDelete && (
+        <ConfirmDialog
+          title={tRuns("title")}
+          body={tRuns("body")}
+          confirmLabel={deleteRun.isPending ? tRuns("deleting") : tRuns("confirm")}
+          danger
+          pending={deleteRun.isPending}
+          error={deleteRun.error ? deleteRun.error.message : null}
+          onCancel={() => setRunToDelete(null)}
+          onConfirm={() => deleteRun.mutate(runToDelete, { onSuccess: () => setRunToDelete(null) })}
         />
       )}
     </AppShell>

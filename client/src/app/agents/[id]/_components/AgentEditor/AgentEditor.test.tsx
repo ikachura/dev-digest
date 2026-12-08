@@ -8,6 +8,7 @@ import { ToastProvider } from "../../../../../lib/toast";
 // Mock the data hooks so the editor renders without a network/query client.
 vi.mock("../../../../../lib/hooks/agents", () => ({
   useUpdateAgent: () => ({ mutate: vi.fn(), isPending: false, isSuccess: false, data: undefined }),
+  useDeleteAgent: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null }),
   useProviderModels: () => ({ data: [{ id: "gpt-4.1", provider: "openai" }] }),
   useAgentSkills: () => ({ data: [], isLoading: false, error: null }),
   useSetAgentSkills: () => ({ mutate: vi.fn() }),

@@ -14,6 +14,7 @@ import { TraceSection } from "../TraceSection";
 import { ToolCallRow } from "../ToolCallRow";
 import { PromptBlock } from "../PromptBlock";
 import { FindingsSection } from "../FindingsSection";
+import { OutputGuardNote } from "../OutputGuardNote";
 import { Row, Stat } from "../atoms";
 
 export function TraceBody({ trace, findings }: { trace: RunTrace; findings: FindingRecord[] }) {
@@ -74,6 +75,7 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
           />
           <Stat label={t("trace.stat.findings")} val={stats.findings} />
         </div>
+        <OutputGuardNote hits={stats.output_guard} />
       </TraceSection>
 
       <FindingsSection findings={findings} />

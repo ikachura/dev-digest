@@ -1,11 +1,11 @@
 /* BodyEditor — the skill body as a code-editor-like monospace textarea:
-   file header `<name>.md`, "unsaved" badge, ≈ token estimate, line numbers.
+   file header `<name>.md`, ≈ token estimate, line numbers.
    No wrapping, so each gutter number lines up with one textarea line. */
 "use client";
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { Badge, Icon } from "@devdigest/ui";
+import { Icon } from "@devdigest/ui";
 import { estimateTokens } from "../../../../helpers";
 import { s } from "./styles";
 
@@ -13,12 +13,10 @@ export function BodyEditor({
   fileName,
   value,
   onChange,
-  dirty,
 }: {
   fileName: string;
   value: string;
   onChange: (v: string) => void;
-  dirty: boolean;
 }) {
   const t = useTranslations("skills");
   const lines = value.split("\n").length;
@@ -28,11 +26,6 @@ export function BodyEditor({
       <div style={s.header}>
         <Icon.FileText size={13} aria-hidden />
         <span className="mono">{fileName}</span>
-        {dirty && (
-          <Badge color="var(--warn)" bg="var(--warn-bg)">
-            {t("config.unsaved")}
-          </Badge>
-        )}
         <span className="tnum" style={s.tokens}>
           {t("config.tokens", { count: estimateTokens(value) })}
         </span>
