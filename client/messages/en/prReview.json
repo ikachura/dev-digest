@@ -75,13 +75,56 @@
   },
   "smartDiff": {
     "coreLabel": "Core",
+    "testsLabel": "Tests",
     "wiringLabel": "Wiring",
+    "docsLabel": "Docs",
     "boilerplateLabel": "Boilerplate",
+    "coreSubtitle": "Business logic — review these first",
+    "testsSubtitle": "Tests and e2e flows that prove the change",
+    "wiringSubtitle": "Barrels, config, env, CI and agent setup",
+    "docsSubtitle": "Markdown, READMEs and other docs",
+    "boilerplateSubtitle": "Lockfiles, build output, snapshots and generated code",
     "largeTitle": "This PR is large ({lines} changed lines)",
     "largeBody": "Consider splitting it into smaller, focused PRs for easier review:",
-    "filesCount": "{count} files",
+    "filesCount": "{count, plural, one {# file} other {# files}}",
     "findingLines": "{count} finding-lines",
-    "groupedByRole": "Smart Diff · grouped by role"
+    "groupedByRole": "Smart Diff · grouped by role",
+    "sectionTitle": "Files changed · {count, plural, one {# file} other {# files}}",
+    "filesWithFindings": "● {count}",
+    "filesWithFindingsAria": "{count, plural, one {# file with findings} other {# files with findings}}",
+    "fileHasFindings": "This file has review findings",
+    "findingsCount": "{count, plural, one {# finding} other {# findings}}",
+    "expandAllFiles": "Expand all files",
+    "collapseAllFiles": "Collapse all files",
+    "order": {
+      "label": "File order",
+      "smart": "Smart order",
+      "original": "Original order"
+    },
+    "comments": {
+      "show": "Show comments ({count})",
+      "hide": "Hide comments ({count})"
+    },
+    "findings": {
+      "show": "Show findings ({count})",
+      "hide": "Hide findings ({count})"
+    },
+    "commentPostFailed": "Couldn't post the comment to GitHub.",
+    "severity": {
+      "CRITICAL": "blocker",
+      "WARNING": "warning",
+      "SUGGESTION": "suggestion"
+    },
+    "line": "L{line}",
+    "lineRange": "L{start}–{end}",
+    "collapseFinding": "Collapse finding",
+    "expandFinding": "Expand finding",
+    "notInPatchTitle": "Findings outside the visible diff",
+    "notInPatchHint": "These lines are not part of this file's patch.",
+    "reviewNotRun": "Review not run yet — findings will appear on the diff lines after you run a review.",
+    "loading": "Grouping files by role…",
+    "loadError": "Couldn't group the files — showing the original order.",
+    "retry": "Retry"
   },
   "list": {
     "breadcrumb": "Pull Requests",

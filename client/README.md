@@ -32,6 +32,7 @@ flowchart TD
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
   PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
+  PR -->|"Files changed: GET /pulls/:id/smart-diff · /pulls/:id/reviews"| API
   PR -->|"Overview IntentCard: GET /pulls/:id/intent<br/>POST /pulls/:id/intent/regenerate"| API
   AGENTS -->|"/agents · /agents/:id"| API
   SETTINGS -->|"/settings · /providers"| API
@@ -46,6 +47,26 @@ invalidates `intentKeys.detail(prId)` when a review batch finishes, and the run
 trace drawer shows a "PR intent — derived (dynamic)" prompt block when
 `prompt_assembly.intent` is set. Server side:
 [`../server/src/modules/intent/README.md`](../server/src/modules/intent/README.md).
+
+The **Files changed** tab (`DiffTab/`, M3 Smart Diff) defaults to **Smart order**:
+`useSmartDiff` (`src/lib/hooks/smart-diff.ts`, keys `smartDiffKeys`) gives the groups
+(core, tests, wiring, docs, boilerplate) and per-file finding lines; `DiffTab/helpers.ts`
+joins them with `pr.files` (patches) and `usePrReviews` (finding records). Each group is a
+collapsible `SmartDiffGroup` with a sticky header (`● N` = files with findings, file
+count, and a ⇕ button that expands / collapses every file card of the group at once,
+passed down as an `OpenAllSignal`); docs and boilerplate start collapsed. **Original order** is the flat `pr.files`
+list (also the fallback with a Retry when the smart-diff request fails); it gets the same ⇕
+expand / collapse-all button (`AllFilesToggle`, shared with the group headers) next to the
+order toggle. Findings render
+under their diff line (`FindingComment`: severity bar and `blocker` / `warning` /
+`suggestion` label, accept/dismiss); findings whose line is not in the patch go to a
+"Findings outside the visible diff" block (`UnanchoredFindings`); the header of a file
+with findings shows a summary even when the card is collapsed: a dot in the top
+severity's colour, that severity's icon and the finding count. Two separate toggles show/hide GitHub comment threads ("Hide comments (N)") and finding
+comments + the not-in-patch block ("Hide findings (N)"); each appears only when there is
+something to hide, and the bar, label and dot always stay. `smartDiffKeys.detail(prId)` is invalidated with the reviews on run done,
+accept/dismiss and run/review deletion (`hooks/reviews.ts`, `page.tsx`). Server side:
+[`../server/src/modules/smart-diff/README.md`](../server/src/modules/smart-diff/README.md).
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated

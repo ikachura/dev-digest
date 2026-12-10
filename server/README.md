@@ -72,6 +72,7 @@ flowchart TB
   subgraph Review["Review & runs"]
     reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)"]
     intent["intent<br/>/pulls/:id/intent · /pulls/:id/intent/regenerate"]
+    smartDiff["smart-diff<br/>/pulls/:id/smart-diff"]
   end
   subgraph Agents["Agents & skills"]
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills"]
@@ -113,6 +114,13 @@ enabled by migration `0000`; `./scripts/dev.sh` runs it on every start). An
 existing dev DB needs `0015_*` (the M3 `pr_intent` columns) before
 `/pulls/:id/intent` works. `pnpm db:seed` is idempotent demo data
 (`acme/payments-api`, PR #482 with its intent row, the two built-in agents).
+The seed also refreshes the demo PR's files (with patches) and findings in an
+existing DB, so re-run `pnpm db:seed` once to see the Smart Diff demo
+([`src/modules/smart-diff/README.md`](src/modules/smart-diff/README.md)).
+
+`GET /pulls/:id/smart-diff` (M3 Smart Diff) returns the PR's files grouped by role
+plus the start lines of active findings; pure DB reads, no LLM call, 404 for a PR
+outside the workspace.
 
 ## Review context (non-obvious)
 

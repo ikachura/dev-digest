@@ -1,13 +1,19 @@
 import 'dotenv/config';
 import { createDb, type Db } from './client.js';
 import * as t from './schema.js';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 import {
   GENERAL_REVIEWER_PROMPT,
   SECURITY_REVIEWER_PROMPT,
   PERFORMANCE_REVIEWER_PROMPT,
 } from './seed-prompts.js';
 import { computeIntentInputHash } from '../modules/intent/input-hash.domain.js';
+import {
+  SEED_PR_FILES,
+  SEED_FINDINGS,
+  SEED_PR_ADDITIONS,
+  SEED_PR_DELETIONS,
+} from './seed-demo-pr.js';
 
 /**
  * Demo PR #482 inputs. Shared by the PR insert and the seeded intent's
@@ -120,21 +126,15 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
         branch: SEED_PR_BRANCH,
         base: 'main',
         headSha: SEED_PR_HEAD_SHA,
-        additions: 247,
-        deletions: 38,
-        filesCount: 9,
+        additions: SEED_PR_ADDITIONS,
+        deletions: SEED_PR_DELETIONS,
+        filesCount: SEED_PR_FILES.length,
         status: 'needs_review',
         body: SEED_PR_BODY,
       })
       .returning();
 
-    // pr_files (subset)
-    await db.insert(t.prFiles).values([
-      { prId: pr!.id, path: 'src/middleware/ratelimit.ts', additions: 84, deletions: 0 },
-      { prId: pr!.id, path: 'src/api/public/webhooks.ts', additions: 31, deletions: 6 },
-      { prId: pr!.id, path: 'src/config.ts', additions: 4, deletions: 0 },
-      { prId: pr!.id, path: 'src/api/users.ts', additions: 7, deletions: 2 },
-    ]);
+    // pr_files + findings are written/refreshed below, outside `if (!pr)`.
 
     // pr_commits
     await db.insert(t.prCommits).values({
@@ -144,8 +144,8 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
       author: 'marisa.koch',
     });
 
-    // a sample review + findings so the PR shows results before the first run
-    const [review] = await db
+    // a sample review (findings are inserted below) so the PR shows results before the first run
+    await db
       .insert(t.reviews)
       .values({
         workspaceId,
@@ -156,35 +156,63 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
           'Solid middleware approach, but a Stripe secret key is committed in plaintext and the user-list endpoint introduces an N+1 query under the new limiter.',
         score: 61,
         model: 'seed',
-      })
-      .returning();
+      });
+  }
 
-    await db.insert(t.findings).values([
-      {
-        reviewId: review!.id,
-        file: 'src/config.ts',
-        startLine: 12,
-        endLine: 12,
-        severity: 'CRITICAL',
-        category: 'security',
-        title: 'Hardcoded Stripe secret key in commit',
-        rationale: 'Line 12 contains a literal `sk_live_` Stripe secret key.',
-        suggestion: 'Move to env var and rotate the key immediately.',
-        confidence: 0.98,
-      },
-      {
-        reviewId: review!.id,
-        file: 'src/api/users.ts',
-        startLine: 45,
-        endLine: 52,
-        severity: 'WARNING',
-        category: 'perf',
-        title: 'N+1 query in user list endpoint',
-        rationale: 'Loop issues one query per user → N+1.',
-        suggestion: 'Use a single IN query and group in memory.',
-        confidence: 0.86,
-      },
-    ]);
+  // ---- PR #482 files + findings (refresh) ----
+  // Outside `if (!pr)` so a DB seeded with the old 4-file/no-patch demo is
+  // upgraded in place. Files are rewritten only when the stored (path, patch)
+  // set differs; findings are added per missing title on the seed review.
+  const storedFiles = await db.select().from(t.prFiles).where(eq(t.prFiles.prId, pr!.id));
+  const fileKey = (f: { path: string; patch: string | null }) => `${f.path}\u0000${f.patch ?? ''}`;
+  const wanted = new Set(SEED_PR_FILES.map(fileKey));
+  const stored = new Set(storedFiles.map(fileKey));
+  const filesDiffer =
+    storedFiles.length !== SEED_PR_FILES.length ||
+    [...wanted].some((k) => !stored.has(k));
+  if (filesDiffer) {
+    await db.delete(t.prFiles).where(eq(t.prFiles.prId, pr!.id));
+    await db.insert(t.prFiles).values(SEED_PR_FILES.map((f) => ({ prId: pr!.id, ...f })));
+  }
+  if (
+    pr!.additions !== SEED_PR_ADDITIONS ||
+    pr!.deletions !== SEED_PR_DELETIONS ||
+    pr!.filesCount !== SEED_PR_FILES.length
+  ) {
+    await db
+      .update(t.pullRequests)
+      .set({
+        additions: SEED_PR_ADDITIONS,
+        deletions: SEED_PR_DELETIONS,
+        filesCount: SEED_PR_FILES.length,
+      })
+      .where(eq(t.pullRequests.id, pr!.id));
+  }
+
+  // A seed review the user deleted is not recreated.
+  const [seedReview] = await db
+    .select()
+    .from(t.reviews)
+    .where(
+      and(
+        eq(t.reviews.prId, pr!.id),
+        eq(t.reviews.kind, 'review'),
+        eq(t.reviews.model, 'seed'),
+        isNull(t.reviews.agentId),
+      ),
+    );
+  if (seedReview) {
+    const existingFindings = await db
+      .select({ title: t.findings.title })
+      .from(t.findings)
+      .where(eq(t.findings.reviewId, seedReview.id));
+    const have = new Set(existingFindings.map((f) => f.title));
+    const missing = SEED_FINDINGS.filter((f) => !have.has(f.title));
+    if (missing.length > 0) {
+      await db
+        .insert(t.findings)
+        .values(missing.map((f) => ({ reviewId: seedReview.id, ...f })));
+    }
   }
 
   // ---- PR #482 intent (M3) ----
