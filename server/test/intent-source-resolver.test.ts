@@ -279,3 +279,46 @@ describe('resolveIntentSources — budget', () => {
     expect(byKind(out, 'repo_doc').map((s) => s.ref)).toEqual(['specs/a.md', 'docs/b.md']);
   });
 });
+
+describe('resolveIntentSources — concurrency and the overall deadline', () => {
+  it('resolves links concurrently and keeps them in link order', async () => {
+    const started: string[] = [];
+    const releases: (() => void)[] = [];
+    const fetchText = vi.fn<Fetch>(
+      (url) =>
+        new Promise((resolve) => {
+          started.push(url);
+          releases.push(() => resolve({ text: `doc ${url}`, finalUrl: url, contentType: 'text/plain' }));
+        }),
+    );
+    const pending = resolveIntentSources(
+      deps({ fetchText }),
+      input('Plans: https://a.example.com/plan.md https://b.example.com/spec.md'),
+    );
+    await vi.waitFor(() => expect(started).toHaveLength(2));
+    releases.reverse().forEach((r) => r());
+    const out = await pending;
+    expect(byKind(out, 'external_doc').map((s) => [s.ref, s.status])).toEqual([
+      ['https://a.example.com/plan.md', 'used'],
+      ['https://b.example.com/spec.md', 'used'],
+    ]);
+  });
+
+  it('a source still pending at the deadline becomes error "timed out"; the fetcher gets the deadline signal', async () => {
+    const gh = new MockGitHubClient();
+    gh.getIssue = () => new Promise(() => {});
+    const fetchText = vi.fn<Fetch>(() => new Promise(() => {}));
+    const out = await resolveIntentSources(
+      deps({ github: async () => gh, fetchText, deadlineMs: 30 }),
+      input('Closes #7. Plan: https://example.com/plan.md'),
+    );
+    expect(byKind(out, 'issue')).toEqual([
+      expect.objectContaining({ ref: '#7', status: 'error', note: 'timed out' }),
+    ]);
+    expect(byKind(out, 'external_doc')).toEqual([
+      expect.objectContaining({ ref: 'https://example.com/plan.md', status: 'error', note: 'timed out' }),
+    ]);
+    const signal = fetchText.mock.calls[0]![1].signal;
+    expect(signal?.aborted).toBe(true);
+  });
+});

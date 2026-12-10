@@ -55,7 +55,7 @@ if (/[;|&<>`$\\]/.test(rest)) block("shell metacharacters (; | & < > ` $ \\) are
 rest = rest.replace(/\s+/g, " ").trim();
 
 // 4) Flags that write files, update snapshots/baselines or keep running.
-const ALWAYS_BLOCKED = /(^| )(--update-baseline|--stamp|-u|--update|--watch|-w|--outputFile(=\S*)?|--output(=\S*)?|-o)( |$)/;
+const ALWAYS_BLOCKED = /(^| )(--update-baseline|--stamp|-u|--update|--watch|-w|--outputFile\S*|--coverage\S*|--output(=\S*)?|-o)( |$)/;
 if (ALWAYS_BLOCKED.test(rest)) block("flag that writes files or keeps running");
 
 const NODE = String.raw`(\S*/)?node`;

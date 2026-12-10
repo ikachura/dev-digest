@@ -24,6 +24,8 @@ export const MAX_INPUT_CHARS = 32_000;
 /** External / repo doc size cap (bytes) and fetch timeout. */
 export const MAX_DOC_BYTES = 262_144;
 export const DOC_FETCH_TIMEOUT_MS = 10_000;
+/** One deadline for resolving ALL linked sources of a PR (they run concurrently). */
+export const RESOLVE_DEADLINE_MS = 20_000;
 
 /** How much of the commit list / changed-file list goes into the prompt. */
 export const MAX_COMMIT_MESSAGES = 30;

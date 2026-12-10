@@ -43,8 +43,9 @@ sequenceDiagram
   alt cached input_hash matches
     Svc-->>Card: 200 {intent, state: fresh} (no network)
   else missing or changed (single-flight per PR)
+    Note over Svc: resolve feature model + API key first<br/>no key → {error: no_model_key}, zero outbound calls
     Svc->>Res: resolveIntentSources
-    Res->>Ext: issues, repo docs at head, external https docs
+    Res->>Ext: issues, repo docs at head, external https docs (concurrent, one 20 s deadline)
     Ext-->>Res: text or failure → status per source
     Svc->>LLM: completeStructured(IntentExtraction)
     LLM-->>Svc: intent, scope, risks, basis, confidence
@@ -127,7 +128,8 @@ may be older than the PR".
 | Linked issues / linked docs per PR | 3 / 5 (deduped, in order of appearance) |
 | Text per source / all sources | 8,000 / 24,000 chars |
 | Whole user message to the intent model | 32,000 chars |
-| Doc size / external fetch timeout | 262,144 bytes / 10 s |
+| Doc size / external fetch timeout | 262,144 bytes / 10 s per URL (all hops + body) |
+| Resolving all linked sources | concurrent, one 20 s deadline (`RESOLVE_DEADLINE_MS`); a link still pending → `error`, note "timed out" |
 | Commit messages in the prompt | 30 (first line, 200 chars each, 2,000-char block) |
 | Changed files in the prompt | 200 (4,000-char block) |
 | Model output after the gate | intent 300 chars; in/out of scope 6 each; risk areas 6; unexplained files 15 (the schema has no cap on that list) |
@@ -159,7 +161,10 @@ through `fetchPublicText` (`server/src/platform/safe-fetch.ts`) with
   metadata, CGNAT and reserved ranges refused; rules in `platform/url-guard.ts`,
   which re-exports them from `modules/skills/url.domain.ts`);
 - redirects followed by hand (at most 3), each hop re-checked;
-- 10 s timeout, 256 KB cap, text only (binary content types and NUL bytes
+- one 10 s deadline per URL covering DNS lookups, every hop and the body
+  (joined with the resolver's overall deadline); unread redirect / non-2xx /
+  binary bodies are cancelled;
+- 256 KB cap, text only (binary content types and NUL bytes
   refused); HTML is converted to plain text in code (`htmlToText`);
 - stored and logged refs keep only origin + path (`redactUrl`): query strings and
   fragments may carry tokens. Error messages carry the host at most.

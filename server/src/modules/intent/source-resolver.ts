@@ -2,7 +2,7 @@ import type { GitHubClient, IntentSource, RepoRef } from '@devdigest/shared';
 import { ConfigError } from '../../platform/errors.js';
 import { readContainedFile } from '../../platform/contained-read.js';
 import { SafeFetchError, type fetchPublicText } from '../../platform/safe-fetch.js';
-import { DOC_FETCH_TIMEOUT_MS, MAX_DOC_BYTES, MAX_TOTAL_CHARS } from './constants.js';
+import { DOC_FETCH_TIMEOUT_MS, MAX_DOC_BYTES, MAX_TOTAL_CHARS, RESOLVE_DEADLINE_MS } from './constants.js';
 import {
   applyBudget,
   contentFromAddedPatch,
@@ -27,6 +27,8 @@ export interface SourceResolverDeps {
   /** Local clone of the repo (default branch), when there is one. */
   cloneRoot: string | null;
   fetchText: typeof fetchPublicText;
+  /** Overall deadline for all linked sources (default RESOLVE_DEADLINE_MS; tests shorten it). */
+  deadlineMs?: number;
 }
 
 export interface SourceResolverInput {
@@ -177,6 +179,7 @@ async function resolveRepoDoc(
 async function resolveExternalDoc(
   link: Extract<DocLink, { kind: 'external_doc' }>,
   deps: SourceResolverDeps,
+  signal: AbortSignal,
 ): Promise<ResolvedSource> {
   const ref = redactUrl(link.url);
   const base = { kind: 'external_doc' as const, ref, via: 'http' as const };
@@ -186,6 +189,7 @@ async function resolveExternalDoc(
       timeoutMs: DOC_FETCH_TIMEOUT_MS,
       allowLoopbackUrls: false,
       accept: EXTERNAL_ACCEPT,
+      signal,
     });
     const finalRef = redactUrl(res.finalUrl);
     if (finalRef !== ref) {
@@ -210,11 +214,36 @@ async function resolveExternalDoc(
   }
 }
 
+/** The source a link gets when it did not settle in time (or threw unexpectedly). */
+function unresolved(link: IssueLink | DocLink, note: string): ResolvedSource {
+  if ('number' in link) return { kind: 'issue', ref: link.ref, status: 'error', chars: 0, note, text: null };
+  const ref = link.kind === 'repo_doc' ? docLinkRef(link) : redactUrl(link.url);
+  return { kind: link.kind, ref, status: 'error', chars: 0, note, text: null };
+}
+
+/** Settle `work` or, once `signal` aborts, a timed-out placeholder (the late result is dropped). */
+function beforeDeadline(
+  work: Promise<ResolvedSource>,
+  link: IssueLink | DocLink,
+  signal: AbortSignal,
+): Promise<ResolvedSource> {
+  const late = () => unresolved(link, 'timed out');
+  if (signal.aborted) return Promise.resolve(late());
+  return new Promise((resolve) => {
+    const onAbort = () => resolve(late());
+    signal.addEventListener('abort', onAbort, { once: true });
+    void work.finally(() => signal.removeEventListener('abort', onAbort)).then(resolve, () => resolve(late()));
+  });
+}
+
 /**
  * Resolve every source of one PR: title / description / branch / commits / files
- * (`via: db`), then linked issues, repo docs and external docs, in order; then
+ * (`via: db`), then linked issues, repo docs and external docs — the links
+ * concurrently, under ONE overall deadline (`RESOLVE_DEADLINE_MS`, also passed
+ * to the external fetcher), results kept in link order; then
  * `applyBudget(…, MAX_TOTAL_CHARS)` (description first, so it keeps its share).
- * Every detected link yields exactly one source.
+ * Every detected link yields exactly one source; one that misses the deadline
+ * is an `error` source noted "timed out".
  */
 export async function resolveIntentSources(
   deps: SourceResolverDeps,
@@ -224,16 +253,23 @@ export async function resolveIntentSources(
   const lazyGithub = (): Promise<GitHubClient> => (gh ??= deps.github());
   const lazyDeps: SourceResolverDeps = { ...deps, github: lazyGithub };
 
-  const sources: ResolvedSource[] = dbSources(input);
-  for (const link of input.issueLinks) sources.push(await resolveIssue(link, input.repo, lazyGithub));
-  for (const link of input.docLinks) {
-    sources.push(
-      link.kind === 'repo_doc'
-        ? await resolveRepoDoc(link, input, lazyDeps)
-        : await resolveExternalDoc(link, lazyDeps),
-    );
-  }
-  return applyBudget(sources, MAX_TOTAL_CHARS);
+  const signal = AbortSignal.timeout(deps.deadlineMs ?? RESOLVE_DEADLINE_MS);
+  const links: (IssueLink | DocLink)[] = [...input.issueLinks, ...input.docLinks];
+  const settled = await Promise.allSettled(
+    links.map((link) => {
+      const work =
+        'number' in link
+          ? resolveIssue(link, input.repo, lazyGithub)
+          : link.kind === 'repo_doc'
+            ? resolveRepoDoc(link, input, lazyDeps)
+            : resolveExternalDoc(link, lazyDeps, signal);
+      return beforeDeadline(work, link, signal);
+    }),
+  );
+  const linked = settled.map((r, i) =>
+    r.status === 'fulfilled' ? r.value : unresolved(links[i]!, 'could not be resolved'),
+  );
+  return applyBudget([...dbSources(input), ...linked], MAX_TOTAL_CHARS);
 }
 
 /** Drop the text: what is stored / logged / returned to the client. */

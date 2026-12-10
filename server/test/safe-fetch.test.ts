@@ -164,6 +164,51 @@ describe('fetchPublicText', () => {
     expect(err.status).toBe(403);
     expect(err.message).toBe('The URL answered HTTP 403');
   });
+
+  it('cancels the unread body of a redirect and of a non-2xx answer', async () => {
+    const redirect = new Response('moved here', { status: 302, headers: { location: '/b.md' } });
+    const denied = textResponse('nope', { status: 404 });
+    const cancelRedirect = vi.spyOn(redirect.body!, 'cancel');
+    const cancelDenied = vi.spyOn(denied.body!, 'cancel');
+    fetchMock.mockResolvedValueOnce(redirect).mockResolvedValueOnce(denied);
+    await expectCode(fetchPublicText('https://docs.example.com/a.md', UNTRUSTED), 'http_status');
+    expect(cancelRedirect).toHaveBeenCalledTimes(1);
+    expect(cancelDenied).toHaveBeenCalledTimes(1);
+  });
+
+  it('one deadline for every hop: an already-aborted caller signal stops before the first request', async () => {
+    const err = await expectCode(
+      fetchPublicText('https://docs.example.com/a.md', { ...UNTRUSTED, signal: AbortSignal.abort() }),
+      'fetch_failed',
+    );
+    expect(err.message).toBe('Timed out fetching docs.example.com');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('passes the same signal to every redirect hop and stops when it aborts between hops', async () => {
+    const ctrl = new AbortController();
+    fetchMock.mockImplementationOnce(async () => {
+      ctrl.abort();
+      return new Response(null, { status: 302, headers: { location: '/b.md' } });
+    });
+    await expectCode(
+      fetchPublicText('https://docs.example.com/a.md', { ...UNTRUSTED, signal: ctrl.signal }),
+      'fetch_failed',
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(init.signal?.aborted).toBe(true);
+  });
+
+  it('a hanging DNS lookup is cut by the deadline', async () => {
+    vi.mocked(dns.lookup).mockImplementation((() => new Promise(() => {})) as unknown as typeof dns.lookup);
+    const err = await expectCode(
+      fetchPublicText('https://docs.example.com/a.md', { ...UNTRUSTED, timeoutMs: 20 }),
+      'fetch_failed',
+    );
+    expect(err.message).toBe('Timed out fetching docs.example.com');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
 
 describe('SingleFlight', () => {

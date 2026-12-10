@@ -1,10 +1,12 @@
 /* IntentCard — ready card (badges, scope, chips, drift, sources, footer,
    Regenerate → "Updating…"), loading, unavailable (no_model_key → Settings link
-   + Generate), stale banner, load error + Retry. Real QueryClient + hooks;
+   + Generate; llm_failed → message + detail), stale banner, load error + Retry,
+   a failed background refetch keeps the card, regenerate failure alert, risk
+   kind read out on each chip. Real QueryClient + hooks;
    only `fetch` is mocked. */
 import React from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, cleanup, fireEvent, within, waitFor } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, within, waitFor, act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import type { PrIntentRecord, PrIntentResponse } from "@devdigest/shared";
@@ -67,7 +69,7 @@ function setup(handler: Handler) {
       </NextIntlClientProvider>
     </QueryClientProvider>,
   );
-  return { calls };
+  return { calls, qc };
 }
 
 describe("IntentCard", () => {
@@ -164,5 +166,48 @@ describe("IntentCard", () => {
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(screen.getByText(INTENT.intent)).toBeInTheDocument());
+  });
+
+  it("keeps the loaded card when a background refetch fails", async () => {
+    let fail = false;
+    const { qc } = setup(() => (fail ? json({ error: { code: "boom", message: "boom" } }, 500) : json(ready())));
+    expect(await screen.findByText(INTENT.intent)).toBeInTheDocument();
+
+    fail = true;
+    await act(() => qc.refetchQueries({ queryKey: ["pull-intent", "pr1"] }));
+    await waitFor(() => expect(qc.getQueryState(["pull-intent", "pr1"])?.status).toBe("error"));
+    expect(screen.getByText(INTENT.intent)).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load the intent.")).not.toBeInTheDocument();
+  });
+
+  it("shows an alert with the error when Regenerate fails, and keeps the card", async () => {
+    setup((method) =>
+      method === "POST" ? json({ error: { code: "internal", message: "upstream exploded" } }, 500) : json(ready()),
+    );
+    expect(await screen.findByText(INTENT.intent)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't regenerate the intent.");
+    expect(alert).toHaveTextContent("upstream exploded");
+    expect(screen.getByText(INTENT.intent)).toBeInTheDocument();
+  });
+
+  it("llm_failed unavailable state: failure message with detail, no API-key link, Generate", async () => {
+    setup(() => json({ intent: null, state: "missing", error: { code: "llm_failed", message: "rate limited" } }));
+    expect(await screen.findByText("Intent not available")).toBeInTheDocument();
+    expect(screen.getByText(/The model call that derives the intent failed/)).toBeInTheDocument();
+    expect(screen.getByText(/rate limited/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Add an API key" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Choose model" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Generate" })).toBeInTheDocument();
+  });
+
+  it("reads the risk kind out on each chip", async () => {
+    setup(() => json(ready()));
+    const risks = await screen.findByRole("region", { name: "Risk areas" });
+    const items = within(risks).getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("Auth risk: Auth surface touched");
+    expect(items[1]).toHaveTextContent("Dependency risk: New dependency: ioredis");
   });
 });

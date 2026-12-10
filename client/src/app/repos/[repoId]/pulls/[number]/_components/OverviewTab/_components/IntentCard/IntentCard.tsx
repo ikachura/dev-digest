@@ -1,25 +1,24 @@
 /* IntentCard — PR Overview card with the derived intent (M3): the quoted intent,
    basis + confidence badges, In/Out of scope, risk-area chips, the scope-drift
    hint, the Sources list and a footer with Regenerate.
-   States: loading skeleton · load error (Retry) · unavailable (intent:null →
+   States: loading skeleton · load error (Retry; only when there is no data —
+   a failed background refetch keeps the loaded card) · unavailable (intent:null →
    message per error code, Settings links, Generate) · stale banner · "Updating…"
    (old card dimmed) while regenerating · inline regenerate error. */
 "use client";
 
-import React from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Badge, Button, Card, Icon, SectionLabel, Skeleton } from "@devdigest/ui";
 import type { PrIntentRecord, PrIntentResponse } from "@devdigest/shared";
 import { useIntent, useRegenerateIntent } from "@/lib/hooks/intent";
 import { SETTINGS_KEYS_HREF, SETTINGS_MODELS_HREF, TONE_COLORS } from "./constants";
-import { basisLabelKey, confidenceTone, driftCount, isCapped, riskIcon, riskTone } from "./helpers";
+import { basisLabelKey, confidenceTone, isCapped, riskIcon, riskTone } from "./helpers";
 import { IntentScope } from "./_components/IntentScope";
 import { IntentSources } from "./_components/IntentSources";
 import { IntentFooter } from "./_components/IntentFooter";
+import { DriftHint } from "./_components/DriftHint";
 import { s } from "./styles";
-
-const KNOWN_ERROR_CODES = new Set(["no_model_key", "llm_failed"]);
 
 interface IntentCardProps {
   prId: string | null;
@@ -60,7 +59,7 @@ export function IntentCard({ prId }: IntentCardProps) {
             <Skeleton height={14} width="60%" />
             <Skeleton height={14} width="45%" />
           </div>
-        ) : query.isError || !data ? (
+        ) : !data ? (
           <div role="alert" style={s.banner("error")}>
             <span style={s.bannerText}>{t("loadError")}</span>
             <Button kind="secondary" size="sm" icon="RefreshCw" onClick={() => query.refetch()}>
@@ -147,9 +146,11 @@ function IntentDetails({ intent }: { intent: PrIntentRecord }) {
             <ul style={s.chips}>
               {risks.map((r, i) => {
                 const tone = riskTone(r.kind);
+                const kind = t(`risk.kind.${r.kind}`);
                 return (
-                  <li key={`${i}:${r.label}`} title={t(`risk.kind.${r.kind}`)}>
+                  <li key={`${i}:${r.label}`} title={kind}>
                     <Badge icon={riskIcon(r.kind)} color={tone.color} bg={tone.bg} style={s.chip(tone.border)}>
+                      <span style={s.srOnly}>{t("riskKindPrefix", { kind })} </span>
                       {r.label}
                     </Badge>
                   </li>
@@ -165,37 +166,6 @@ function IntentDetails({ intent }: { intent: PrIntentRecord }) {
   );
 }
 
-/** "N changed files look outside the stated intent" + the file list on demand. */
-function DriftHint({ files }: { files: readonly string[] }) {
-  const t = useTranslations("brief.intent");
-  const [open, setOpen] = React.useState(false);
-  const listId = React.useId();
-  const count = driftCount(files);
-  if (count === 0) return null;
-  return (
-    <div>
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={listId}
-        onClick={() => setOpen((v) => !v)}
-        style={s.disclosure("var(--warn)")}
-      >
-        <Icon.AlertTriangle size={14} aria-hidden />
-        {t("drift", { count })}
-        <span style={s.disclosureHint}>{open ? t("driftHide") : t("driftShow")}</span>
-      </button>
-      {open && (
-        <ul id={listId} className="mono" style={s.fileList}>
-          {files.map((f) => (
-            <li key={f}>{f}</li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
 /** intent:null — why (per error code), where to fix it, and Generate. */
 function IntentUnavailable({
   error,
@@ -207,7 +177,8 @@ function IntentUnavailable({
   onGenerate: () => void;
 }) {
   const t = useTranslations("brief.intent");
-  const code = error && KNOWN_ERROR_CODES.has(error.code) ? (error.code as "no_model_key" | "llm_failed") : null;
+  // pr_not_found never reaches the card (it is a 404); show the generic text for it.
+  const code = error?.code === "no_model_key" || error?.code === "llm_failed" ? error.code : null;
   return (
     <div style={s.skeletonStack}>
       <p style={s.unavailableTitle}>{t("unavailable.title")}</p>
