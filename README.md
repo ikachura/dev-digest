@@ -72,6 +72,7 @@ Each package has its own README with deeper diagrams:
 - **View diff** — GitHub-like diff in the browser.
 - **Agents** — two built-in reviewers (General + Security); create/edit your own (model + system prompt).
 - **Run a review** — single-pass analysis returning structured findings (severity + score), with the grounding gate and repo-map context working from the start.
+- **PR intent** (M3) — the Overview tab shows why the PR exists (intent, scope, risk areas, basis/confidence, sources incl. linked issues and plans/specs), derived by one cheap-model call and cached; every review prompt gets it as `## PR intent (derived)`.
 
 ## Roadmap
 
@@ -81,7 +82,7 @@ These are intentionally **not** in the starter — each milestone adds one back:
 |--------|-----------|
 | M1 | Run cost badge · severity filter on findings |
 | M2 | Skills in the product · Conventions extractor |
-| M3 | Intent layer · Smart Diff |
+| M3 | Intent layer (in progress on branch `L03`: Intent card + `## PR intent (derived)` prompt slot, [`specs/m3-intent-layer.md`](specs/m3-intent-layer.md)) · Smart Diff |
 | M4 | `devdigest-mcp` server · Blast Radius (reads `repo-intel`) |
 | M5 | Project Context Folder · Onboarding generator · PR Brief card |
 | M6 | Eval pipeline · Secret/Phantom gates · Plan Verifier · Export to CI |

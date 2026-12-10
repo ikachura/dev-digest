@@ -7,6 +7,18 @@ import {
   SECURITY_REVIEWER_PROMPT,
   PERFORMANCE_REVIEWER_PROMPT,
 } from './seed-prompts.js';
+import { computeIntentInputHash } from '../modules/intent/input-hash.domain.js';
+
+/**
+ * Demo PR #482 inputs. Shared by the PR insert and the seeded intent's
+ * `input_hash` so GET /intent sees a matching hash and serves the seeded row
+ * as fresh (no LLM call — e2e has no key). Keep both uses on these consts.
+ */
+const SEED_PR_TITLE = 'Add rate limiting to public API endpoints';
+const SEED_PR_BODY =
+  'Add rate limiting to public API endpoints to prevent abuse from unauthenticated clients.';
+const SEED_PR_BRANCH = 'feat/rate-limit-public';
+const SEED_PR_HEAD_SHA = 'a1b2c3d4e5f6';
 
 /** Default provider/model for the built-in reviewer agents. */
 const DEFAULT_PROVIDER = 'openrouter' as const;
@@ -103,16 +115,16 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
         workspaceId,
         repoId,
         number: 482,
-        title: 'Add rate limiting to public API endpoints',
+        title: SEED_PR_TITLE,
         author: 'marisa.koch',
-        branch: 'feat/rate-limit-public',
+        branch: SEED_PR_BRANCH,
         base: 'main',
-        headSha: 'a1b2c3d4e5f6',
+        headSha: SEED_PR_HEAD_SHA,
         additions: 247,
         deletions: 38,
         filesCount: 9,
         status: 'needs_review',
-        body: 'Add rate limiting to public API endpoints to prevent abuse from unauthenticated clients.',
+        body: SEED_PR_BODY,
       })
       .returning();
 
@@ -174,6 +186,51 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
       },
     ]);
   }
+
+  // ---- PR #482 intent (M3) ----
+  // Outside `if (!pr)` so a DB seeded before M3 gains the row too; the PK on
+  // pr_id + onConflictDoNothing keeps re-runs idempotent and never overwrites
+  // a recomputed intent.
+  await db
+    .insert(t.prIntent)
+    .values({
+      prId: pr!.id,
+      intent: 'Protect public endpoints from abuse by adding per-key rate limiting.',
+      inScope: [
+        'Token-bucket rate limiter middleware',
+        '429 responses with a Retry-After header',
+        'Per-key rate-limit config',
+      ],
+      outOfScope: ['Auth changes', 'Billing / quotas'],
+      riskAreas: [
+        { label: 'Auth surface', kind: 'auth' },
+        { label: 'New dependency: ioredis', kind: 'dependency' },
+        { label: 'Redis round-trip per request', kind: 'performance' },
+      ],
+      basis: 'stated',
+      confidence: 'high',
+      unexplainedFiles: ['src/api/users.ts'],
+      sources: [
+        {
+          kind: 'description',
+          ref: 'description',
+          status: 'used',
+          chars: SEED_PR_BODY.length,
+          via: 'db',
+        },
+      ],
+      inputHash: computeIntentInputHash({
+        title: SEED_PR_TITLE,
+        body: SEED_PR_BODY,
+        branch: SEED_PR_BRANCH,
+        headSha: SEED_PR_HEAD_SHA,
+        links: [],
+      }),
+      model: 'seed',
+      provider: null,
+      costUsd: null,
+    })
+    .onConflictDoNothing({ target: t.prIntent.prId });
 
   // ---- built-in agents (the three starter presets) ----
   // Prompt bodies live in ./seed-prompts.ts (mirrored in docs/agent-prompts/*.md).

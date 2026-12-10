@@ -166,6 +166,16 @@ export interface GitHubClient {
   /** The open PR whose head is `branch`, if any (so re-publish reuses it). */
   findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string } | null>;
   getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;
+  /**
+   * Read one file's text at `ref` (sha/branch) via the contents API, base64-decoded
+   * as UTF-8. Returns `null` when the path does not exist (404), is not a regular
+   * file (directory, symlink, submodule), or exceeds 256 KB. Other errors throw.
+   */
+  getFileContent(
+    repo: RepoRef,
+    path: string,
+    ref: string,
+  ): Promise<{ content: string; size: number } | null>;
   /** GET /user — for "posting as @user". */
   currentLogin(): Promise<string>;
 }

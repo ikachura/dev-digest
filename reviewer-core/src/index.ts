@@ -15,6 +15,7 @@
 export {
   assemblePrompt,
   wrapUntrusted,
+  renderIntentBlock,
   outputLanguageRule,
   DEFAULT_OUTPUT_LANGUAGE,
   type PromptParts,

@@ -21,6 +21,7 @@ import RunTraceDrawer from "./_components/RunTraceDrawer";
 import { usePullDetail, usePulls } from "../../../../../lib/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { refreshPullsLists } from "@/lib/hooks/core";
+import { intentKeys } from "@/lib/hooks/intent";
 import { usePrReviews, useCancelRun, usePrActiveRuns, usePrRuns, useDeleteRun } from "../../../../../lib/hooks/reviews";
 import { useActiveRepo, useRepoNotFound } from "../../../../../lib/repo-context";
 import { ApiError } from "../../../../../lib/api";
@@ -137,7 +138,7 @@ export default function PRDetailPage() {
       />
 
       <div style={{ padding: "24px 32px 44px", display: "flex", flexDirection: "column", gap: 24, maxWidth: 1080, margin: "0 auto" }}>
-        {tab === "overview" && <OverviewTab prBody={pr.body} />}
+        {tab === "overview" && <OverviewTab prId={prId} prBody={pr.body} />}
 
         {tab === "findings" && (
           <FindingsTab
@@ -163,6 +164,8 @@ export default function PRDetailPage() {
               // The PR list's Cost / Findings / Score just changed — refresh the cached
               // list now so going back to it doesn't flash the previous numbers.
               void refreshPullsLists(qc);
+              // Run pre-work may have (re)derived the PR intent — refresh the Overview card.
+              if (prId) qc.invalidateQueries({ queryKey: intentKeys.detail(prId) });
             }}
           />
         )}

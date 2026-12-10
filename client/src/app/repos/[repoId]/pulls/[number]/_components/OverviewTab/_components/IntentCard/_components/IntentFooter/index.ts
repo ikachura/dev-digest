@@ -1,0 +1,1 @@
+export { IntentFooter } from "./IntentFooter";

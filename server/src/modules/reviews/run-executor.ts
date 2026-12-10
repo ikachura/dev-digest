@@ -5,6 +5,7 @@ import { RunLogger } from '../../platform/run-logger.js';
 import * as schema from '../../db/schema.js';
 import type { AgentRow } from '../../db/rows.js';
 import type { AgentsService } from '../agents/service.js';
+import type { IntentForReview, IntentService } from '../intent/service.js';
 import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './repository.js';
 import { REVIEW_STRATEGY } from './constants.js';
 import { taskLine } from './helpers.js';
@@ -29,6 +30,20 @@ export type Logger = {
 /** What the executor needs from the agents module: the agent's prompt skills. */
 export type AgentSkillsSource = Pick<AgentsService, 'promptSkills'>;
 
+/**
+ * What the executor needs from the intent module (M3): run pre-work derives the
+ * PR intent + resolved specs once per batch. Named `IntentProvider` because the
+ * shared contract already exports an `IntentSource` (a source record).
+ */
+export type IntentProvider = Pick<IntentService, 'getForReview'>;
+
+const noopLogger: Logger = {
+  info: () => undefined,
+  warn: () => undefined,
+  error: () => undefined,
+  debug: () => undefined,
+};
+
 // A reduced "Review per file" — same schema as Review (the model returns a small
 // Review per file; we merge findings + take the worst verdict / mean score).
 export type RunOutcome = {
@@ -50,6 +65,8 @@ export class ReviewRunExecutor {
     private repo: ReviewRepository,
     private agents: Container['agentsRepo'],
     private agentSkills: AgentSkillsSource,
+    // Optional so callers/tests without the intent layer keep the pre-M3 prompt.
+    private intent?: IntentProvider,
   ) {}
 
   /**
@@ -109,6 +126,9 @@ export class ReviewRunExecutor {
     }
     runLog.info(`Diff ready — ${diff.files.length} changed file(s); starting ${jobs.length} agent run(s)`);
 
+    // M3 — derive the PR intent once for the whole batch (best-effort, D16).
+    const intentCtx = await this.deriveIntent(workspaceId, pull, runLog, logger);
+
     for (const { agent, runId } of jobs) {
       const agentStart = Date.now();
       logger?.info(
@@ -116,7 +136,7 @@ export class ReviewRunExecutor {
         `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
       );
       try {
-        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, agent, runId, runLog);
+        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, agent, runId, runLog, intentCtx);
         logger?.info(
           {
             runId,
@@ -148,6 +168,7 @@ export class ReviewRunExecutor {
     agent: AgentRow,
     runId: string,
     parentLog: RunLogger,
+    intentCtx?: IntentForReview,
   ): Promise<RunOutcome> {
     const start = Date.now();
     // Narrow the fanned-out pre-work logger to THIS run; the shared diff/intent
@@ -223,6 +244,11 @@ export class ReviewRunExecutor {
         // PR author's description/body — untrusted; assemblePrompt wraps +
         // truncates it. Omitted when the PR has no body.
         ...(pull.body ? { prDescription: pull.body } : {}),
+        // M3 — derived intent (reviewer-core wraps it as untrusted) and the
+        // resolved linked docs/issues for the Project context slot. Both omitted
+        // when unavailable so the prompt keeps the pre-M3 shape.
+        ...(intentCtx?.intent ? { intent: intentCtx.intent } : {}),
+        ...(intentCtx && intentCtx.specs.length > 0 ? { specs: intentCtx.specs } : {}),
         task,
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
         onEvent: (e) => runLog.event(e.kind, e.msg, e.data),
@@ -302,7 +328,7 @@ export class ReviewRunExecutor {
         })),
         raw_output: outcome.raw,
         memory_pulled: [],
-        specs_read: [],
+        specs_read: intentCtx?.specsRead ?? [],
         // Persisted log = the run's FULL event buffer (incl. shared pre-work:
         // diff load + intent), not just events recorded inside this method.
         log: runLog.logFor(runId),
@@ -338,6 +364,34 @@ export class ReviewRunExecutor {
         .catch(() => undefined);
       this.container.runBus.complete(runId);
       throw err;
+    }
+  }
+
+  /**
+   * M3 run pre-work (D16): one `Deriving PR intent` step fanned out to every
+   * queued run, then the service's summary lines as info. Never fails the run:
+   * `getForReview` does not throw, and anything unexpected is downgraded to an
+   * "intent unavailable" info line. No intent provider → no step at all.
+   */
+  private async deriveIntent(
+    workspaceId: string,
+    pull: PullRow,
+    runLog: RunLogger,
+    logger?: Logger,
+  ): Promise<IntentForReview | undefined> {
+    const provider = this.intent;
+    if (!provider) return undefined;
+    try {
+      const ctx = await runLog.step(
+        'Deriving PR intent',
+        () => provider.getForReview(workspaceId, pull.id, logger ?? noopLogger),
+        { kind: 'tool' },
+      );
+      for (const line of ctx.logLines) runLog.info(line);
+      return ctx;
+    } catch (err) {
+      runLog.info(`intent unavailable — ${(err as Error).message}; continuing without it`);
+      return undefined;
     }
   }
 

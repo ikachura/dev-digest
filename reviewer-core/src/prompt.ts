@@ -1,4 +1,4 @@
-import type { ChatMessage, PromptAssembly } from '@devdigest/shared';
+import type { ChatMessage, Intent, PromptAssembly } from '@devdigest/shared';
 
 /**
  * Prompt assembly + prompt-injection hardening.
@@ -54,6 +54,47 @@ export function wrapUntrusted(label: string, content: string): string {
 /** Cap the PR description so a huge author body can't blow the token budget. */
 const MAX_PR_DESCRIPTION_CHARS = 4000;
 
+/**
+ * Render the derived PR intent (M3) as plain text for the `## PR intent (derived)`
+ * section. Pure; empty sections are omitted. The result is UNTRUSTED (derived from
+ * author-controlled PR text) — assemblePrompt wraps it with wrapUntrusted.
+ */
+export function renderIntentBlock(intent: Intent): string {
+  const clean = (xs: readonly string[] | null | undefined): string[] =>
+    (xs ?? []).map((x) => x.trim()).filter((x) => x.length > 0);
+
+  const lines: string[] = [];
+  const text = intent.intent.trim();
+  if (text) lines.push(`Intent: ${text}`);
+
+  const quality: string[] = [];
+  if (intent.basis) quality.push(`Basis: ${intent.basis}`);
+  if (intent.confidence) quality.push(`Confidence: ${intent.confidence}`);
+  if (quality.length > 0) lines.push(quality.join(' · '));
+
+  const inScope = clean(intent.in_scope);
+  if (inScope.length > 0) lines.push(['In scope:', ...inScope.map((s) => `- ${s}`)].join('\n'));
+
+  const outOfScope = clean(intent.out_of_scope);
+  if (outOfScope.length > 0) {
+    lines.push(['Out of scope:', ...outOfScope.map((s) => `- ${s}`)].join('\n'));
+  }
+
+  const risks = (intent.risk_areas ?? [])
+    .map((r) => ({ kind: r.kind, label: r.label.trim() }))
+    .filter((r) => r.label.length > 0);
+  if (risks.length > 0) {
+    lines.push(`Risk areas: ${risks.map((r) => `${r.kind}: ${r.label}`).join('; ')}`);
+  }
+
+  const unexplained = clean(intent.unexplained_files);
+  if (unexplained.length > 0) {
+    lines.push(`Files the intent does not explain: ${unexplained.join(', ')}`);
+  }
+
+  return lines.join('\n');
+}
+
 export interface PromptParts {
   /** Agent's system prompt (trusted). */
   system: string;
@@ -84,6 +125,13 @@ export interface PromptParts {
    * undefined → section omitted.
    */
   prDescription?: string;
+  /**
+   * Derived PR intent (M3, untrusted — computed from author-controlled PR text).
+   * Rendered via renderIntentBlock as `## PR intent (derived)`, delimiter-wrapped,
+   * right after the PR description (or after the task when there is none).
+   * Undefined / empty intent text → section omitted (no behavior change).
+   */
+  intent?: Intent;
   /** The unified diff / user task (untrusted content). */
   diff: string;
   /** Optional task framing line, e.g. "Review PR #482 '…'". */
@@ -127,6 +175,13 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
   if (prDescription) {
     userSections.push(`## PR description\n${wrapUntrusted('pr-description', prDescription)}`);
   }
+  const intentBlock =
+    parts.intent && parts.intent.intent.trim().length > 0
+      ? renderIntentBlock(parts.intent)
+      : undefined;
+  if (intentBlock) {
+    userSections.push(`## PR intent (derived)\n${wrapUntrusted('pr-intent', intentBlock)}`);
+  }
   if (skillsBlock) userSections.push(`## Skills / rules\n${skillsBlock}`);
   if (memoryBlock) userSections.push(`## Relevant memory\n${memoryBlock}`);
   if (parts.repoMap && parts.repoMap.trim().length > 0) {
@@ -155,6 +210,7 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
     callers: parts.callers ?? null,
     repo_map: parts.repoMap ?? null,
     pr_description: prDescription ?? null,
+    intent: intentBlock ?? null,
     user,
   };
 

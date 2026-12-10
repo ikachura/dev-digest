@@ -6,10 +6,71 @@ import { z } from 'zod';
  */
 
 // ---- Intent ----
+/** Whether the intent is backed by an author-written source or guessed from the code. */
+export const IntentBasis = z.enum(['stated', 'inferred']);
+export type IntentBasis = z.infer<typeof IntentBasis>;
+
+export const IntentConfidence = z.enum(['high', 'medium', 'low']);
+export type IntentConfidence = z.infer<typeof IntentConfidence>;
+
+export const IntentRiskKind = z.enum([
+  'auth',
+  'data',
+  'dependency',
+  'performance',
+  'security',
+  'api',
+  'config',
+  'other',
+]);
+export type IntentRiskKind = z.infer<typeof IntentRiskKind>;
+
+export const IntentRiskArea = z.object({
+  label: z.string(),
+  kind: IntentRiskKind,
+});
+export type IntentRiskArea = z.infer<typeof IntentRiskArea>;
+
+export const IntentSourceKind = z.enum([
+  'title',
+  'description',
+  'branch',
+  'commits',
+  'files',
+  'issue',
+  'repo_doc',
+  'external_doc',
+]);
+export type IntentSourceKind = z.infer<typeof IntentSourceKind>;
+
+export const IntentSourceStatus = z.enum(['used', 'truncated', 'not_found', 'not_fetched', 'error']);
+export type IntentSourceStatus = z.infer<typeof IntentSourceStatus>;
+
+/** Where a source's text came from (GitHub API, PR patch, local clone, HTTP fetch, DB). */
+export const IntentSourceVia = z.enum(['github', 'patch', 'clone', 'http', 'db']);
+export type IntentSourceVia = z.infer<typeof IntentSourceVia>;
+
+/** One input the intent was derived from. `ref` never carries a URL query string. */
+export const IntentSource = z.object({
+  kind: IntentSourceKind,
+  ref: z.string(),
+  status: IntentSourceStatus,
+  chars: z.number().int(),
+  via: IntentSourceVia.nullish(),
+  note: z.string().nullish(),
+});
+export type IntentSource = z.infer<typeof IntentSource>;
+
 export const Intent = z.object({
   intent: z.string(),
   in_scope: z.array(z.string()),
   out_of_scope: z.array(z.string()),
+  /** M3 fields — nullish so legacy rows / PrBrief payloads without them still parse. */
+  basis: IntentBasis.nullish(),
+  confidence: IntentConfidence.nullish(),
+  risk_areas: z.array(IntentRiskArea).nullish(),
+  unexplained_files: z.array(z.string()).nullish(),
+  sources: z.array(IntentSource).nullish(),
 });
 export type Intent = z.infer<typeof Intent>;
 

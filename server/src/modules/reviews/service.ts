@@ -4,6 +4,7 @@ import { AppError, NotFoundError } from '../../platform/errors.js';
 import type { AgentRow } from '../../db/rows.js';
 import { ReviewRepository } from './repository.js';
 import { AgentsService } from '../agents/service.js';
+import { IntentService } from '../intent/service.js';
 import { type ReviewDto, type ReviewDtoFinding } from './helpers.js';
 import { ReviewRunExecutor, type Logger } from './run-executor.js';
 import { actOnFinding as actOnFindingImpl } from './findings.js';
@@ -39,6 +40,7 @@ export class ReviewService {
       this.repo,
       this.agents,
       new AgentsService(container),
+      new IntentService(container),
     );
   }
 

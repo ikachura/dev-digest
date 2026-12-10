@@ -15,5 +15,90 @@
     "blame": "blame",
     "noHistory": "No history available for this line.",
     "noCommits": "No commits found for this line."
+  },
+  "overview": {
+    "description": "Description"
+  },
+  "intent": {
+    "title": "Intent",
+    "quoteAria": "Derived intent of this pull request",
+    "basis": {
+      "stated": "Stated",
+      "inferred": "Inferred"
+    },
+    "basisHint": {
+      "stated": "Backed by the PR description, a linked issue or a linked doc.",
+      "inferred": "Guessed from the title, branch, commits and changed files."
+    },
+    "confidence": {
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
+    },
+    "confidenceLabel": "{level} confidence",
+    "cappedNote": "Confidence is capped: a linked issue or doc could not be read.",
+    "inScope": "In scope",
+    "outOfScope": "Out of scope",
+    "nothingListed": "Nothing listed",
+    "riskAreas": "Risk areas",
+    "risk": {
+      "kind": {
+        "auth": "Auth",
+        "data": "Data",
+        "dependency": "Dependency",
+        "performance": "Performance",
+        "security": "Security",
+        "api": "API",
+        "config": "Config",
+        "other": "Other"
+      }
+    },
+    "drift": "{count, plural, one {# changed file looks} other {# changed files look}} outside the stated intent",
+    "driftShow": "Show files",
+    "driftHide": "Hide files",
+    "sources": "Sources ({count})",
+    "sourceChars": "{count, plural, one {# char} other {# chars}}",
+    "source": {
+      "status": {
+        "used": "Used",
+        "truncated": "Truncated",
+        "not_found": "Not found",
+        "not_fetched": "Not fetched",
+        "error": "Error"
+      },
+      "kind": {
+        "title": "Title",
+        "description": "Description",
+        "branch": "Branch",
+        "commits": "Commits",
+        "files": "Changed files",
+        "issue": "Issue",
+        "repo_doc": "Repo doc",
+        "external_doc": "External doc"
+      }
+    },
+    "footer": {
+      "model": "Model",
+      "cost": "Cost",
+      "estimated": "Estimated from token counts",
+      "generated": "Generated {when}"
+    },
+    "regenerate": "Regenerate",
+    "regenerating": "Regenerating…",
+    "regenerateFailed": "Couldn't regenerate the intent.",
+    "updating": "Updating…",
+    "staleBanner": "Showing the last saved intent: the recompute failed.",
+    "loading": "Deriving intent…",
+    "unavailable": {
+      "title": "Intent not available",
+      "no_model_key": "No API key is set for the intent model's provider. Add one, or choose another model.",
+      "llm_failed": "The model call that derives the intent failed.",
+      "generic": "The intent could not be derived."
+    },
+    "generate": "Generate",
+    "openSettingsKeys": "Add an API key",
+    "openSettingsModels": "Choose model",
+    "loadError": "Couldn't load the intent.",
+    "retry": "Retry"
   }
 }

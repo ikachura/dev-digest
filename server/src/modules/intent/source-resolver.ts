@@ -1,0 +1,242 @@
+import type { GitHubClient, IntentSource, RepoRef } from '@devdigest/shared';
+import { ConfigError } from '../../platform/errors.js';
+import { readContainedFile } from '../../platform/contained-read.js';
+import { SafeFetchError, type fetchPublicText } from '../../platform/safe-fetch.js';
+import { DOC_FETCH_TIMEOUT_MS, MAX_DOC_BYTES, MAX_TOTAL_CHARS } from './constants.js';
+import {
+  applyBudget,
+  contentFromAddedPatch,
+  htmlToText,
+  type ResolvedSource,
+} from './helpers.js';
+import { docLinkRef, redactUrl, type DocLink, type IssueLink } from './links.domain.js';
+
+/**
+ * Intent source resolver (D6–D8): turns the PR's DB data and the links detected
+ * in its body into `ResolvedSource`s (status + text), then applies the shared
+ * text budget. Never throws for a single source — every failure becomes a
+ * status on that source. GitHub is resolved lazily: only when a link needs it.
+ *
+ * Text read here is untrusted (PR author / third party). It never goes into
+ * logs or source notes; refs keep origin + path only.
+ */
+
+export interface SourceResolverDeps {
+  /** Lazy GitHub client (`container.github()`); throws ConfigError without a token. */
+  github: () => Promise<GitHubClient>;
+  /** Local clone of the repo (default branch), when there is one. */
+  cloneRoot: string | null;
+  fetchText: typeof fetchPublicText;
+}
+
+export interface SourceResolverInput {
+  repo: RepoRef;
+  headSha: string;
+  title: string;
+  body: string | null;
+  branch: string;
+  commits: string[];
+  files: { path: string; additions: number; deletions: number; patch: string | null }[];
+  issueLinks: IssueLink[];
+  docLinks: DocLink[];
+}
+
+const EXTERNAL_ACCEPT = 'text/markdown, text/plain;q=0.9, text/html;q=0.8';
+const CLONE_NOTE = 'read from the local clone (default branch) — may be older than the PR';
+const LOGIN_HINT = /(?:^|[/.\-_])(?:login|log-in|signin|sign-in|sign_in|auth|oauth|sso|session|accounts)(?:[/.\-_?]|$)/i;
+
+const statusOf = (err: unknown): number | undefined => {
+  const s = (err as { status?: unknown })?.status;
+  return typeof s === 'number' ? s : undefined;
+};
+
+/** A short, text-free note for a GitHub failure. */
+const githubNote = (err: unknown): string => {
+  const s = statusOf(err);
+  return s ? `GitHub answered HTTP ${s}` : 'GitHub request failed';
+};
+
+function dbSources(input: SourceResolverInput): ResolvedSource[] {
+  const body = input.body?.trim() ? input.body : null;
+  const out: ResolvedSource[] = [
+    { kind: 'title', ref: 'title', status: 'used', chars: input.title.length, via: 'db', text: null },
+    body
+      ? { kind: 'description', ref: 'description', status: 'used', chars: body.length, via: 'db', text: body }
+      : {
+          kind: 'description',
+          ref: 'description',
+          status: 'not_found',
+          chars: 0,
+          via: 'db',
+          note: 'the PR has no description',
+          text: null,
+        },
+    { kind: 'branch', ref: 'branch', status: 'used', chars: input.branch.length, via: 'db', text: null },
+  ];
+  if (input.commits.length > 0) {
+    out.push({
+      kind: 'commits',
+      ref: `${input.commits.length} commits`,
+      status: 'used',
+      chars: input.commits.reduce((n, c) => n + c.length, 0),
+      via: 'db',
+      text: null,
+    });
+  }
+  if (input.files.length > 0) {
+    out.push({
+      kind: 'files',
+      ref: `${input.files.length} files`,
+      status: 'used',
+      chars: input.files.reduce((n, f) => n + f.path.length, 0),
+      via: 'db',
+      text: null,
+    });
+  }
+  return out;
+}
+
+async function resolveIssue(
+  link: IssueLink,
+  repo: RepoRef,
+  github: () => Promise<GitHubClient>,
+): Promise<ResolvedSource> {
+  const base = { kind: 'issue' as const, ref: link.ref, via: 'github' as const };
+  let gh: GitHubClient;
+  try {
+    gh = await github();
+  } catch (err) {
+    const note = err instanceof ConfigError ? 'GitHub token not configured' : githubNote(err);
+    return { ...base, status: 'not_fetched', chars: 0, note, text: null };
+  }
+  try {
+    const issue = await gh.getIssue(repo, link.number);
+    const text = `# ${issue.title}\n\n${issue.body ?? ''}`.trim();
+    return { ...base, status: 'used', chars: text.length, text };
+  } catch (err) {
+    if (statusOf(err) === 404 || statusOf(err) === 410) {
+      return { ...base, status: 'not_found', chars: 0, note: 'issue not found', text: null };
+    }
+    if (err instanceof ConfigError) {
+      return { ...base, status: 'not_fetched', chars: 0, note: 'GitHub token not configured', text: null };
+    }
+    return { ...base, status: 'error', chars: 0, note: githubNote(err), text: null };
+  }
+}
+
+/** Repo doc at head: GitHub contents API → added-file patch → local clone (D6). */
+async function resolveRepoDoc(
+  link: Extract<DocLink, { kind: 'repo_doc' }>,
+  input: SourceResolverInput,
+  deps: SourceResolverDeps,
+): Promise<ResolvedSource> {
+  const ref = docLinkRef(link);
+  const used = (text: string, via: 'github' | 'patch' | 'clone', note?: string): ResolvedSource => ({
+    kind: 'repo_doc',
+    ref,
+    status: 'used',
+    chars: text.length,
+    via,
+    ...(note ? { note } : {}),
+    text,
+  });
+
+  let githubFailure: 'config' | 'error' | null = null;
+  let githubErrNote: string | null = null;
+  try {
+    const gh = await deps.github();
+    const file = await gh.getFileContent(input.repo, link.path, input.headSha);
+    if (file) return used(file.content, 'github');
+  } catch (err) {
+    if (err instanceof ConfigError) githubFailure = 'config';
+    else {
+      githubFailure = 'error';
+      githubErrNote = githubNote(err);
+    }
+  }
+
+  const changed = input.files.find((f) => f.path === link.path);
+  const fromPatch = changed?.patch ? contentFromAddedPatch(changed.patch) : null;
+  if (fromPatch !== null) return used(fromPatch, 'patch');
+
+  if (deps.cloneRoot) {
+    const fromClone = await readContainedFile(deps.cloneRoot, link.path, { maxBytes: MAX_DOC_BYTES });
+    if (fromClone !== null) return used(fromClone, 'clone', CLONE_NOTE);
+  }
+
+  if (githubFailure === 'config') {
+    return { kind: 'repo_doc', ref, status: 'not_fetched', chars: 0, note: 'GitHub token not configured', text: null };
+  }
+  if (githubFailure === 'error') {
+    return { kind: 'repo_doc', ref, status: 'error', chars: 0, via: 'github', note: githubErrNote, text: null };
+  }
+  return { kind: 'repo_doc', ref, status: 'not_found', chars: 0, note: 'file not found at the PR head', text: null };
+}
+
+/** External https doc through the SSRF-fenced fetcher (D7). */
+async function resolveExternalDoc(
+  link: Extract<DocLink, { kind: 'external_doc' }>,
+  deps: SourceResolverDeps,
+): Promise<ResolvedSource> {
+  const ref = redactUrl(link.url);
+  const base = { kind: 'external_doc' as const, ref, via: 'http' as const };
+  try {
+    const res = await deps.fetchText(link.url, {
+      maxBytes: MAX_DOC_BYTES,
+      timeoutMs: DOC_FETCH_TIMEOUT_MS,
+      allowLoopbackUrls: false,
+      accept: EXTERNAL_ACCEPT,
+    });
+    const finalRef = redactUrl(res.finalUrl);
+    if (finalRef !== ref) {
+      const finalUrl = new URL(res.finalUrl);
+      if (LOGIN_HINT.test(`${finalUrl.hostname}${finalUrl.pathname}`)) {
+        return { ...base, status: 'not_fetched', chars: 0, note: 'redirected to a sign-in page', text: null };
+      }
+    }
+    const text = /html/i.test(res.contentType) ? htmlToText(res.text) : res.text;
+    if (!text.trim()) {
+      return { ...base, status: 'not_found', chars: 0, note: 'empty document', text: null };
+    }
+    return { ...base, status: 'used', chars: text.length, text };
+  } catch (err) {
+    if (err instanceof SafeFetchError) {
+      if (err.code === 'not_allowed' || (err.code === 'http_status' && (err.status === 401 || err.status === 403))) {
+        return { ...base, status: 'not_fetched', chars: 0, note: err.message, text: null };
+      }
+      return { ...base, status: 'error', chars: 0, note: err.message, text: null };
+    }
+    return { ...base, status: 'error', chars: 0, note: 'fetch failed', text: null };
+  }
+}
+
+/**
+ * Resolve every source of one PR: title / description / branch / commits / files
+ * (`via: db`), then linked issues, repo docs and external docs, in order; then
+ * `applyBudget(…, MAX_TOTAL_CHARS)` (description first, so it keeps its share).
+ * Every detected link yields exactly one source.
+ */
+export async function resolveIntentSources(
+  deps: SourceResolverDeps,
+  input: SourceResolverInput,
+): Promise<ResolvedSource[]> {
+  let gh: Promise<GitHubClient> | undefined;
+  const lazyGithub = (): Promise<GitHubClient> => (gh ??= deps.github());
+  const lazyDeps: SourceResolverDeps = { ...deps, github: lazyGithub };
+
+  const sources: ResolvedSource[] = dbSources(input);
+  for (const link of input.issueLinks) sources.push(await resolveIssue(link, input.repo, lazyGithub));
+  for (const link of input.docLinks) {
+    sources.push(
+      link.kind === 'repo_doc'
+        ? await resolveRepoDoc(link, input, lazyDeps)
+        : await resolveExternalDoc(link, lazyDeps),
+    );
+  }
+  return applyBudget(sources, MAX_TOTAL_CHARS);
+}
+
+/** Drop the text: what is stored / logged / returned to the client. */
+export function toSourceRecords(sources: ResolvedSource[]): IntentSource[] {
+  return sources.map(({ text: _text, ...s }) => s);
+}

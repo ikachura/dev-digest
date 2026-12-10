@@ -5,7 +5,13 @@ import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/platform/config.js';
 import { seed } from '../src/db/seed.js';
 import { backfillEstimatedCosts } from '../src/db/backfill-costs.js';
-import { MockLLMProvider, MockEmbedder, MockGitClient } from '../src/adapters/mocks.js';
+import {
+  MockLLMProvider,
+  MockEmbedder,
+  MockGitClient,
+  MockGitHubClient,
+  MockSecretsProvider,
+} from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
 import { eq } from 'drizzle-orm';
 import type { Review } from '@devdigest/shared';
@@ -111,11 +117,19 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     await pg?.stop();
   });
 
+  /**
+   * Hermetic: empty secrets (never reads ~/.devdigest/secrets.json, so no real
+   * OpenRouter price lookups) and a mock GitHub (the intent pre-work resolves
+   * the "Closes #471" link). The intent model (openrouter) has no key → the run
+   * logs "intent unavailable" and continues, with no network call.
+   */
   function appWith(structured: unknown, provider: 'openai' | 'anthropic' = 'openai') {
     return buildApp({
       config: config(),
       db: pg.handle.db,
       overrides: {
+        secrets: new MockSecretsProvider(),
+        github: new MockGitHubClient(),
         embedder: new MockEmbedder(),
         git: new MockGitClient({ diff: DIFF }),
         llm: {
