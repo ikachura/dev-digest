@@ -1,9 +1,14 @@
-/** Pure URL / address rules for importing a skill from a URL (see url-import.ts). */
+/**
+ * Pure URL / address rules for server-side fetches of URLs chosen by someone else
+ * (the skills URL import, links in a PR description). The address helpers are
+ * re-exported for platform code by platform/url-guard.ts (used by safe-fetch.ts);
+ * they live here because a domain file may not import from platform/.
+ */
 import { isIP } from 'node:net';
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 
-/** This machine: plain http is allowed only here (a locally served file). */
+/** This machine (localhost names). Callers decide what that permits (skills: plain http allowed). */
 export function isLoopbackHost(hostname: string): boolean {
   return LOOPBACK_HOSTS.has(hostname.toLowerCase()) || hostname.toLowerCase().endsWith('.localhost');
 }

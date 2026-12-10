@@ -15,7 +15,7 @@ emits JS — its `build` is a type-check.
 
 ```mermaid
 flowchart LR
-  IN["inputs<br/>diff · system prompt · repo map"] --> PROMPT["assemblePrompt()<br/>prompt.ts"]
+  IN["inputs<br/>diff · system prompt · optional slots<br/>(intent · skills · specs · repo map …)"] --> PROMPT["assemblePrompt()<br/>prompt.ts"]
   PROMPT --> WRAP["wrapUntrusted() + INJECTION_GUARD<br/>fence untrusted content vs prompt injection"]
   WRAP --> LLM["LLMProvider (injected)<br/>llm/openrouter.ts"]
   LLM --> STRUCT["structured output<br/>llm/structured.ts<br/>Zod → JSON Schema · parse-with-repair"]
@@ -28,18 +28,31 @@ in the diff is dropped, so the engine can't hallucinate locations. The score is
 recomputed deterministically from the **surviving** findings, not trusted from the
 model. `review/run.ts` orchestrates the run (single-pass by default).
 
-The engine also accepts optional prompt slots the **later milestones** start
-feeding it — `skills` (M2), `memory` (M7), `specs` (M5), `callers` — plus a
-`reduce()`/map-reduce path and a `toReview()` CI payload helper used from M6.
-In the starter the server passes only the diff, system prompt, and repo map; the
-extra slots are omitted, so `assemblePrompt` simply leaves those sections out.
+The engine also accepts optional prompt slots the milestones feed it —
+`prDescription`, `intent` (M3), `skills` (M2), `memory` (M7), `specs`,
+`callers`, `repoMap` — plus a `reduce()`/map-reduce path and a `toReview()` CI
+payload helper used from M6. An empty or missing slot is omitted, so
+`assemblePrompt` leaves that section out. The user message order is:
+
+`task → ## PR description → ## PR intent (derived) → ## Skills / rules →
+## Relevant memory → ## Repo skeleton → ## Project context → ## Callers of
+changed symbols → ## Diff to review`.
+
+`ReviewInput.intent` (M3) is an LLM-derived `Intent` built from author-controlled
+PR text, so it is untrusted: `renderIntentBlock` turns it into plain text (intent,
+basis · confidence, in/out of scope, risk areas, files the intent does not
+explain; empty parts omitted), and it is wrapped with `wrapUntrusted('pr-intent', …)`.
+The rendered block is also returned as `assembly.intent` for the run trace. The
+server fills `intent` and `specs` (resolved linked docs) from its `intent`
+module — see [`../server/src/modules/intent/README.md`](../server/src/modules/intent/README.md).
 
 ## Public API
 
-Exported from `src/index.ts`: `assemblePrompt` / `wrapUntrusted` (prompt),
-`groundFindings` / `groundingSummary` (grounding), `toJsonSchema` / `extractJson`
-/ `parseWithRepair` (structured output), plus the `run` entrypoint and
-`reduce`. Contracts (`Review`, `Finding`, `Verdict`, …) come from
+Exported from `src/index.ts`: `assemblePrompt` / `wrapUntrusted` /
+`renderIntentBlock` / `outputLanguageRule` (prompt), `groundFindings` /
+`groundingSummary` (grounding), `toJsonSchema` / `extractJson` /
+`parseWithRepair` (structured output), the `reviewPullRequest` entrypoint
+(`ReviewInput`, incl. the optional `intent`) and `reduceReviews`. Contracts (`Review`, `Finding`, `Verdict`, …) come from
 `@devdigest/shared`.
 
 ## Testing

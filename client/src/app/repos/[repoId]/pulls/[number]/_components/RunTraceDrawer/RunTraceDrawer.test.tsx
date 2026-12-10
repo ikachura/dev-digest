@@ -104,3 +104,26 @@ describe("Run Trace drawer — cost stat (M1)", () => {
     expect(note).toHaveTextContent("Credential (redacted) · Hardcoded key · rationale");
   });
 });
+
+describe("Run Trace drawer — PR intent block (M3)", () => {
+  it("shows the derived intent block only when the prompt carried one", () => {
+    renderWithIntl(<RunTraceDrawer runId="r1" agentName="Security" prNumber={482} onClose={() => {}} />);
+    fireEvent.click(screen.getByText("Prompt assembly"));
+    expect(screen.getByText("System")).toBeInTheDocument();
+    expect(screen.queryByText("PR intent — derived (dynamic)")).not.toBeInTheDocument();
+    cleanup();
+
+    currentTrace = {
+      ...TRACE,
+      prompt_assembly: { ...TRACE.prompt_assembly, intent: "## PR intent (derived)\nAdd rate limiting." },
+    };
+    renderWithIntl(<RunTraceDrawer runId="r1" agentName="Security" prNumber={482} onClose={() => {}} />);
+    fireEvent.click(screen.getByText("Prompt assembly"));
+    const system = screen.getByText("System");
+    const intent = screen.getByText("PR intent — derived (dynamic)");
+    const skills = screen.getByText("Skills (dynamic)");
+    // Rendered after System and before Skills.
+    expect(system.compareDocumentPosition(intent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(intent.compareDocumentPosition(skills) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});

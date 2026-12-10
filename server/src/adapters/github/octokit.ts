@@ -15,6 +15,8 @@ import type {
 import { withRetry, withTimeout } from '../../platform/resilience.js';
 
 const TIMEOUT = 30_000;
+/** getFileContent refuses files above this size (bytes). */
+export const MAX_FILE_CONTENT_BYTES = 256 * 1024;
 
 function mapStatus(state: string, merged: boolean | undefined): PrStatus {
   if (merged) return 'merged';
@@ -361,6 +363,39 @@ export class OctokitGitHubClient implements GitHubClient {
       body: res.data.body,
       state: res.data.state,
     };
+  }
+
+  async getFileContent(
+    repo: RepoRef,
+    path: string,
+    ref: string,
+  ): Promise<{ content: string; size: number } | null> {
+    let data: unknown;
+    try {
+      const res = await withRetry(() =>
+        withTimeout(
+          this.octokit.rest.repos.getContent({ owner: repo.owner, repo: repo.name, path, ref }),
+          TIMEOUT,
+        ),
+      );
+      data = res.data;
+    } catch (err) {
+      if ((err as { status?: number })?.status === 404) return null;
+      throw err;
+    }
+    // A directory comes back as an array; symlinks/submodules have another type.
+    if (Array.isArray(data) || !data || typeof data !== 'object') return null;
+    const file = data as { type?: string; size?: number; content?: string; encoding?: string };
+    if (file.type !== 'file') return null;
+    const size = typeof file.size === 'number' ? file.size : 0;
+    if (size > MAX_FILE_CONTENT_BYTES) return null;
+    // Files > 1 MB come back with empty content + encoding "none"; size cap covers it,
+    // but stay defensive.
+    if (typeof file.content !== 'string' || (file.encoding && file.encoding !== 'base64')) {
+      return null;
+    }
+    const content = Buffer.from(file.content, 'base64').toString('utf8');
+    return { content, size: size || Buffer.byteLength(content, 'utf8') };
   }
 
   async currentLogin(): Promise<string> {

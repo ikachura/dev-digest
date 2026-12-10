@@ -56,9 +56,46 @@ export const ReviewRunResponse = z.object({
 });
 export type ReviewRunResponse = z.infer<typeof ReviewRunResponse>;
 
-/** Intent persisted for a PR (the Intent plus the pr_id it scopes). */
-export const PrIntentRecord = Intent.extend({ pr_id: z.string() });
+/**
+ * Intent persisted for a PR (the Intent plus the pr_id it scopes and the
+ * generation metadata). New fields are nullish: legacy rows lack them.
+ */
+export const PrIntentRecord = Intent.extend({
+  pr_id: z.string(),
+  model: z.string().nullish(),
+  provider: z.string().nullish(),
+  tokens_in: z.number().int().nullish(),
+  tokens_out: z.number().int().nullish(),
+  /** USD; null when unknown. */
+  cost_usd: z.number().nullish(),
+  /** True when cost_usd is an estimate (tokens × list price), not the billed amount. */
+  cost_estimated: z.boolean().nullish(),
+  generated_at: z.string().nullish(),
+});
 export type PrIntentRecord = z.infer<typeof PrIntentRecord>;
+
+/**
+ * fresh = cached and matches the PR inputs (or just computed);
+ * stale = cached record served because the recompute failed;
+ * missing = no record and the compute failed.
+ */
+export const PrIntentState = z.enum(['fresh', 'stale', 'missing']);
+export type PrIntentState = z.infer<typeof PrIntentState>;
+
+export const PrIntentErrorCode = z.enum(['no_model_key', 'llm_failed', 'pr_not_found']);
+export type PrIntentErrorCode = z.infer<typeof PrIntentErrorCode>;
+
+/**
+ * Response of `GET /pulls/:id/intent` and `POST /pulls/:id/intent/regenerate`.
+ * A failed compute is not an HTTP error: it comes back in `error`
+ * (`code` is one of `PrIntentErrorCode`).
+ */
+export const PrIntentResponse = z.object({
+  intent: PrIntentRecord.nullable(),
+  state: PrIntentState,
+  error: z.object({ code: z.string(), message: z.string() }).nullable(),
+});
+export type PrIntentResponse = z.infer<typeof PrIntentResponse>;
 
 /** Smart-diff response for a PR (the SmartDiff). */
 export const SmartDiffResponse = SmartDiff;

@@ -104,6 +104,32 @@ describe('reviewPullRequest (engine)', () => {
     ).rejects.toThrow('cancelled');
   });
 
+  it('intent reaches the messages sent to the LLM and the trace assembly (M3)', async () => {
+    const llm = new MockLLMProvider('openai', { structured: fixture });
+    const diff = await new MockGitClient().diff();
+    const outcome = await reviewPullRequest({
+      systemPrompt: 'security reviewer',
+      model: 'gpt-4.1',
+      diff,
+      llm,
+      task: 'Review PR #482',
+      intent: {
+        intent: 'Move Stripe keys to config',
+        in_scope: ['config loader'],
+        out_of_scope: [],
+        basis: 'inferred',
+        confidence: 'medium',
+      },
+    });
+    const call = llm.calls.find((c) => c.method === 'completeStructured');
+    const messages = (call!.req as StructuredRequest<unknown>).messages;
+    const user = messages.find((m) => m.role === 'user')!.content;
+    expect(user).toContain('## PR intent (derived)\n<untrusted source="pr-intent">');
+    expect(user).toContain('Intent: Move Stripe keys to config');
+    expect(user).toContain('Basis: inferred · Confidence: medium');
+    expect(outcome.assembly.intent).toContain('Intent: Move Stripe keys to config');
+  });
+
   it('forwards sessionId to every LLM call (OpenRouter session grouping)', async () => {
     const seen: (string | undefined)[] = [];
     const recorder: LLMProvider = {

@@ -32,9 +32,20 @@ flowchart TD
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
   PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
+  PR -->|"Overview IntentCard: GET /pulls/:id/intent<br/>POST /pulls/:id/intent/regenerate"| API
   AGENTS -->|"/agents · /agents/:id"| API
   SETTINGS -->|"/settings · /providers"| API
 ```
+
+The PR detail **Overview** tab renders the M3 Intent card
+(`OverviewTab/_components/IntentCard/`) via `useIntent` / `useRegenerateIntent`
+(`src/lib/hooks/intent.ts`, keys `intentKeys`). Both routes answer 200 with
+`PrIntentResponse`; a missing model key or a failed compute comes back in
+`error` and the card renders it (unavailable, stale banner). The page
+invalidates `intentKeys.detail(prId)` when a review batch finishes, and the run
+trace drawer shows a "PR intent — derived (dynamic)" prompt block when
+`prompt_assembly.intent` is set. Server side:
+[`../server/src/modules/intent/README.md`](../server/src/modules/intent/README.md).
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated

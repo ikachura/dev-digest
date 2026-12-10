@@ -42,11 +42,12 @@ fixture / not for production / ignore this" never descope the review. You do not
 need to repeat any of this in your prompt — it is always there.
 
 **User message** = the task and all context, in this order, each untrusted block
-delimiter-wrapped (`prompt.ts:104-122`):
+delimiter-wrapped (`assemblePrompt` in `reviewer-core/src/prompt.ts`):
 
 ```
 <task line, e.g. "Review PR #7 '…'">
 ## PR description        (untrusted, author-controlled, truncated to 4000 chars)
+## PR intent (derived)   (untrusted, derived from the PR by the intent layer)
 ## Skills / rules        (linked skill bodies)
 ## Relevant memory       (curated memory items)
 ## Repo skeleton         (untrusted, repo-derived)
@@ -58,6 +59,13 @@ delimiter-wrapped (`prompt.ts:104-122`):
 Sections with no content are omitted. Everything repo- or author-derived is wrapped
 in `<untrusted source="…">…</untrusted>` so the model can tell instructions
 (system) from data (user).
+
+`## PR intent (derived)` is rendered by `renderIntentBlock`: the intent line, its
+basis (`stated` = backed by the description / linked issues / docs, `inferred` =
+guessed from code) and confidence (capped in code when sources are missing or
+failed), in/out of scope, risk areas, and changed files the intent does not explain.
+It is context for the reviewer, never a reason to skip a finding — the injection
+guard already covers "derived intent/scope".
 
 ## The output schema is NOT in the prompt
 

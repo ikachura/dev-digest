@@ -39,15 +39,23 @@ If a test wouldn't catch a class of regression we care about, we don't write it.
 surface (list, diff, findings, run controls) and the agent editor.
 
 **server-unit** — the DB-free majority: adapters, prompt assembly, grounding,
-repo-intel ranking & indexing, pricing, route smoke. The `typecheck` job also
+repo-intel ranking & indexing, pricing, route smoke, the intent layer (link
+parsing, gate/budget/hash helpers, source resolver, service, routes, run
+pre-work: `intent-*.test.ts`, `run-executor-intent.test.ts`) and the SSRF-fenced
+fetcher (`safe-fetch.test.ts`). The `typecheck` job also
 runs on Windows, which doubles as the `@ast-grep/napi` prebuilt gate (install
 fails there if the win32 prebuilt is missing).
 
 **server-integration** — the `*.it.test.ts` files. Each starts a real Postgres
 (pgvector) via testcontainers, builds the Fastify app, migrates + seeds, and
 drives routes end-to-end: reviews + run lifecycle (incl. grounding), agents CRUD,
-repo-intel symbol clamping, pulls comments, settings models. They self-skip when
-Docker is unavailable.
+repo-intel symbol clamping, pulls comments, settings models, the intent layer
+(`intent.it.test.ts`: seeded PR fresh with 0 LLM calls, recompute on body/head
+change, cache hit, forced regenerate, cross-workspace 404, `no_model_key`
+missing/stale). They self-skip when Docker is unavailable. `intent.it.test.ts`
+and `reviews.it.test.ts` pass an empty `MockSecretsProvider` and a
+`MockGitHubClient`, because review-run pre-work derives the intent and would
+otherwise reach the real `~/.devdigest/secrets.json`, GitHub and OpenRouter.
 
 **reviewer-core** — the pure engine: `toReview` selection, prompt construction,
 and a `run` with a stubbed model → grounded findings. No DB / GitHub / FS.

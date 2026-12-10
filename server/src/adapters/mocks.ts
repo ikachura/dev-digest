@@ -125,6 +125,8 @@ export interface MockGitHubOptions {
   login?: string;
   /** Existing inline review comments returned by listReviewComments. */
   comments?: PrReviewComment[];
+  /** Files served by getFileContent (path → content); a missing path returns null. */
+  files?: Record<string, string>;
 }
 
 export class MockGitHubClient implements GitHubClient {
@@ -232,6 +234,16 @@ export class MockGitHubClient implements GitHubClient {
 
   async getIssue(_repo: RepoRef, n: number): Promise<IssueMeta> {
     return { number: n, title: `Issue #${n}`, body: 'mock issue', state: 'open' };
+  }
+
+  async getFileContent(
+    _repo: RepoRef,
+    path: string,
+    _ref: string,
+  ): Promise<{ content: string; size: number } | null> {
+    const content = this.opts.files?.[path];
+    if (content === undefined) return null;
+    return { content, size: Buffer.byteLength(content, 'utf8') };
   }
 
   async currentLogin(): Promise<string> {
