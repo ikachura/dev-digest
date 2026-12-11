@@ -41,6 +41,7 @@
     "outOfScope": "Out of scope",
     "nothingListed": "Nothing listed",
     "riskAreas": "Risk areas",
+    "riskKindPrefix": "{kind} risk:",
     "risk": {
       "kind": {
         "auth": "Auth",

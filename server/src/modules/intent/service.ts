@@ -1,4 +1,4 @@
-import type { LLMProvider, PrIntentRecord, PrIntentResponse } from '@devdigest/shared';
+import type { LLMProvider, PrIntentErrorCode, PrIntentRecord, PrIntentResponse } from '@devdigest/shared';
 import type { Container } from '../../platform/container.js';
 import { ConfigError, NotFoundError } from '../../platform/errors.js';
 import type { PinoLike } from '../../platform/run-logger.js';
@@ -29,8 +29,9 @@ import { resolveIntentSources, toSourceRecords } from './source-resolver.js';
  *   get        → fresh cache (input hash matches) is returned with no network;
  *                otherwise compute (single-flight per PR).
  *   regenerate → forced compute.
- *   compute    → resolve sources (DB, issues, repo docs, external docs) →
- *                ONE structured call to the `review_intent` feature model →
+ *   compute    → resolve the model + key (missing key → no_model_key, no
+ *                outbound calls) → resolve sources (DB, issues, repo docs,
+ *                external docs) → ONE structured call to the `review_intent` feature model →
  *                code gate → upsert → one pino line.
  *   getForReview → run pre-work: resolves sources once (for the review's
  *                `specs` slot), reuses them for a compute on a cache miss;
@@ -70,7 +71,7 @@ interface IntentContext {
   cached: CachedIntent | undefined;
 }
 
-type IntentError = { code: string; message: string };
+type IntentError = { code: PrIntentErrorCode; message: string };
 
 /** The API record without the internal cache key. */
 const publicRecord = (rec: CachedIntent): PrIntentRecord => {
@@ -241,8 +242,8 @@ export class IntentService {
     };
 
     try {
-      const sources = preResolved ?? (await this.resolve(ctx));
-      const records = toSourceRecords(sources);
+      // Model + key first: a missing key must cost zero outbound calls (GitHub,
+      // PR-author-chosen URLs). Sources are resolved only once a model can run.
       const choice = await resolveFeatureModel(this.container, ctx.workspaceId, 'review_intent');
 
       let llm: LLMProvider;
@@ -257,6 +258,9 @@ export class IntentService {
         }
         throw err;
       }
+
+      const sources = preResolved ?? (await this.resolve(ctx));
+      const records = toSourceRecords(sources);
 
       const result = await llm.completeStructured({
         model: choice.model,

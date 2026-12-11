@@ -248,6 +248,25 @@ describe('IntentService — cache, single-flight, failures', () => {
     expect(res.error?.code).toBe('no_model_key');
   });
 
+  it('no model key → no_model_key before any outbound call (no GitHub, no external fetch)', async () => {
+    stubRepo(pull('Fixes #12. Plan: https://example.com/plan.md and docs/plan.md'));
+    const gh = new MockGitHubClient();
+    const getIssue = vi.spyOn(gh, 'getIssue');
+    const getFileContent = vi.spyOn(gh, 'getFileContent');
+    const github = vi.fn(async () => gh);
+    const fetchText = vi.fn(async () => {
+      throw new Error('no external fetch expected');
+    });
+    const c = { ...(container() as object), github } as unknown as Container;
+    const res = await new IntentService(c, { fetchText }).get(WS, PR_ID, fakeLog().log);
+
+    expect(res.error?.code).toBe('no_model_key');
+    expect(github).not.toHaveBeenCalled();
+    expect(getIssue).not.toHaveBeenCalled();
+    expect(getFileContent).not.toHaveBeenCalled();
+    expect(fetchText).not.toHaveBeenCalled();
+  });
+
   it('unknown PR → NotFoundError (the route maps it to 404)', async () => {
     stubRepo(undefined);
     await expect(

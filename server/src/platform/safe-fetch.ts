@@ -10,8 +10,12 @@
  *   - every hop's host must resolve to public addresses: private / link-local /
  *     metadata / CGNAT ranges are refused in every IPv6 spelling (url-guard.ts);
  *     redirects are followed by hand, at most `maxRedirects`, each re-checked;
- *   - a per-request timeout and a byte cap; binary content types and bodies with
- *     NUL bytes are refused (text only).
+ *   - ONE deadline (`timeoutMs`, optionally joined with the caller's `signal`)
+ *     covers the whole fetch: every DNS lookup, every redirect hop and the body
+ *     read; it is checked between hops. Unread bodies (redirects, non-2xx,
+ *     binary) are cancelled so the socket is released at once;
+ *   - a byte cap; binary content types and bodies with NUL bytes are refused
+ *     (text only).
  * Known gap: the DNS answer is checked before the request, not pinned to it
  * (rebinding between the two is possible). Acceptable for a local single-user tool.
  *
@@ -54,6 +58,8 @@ export interface SafeFetchOptions {
   /** true only for a URL the local user typed; false for anything derived from untrusted text. */
   allowLoopbackUrls: boolean;
   accept?: string;
+  /** Caller's overall deadline (e.g. one for a whole batch of fetches); joined with `timeoutMs`. */
+  signal?: AbortSignal;
 }
 
 export interface SafeFetchResult {
@@ -90,11 +96,14 @@ function parseUrl(raw: string, allowLoopbackUrls: boolean): URL {
  * Every address the host resolves to must be public — or loopback, only when
  * `allowLoopback` (the user's own URL pointed at this machine).
  */
-async function assertHostAllowed(url: URL, allowLoopback: boolean): Promise<void> {
+async function assertHostAllowed(url: URL, allowLoopback: boolean, signal: AbortSignal): Promise<void> {
   const host = url.hostname.replace(/^\[|\]$/g, '');
   const addresses = isIP(host)
     ? [host]
-    : (await dns.lookup(host, { all: true }).catch(() => [])).map((a) => a.address);
+    : (await underDeadline(dns.lookup(host, { all: true }), signal, url.host).catch((err: unknown) => {
+        if (err instanceof SafeFetchError) throw err;
+        return [];
+      })).map((a) => a.address);
   if (addresses.length === 0) {
     throw new SafeFetchError('fetch_failed', `Could not resolve ${url.hostname}`);
   }
@@ -105,6 +114,30 @@ async function assertHostAllowed(url: URL, allowLoopback: boolean): Promise<void
     throw refuse('Only a localhost URL may point at this machine');
   }
 }
+
+const timedOut = (host: string) => new SafeFetchError('fetch_failed', `Timed out fetching ${host}`);
+
+/** Reject with a timeout as soon as `signal` aborts (dns.lookup takes no signal). */
+function underDeadline<T>(work: Promise<T>, signal: AbortSignal, host: string): Promise<T> {
+  if (signal.aborted) return Promise.reject(timedOut(host));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(timedOut(host));
+    signal.addEventListener('abort', onAbort, { once: true });
+    work.then(
+      (v) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(v);
+      },
+      (e: unknown) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(e);
+      },
+    );
+  });
+}
+
+/** Release a response whose body we will not read. */
+const discard = (res: Response): Promise<void> => res.body?.cancel().catch(() => undefined) ?? Promise.resolve();
 
 async function readCapped(res: Response, maxBytes: number, host: string): Promise<string> {
   const tooLarge = () => new SafeFetchError('too_large', `The response is larger than ${maxBytes} bytes`);
@@ -141,20 +174,24 @@ export async function fetchPublicText(rawUrl: string, opts: SafeFetchOptions): P
   const maxRedirects = opts.maxRedirects ?? DEFAULT_MAX_REDIRECTS;
   let url = parseUrl(rawUrl, opts.allowLoopbackUrls);
   const allowLoopback = opts.allowLoopbackUrls && isLoopbackHost(url.hostname);
+  const deadline = AbortSignal.timeout(opts.timeoutMs);
+  const signal = opts.signal ? AbortSignal.any([deadline, opts.signal]) : deadline;
   let res: Response | undefined;
   for (let hop = 0; hop <= maxRedirects; hop++) {
-    await assertHostAllowed(url, allowLoopback);
+    if (signal.aborted) throw timedOut(url.host);
+    await assertHostAllowed(url, allowLoopback, signal);
     try {
       res = await fetch(url, {
         redirect: 'manual',
-        signal: AbortSignal.timeout(opts.timeoutMs),
+        signal,
         headers: { accept: opts.accept ?? DEFAULT_ACCEPT },
       });
     } catch {
-      throw new SafeFetchError('fetch_failed', `Could not fetch ${url.host}`);
+      throw signal.aborted ? timedOut(url.host) : new SafeFetchError('fetch_failed', `Could not fetch ${url.host}`);
     }
     const location = res.headers.get('location');
     if (res.status >= 300 && res.status < 400 && location) {
+      await discard(res);
       let next: string;
       try {
         next = new URL(location, url).toString();
@@ -167,13 +204,16 @@ export async function fetchPublicText(rawUrl: string, opts: SafeFetchOptions): P
     break;
   }
   if (!res || (res.status >= 300 && res.status < 400)) {
+    if (res) await discard(res);
     throw new SafeFetchError('fetch_failed', 'Too many redirects');
   }
   if (!res.ok) {
+    await discard(res);
     throw new SafeFetchError('http_status', `The URL answered HTTP ${res.status}`, res.status);
   }
   const contentType = res.headers.get('content-type') ?? '';
   if (BINARY_TYPE.test(contentType)) {
+    await discard(res);
     throw new SafeFetchError('not_text', 'The URL did not return a text file', undefined, 'content_type');
   }
   const text = await readCapped(res, opts.maxBytes, url.host);

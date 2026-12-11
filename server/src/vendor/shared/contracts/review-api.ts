@@ -88,12 +88,12 @@ export type PrIntentErrorCode = z.infer<typeof PrIntentErrorCode>;
 /**
  * Response of `GET /pulls/:id/intent` and `POST /pulls/:id/intent/regenerate`.
  * A failed compute is not an HTTP error: it comes back in `error`
- * (`code` is one of `PrIntentErrorCode`).
+ * (`code` is a `PrIntentErrorCode`).
  */
 export const PrIntentResponse = z.object({
   intent: PrIntentRecord.nullable(),
   state: PrIntentState,
-  error: z.object({ code: z.string(), message: z.string() }).nullable(),
+  error: z.object({ code: PrIntentErrorCode, message: z.string() }).nullable(),
 });
 export type PrIntentResponse = z.infer<typeof PrIntentResponse>;
 

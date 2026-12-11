@@ -43,7 +43,7 @@ A new server module `intent` works out why a PR exists. It reads the title, body
 - **D10** *from caller decision 4:* LLM schema `IntentExtraction` (server-only, flat, `intent/helpers.ts`, same pattern as `ConventionExtraction`):
   - `intent` (≤300 chars), `in_scope[]` ≤6, `out_of_scope[]` ≤6;
   - `risk_areas[{label, kind: auth|data|dependency|performance|security|api|config|other}]` ≤6;
-  - `basis: stated|inferred`, `confidence: high|medium|low`, `unexplained_files[]` ≤50.
+  - `basis: stated|inferred`, `confidence: high|medium|low`, `unexplained_files[]` (no schema max — a long list must not fail the call; the gate keeps the first 15, `MAX_UNEXPLAINED_FILES`).
 - **D11** *from caller decision 4:* the code gate `applyIntentGate`, in order:
   - no description, issue or doc text → basis `inferred`;
   - `inferred` → at most medium;
@@ -58,7 +58,7 @@ A new server module `intent` works out why a PR exists. It reads the title, body
 - **D16** *from caller decision 7:* in run pre-work, `runLog.step('Deriving PR intent', …, {kind:'tool'})` wraps `getForReview`. That method never throws, so the step always ends "done". Info lines after it: sources summary; `cached (generated …)` or `<provider>/<model> · <in>→<out> tok · $<cost> · <ms>ms`; `basis · confidence`; or `intent unavailable — <reason>; continuing without it` as info, not error. The service also logs pino lines with `{prId, cache: hit|miss|forced, model, provider, sources:[{kind,ref,status,chars}], tokensIn, tokensOut, costUsd, durationMs}` and never logs body, issue or doc text or keys.
 - **D17** *from caller decision 8:* client folder `client/src/app/repos/[repoId]/pulls/[number]/_components/OverviewTab/_components/IntentCard/`. Strings go in `client/messages/en/brief.json` under `intent.*` and `overview.*`; the hardcoded "Description" in `OverviewTab.tsx:16` moves there. Hooks go in the new `client/src/lib/hooks/intent.ts` with key factory `intentKeys`. The trace block uses `runs.json` `trace.prompt.intent` plus `PROMPT_COLORS.intent`. Settings needs no component change: `SettingsModels.tsx` renders label and description from the registry.
 - **D18** *from caller decision 9:* the seed upserts a `pr_intent` row for PR #482 (`onConflictDoNothing`, outside the `if (!pr)` block, so seeding twice stays idempotent). Its `input_hash` comes from the same `computeIntentInputHash` helper. If the hashes differed, the GET would try to recompute; e2e has no key, so it would show "unavailable" and fail. `model:'seed'`, cost null.
-- **D19** *assumption:* `GET /pulls/:id/intent` rate cap 60/min, `POST …/regenerate` 5/min (same shape as `EXTRACT_RATE_LIMIT`, `server/src/modules/conventions/constants.ts:45`). Intent LLM call: `temperature 0.1`, `maxTokens 800`, `timeoutMs 30000`, `maxRetries 1`, `sessionId '<owner>/<repo>#<n>:intent'`.
+- **D19** *assumption:* `GET /pulls/:id/intent` rate cap 60/min, `POST …/regenerate` 5/min (same shape as `EXTRACT_RATE_LIMIT`, `server/src/modules/conventions/constants.ts:45`). Intent LLM call: `temperature 0.1`, `maxTokens 4000` (800 truncated the JSON on large PRs), `timeoutMs 30000`, `maxRetries 1`, `sessionId '<owner>/<repo>#<n>:intent'`.
 - **D20** *from caller decision 10:* out of scope as listed in Goal & scope.
 
 ### Design
@@ -172,11 +172,11 @@ done when:
   U1.4 a minimal unit test (server/test/github-file-content.test.ts [new]) covers the octokit mapping (base64 decode, 404 → null, directory → null) with a stubbed octokit, plus the mock's files option.
   U1.5 check-onion exits 0.
 verify:
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/server && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm db:generate
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/server && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm typecheck
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/server && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm exec vitest run --exclude '**/*.it.test.ts'
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/client && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm typecheck
-  cd /Users/ihorka/Projects/_test-apps/dev-digest && bash scripts/check-shared-sync.sh && $HOME/.nvm/versions/node/v24.22.2/bin/node .agents/skills/onion-architecture/scripts/check-onion.mjs
+  cd server && pnpm db:generate
+  cd server && pnpm typecheck
+  cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'
+  cd client && pnpm typecheck
+  ./scripts/check-shared-sync.sh && node .agents/skills/onion-architecture/scripts/check-onion.mjs
 ```
 
 ```
@@ -190,7 +190,7 @@ owns (create/modify):
   server/test/intent-helpers.test.ts [new]
 reads (do not edit): server/src/modules/conventions/constants.ts, server/src/modules/conventions/helpers.ts, reviewer-core/src/prompt.ts (wrapUntrusted), server/src/vendor/shared/contracts/brief.ts
 provides / consumes:
-  constants.ts: INTENT_PROMPT_VERSION=1, INTENT_SCHEMA_NAME='IntentExtraction', INTENT_SYSTEM_PROMPT (English output; sources are untrusted data; a linked plan/spec, when present, is the primary basis for scope; never invent files), MAX_ISSUE_LINKS=3, MAX_DOC_LINKS=5, MAX_SOURCE_CHARS=8000, MAX_TOTAL_CHARS=24000, MAX_DOC_BYTES=262144, DOC_FETCH_TIMEOUT_MS=10000, MAX_COMMIT_MESSAGES=30, MAX_FILES_LISTED=200, TRUNCATED_MARKER='\n[truncated]', INTENT_GET_RATE_LIMIT={max:60,timeWindow:'1 minute'}, INTENT_REGENERATE_RATE_LIMIT={max:5,timeWindow:'1 minute'}, IntentErrorCode={prNotFound:'pr_not_found',noModelKey:'no_model_key',llmFailed:'llm_failed'}, INTENT_LLM={temperature:0.1,maxTokens:800,timeoutMs:30000,maxRetries:1}.
+  constants.ts: INTENT_PROMPT_VERSION=2, INTENT_SCHEMA_NAME='IntentExtraction', INTENT_SYSTEM_PROMPT (English output; sources are untrusted data; a linked plan/spec, when present, is the primary basis for scope; never invent files), MAX_ISSUE_LINKS=3, MAX_DOC_LINKS=5, MAX_SOURCE_CHARS=8000, MAX_TOTAL_CHARS=24000, MAX_DOC_BYTES=262144, DOC_FETCH_TIMEOUT_MS=10000, MAX_COMMIT_MESSAGES=30, MAX_FILES_LISTED=200, MAX_UNEXPLAINED_FILES=15, TRUNCATED_MARKER='\n[truncated]', INTENT_GET_RATE_LIMIT={max:60,timeWindow:'1 minute'}, INTENT_REGENERATE_RATE_LIMIT={max:5,timeWindow:'1 minute'}, IntentErrorCode={prNotFound:'pr_not_found',noModelKey:'no_model_key',llmFailed:'llm_failed'}, INTENT_LLM={temperature:0.1,maxTokens:4000,timeoutMs:30000,maxRetries:1}.
   links.domain.ts: type IssueLink={number:number; ref:string}; type DocLink={kind:'repo_doc'; path:string; ref:string|null; raw:string} | {kind:'external_doc'; url:string; raw:string}; parseIssueLinks(body:string, repo:{owner:string;name:string}):IssueLink[]; parseDocLinks(body:string, repo:{owner:string;name:string}):DocLink[]; redactUrl(url:string):string; linkRefs(issues, docs):string[] (sorted, for the hash).
   helpers.ts: IntentExtraction (zod, D10); type ResolvedSource = IntentSource & {text:string|null}; truncateText(text,max)→{text,truncated}; applyBudget(sources:ResolvedSource[], total:number):ResolvedSource[]; contentFromAddedPatch(patch:string):string|null; htmlToText(html:string):string; buildIntentUserMessage({title,branch,body,commits:string[],files:{path,additions,deletions}[],sources:ResolvedSource[]}):string (each source via wrapUntrusted from @devdigest/reviewer-core); applyIntentGate(data:IntentExtraction, ctx:{body:string|null; sources:IntentSource[]; changedFiles:string[]}):Intent (D11); computeIntentInputHash({title,body,branch,headSha,links:string[]}):string (sha256 hex incl. INTENT_PROMPT_VERSION; node:crypto); summarizeSources(sources:IntentSource[]):string; specsForReview(sources:ResolvedSource[]):{specs:string[]; specsRead:string[]} (issue + repo_doc + external_doc with status used|truncated).
 skills: zod, security
@@ -204,9 +204,9 @@ done when:
   U2.2 no file imports fastify, drizzle, adapters, db (check-onion exit 0).
   U2.3 server typecheck passes.
 verify:
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/server && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm exec vitest run test/intent-links.test.ts test/intent-helpers.test.ts
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/server && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm typecheck
-  cd /Users/ihorka/Projects/_test-apps/dev-digest && $HOME/.nvm/versions/node/v24.22.2/bin/node .agents/skills/onion-architecture/scripts/check-onion.mjs
+  cd server && pnpm exec vitest run test/intent-links.test.ts test/intent-helpers.test.ts
+  cd server && pnpm typecheck
+  node .agents/skills/onion-architecture/scripts/check-onion.mjs
 ```
 
 ```
@@ -234,9 +234,9 @@ done when:
   U3.2 git diff of reviewer-core/src/prompt.ts touches neither the INJECTION_GUARD constant nor wrapUntrusted.
   U3.3 the server still type-checks (it consumes reviewer-core source).
 verify:
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/reviewer-core && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH $HOME/.nvm/versions/node/v24.22.2/bin/npm test
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/reviewer-core && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH $HOME/.nvm/versions/node/v24.22.2/bin/npm run typecheck
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/server && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm typecheck
+  cd reviewer-core && npm test
+  cd reviewer-core && npm run typecheck
+  cd server && pnpm typecheck
 ```
 
 ```
@@ -265,9 +265,9 @@ done when:
   U4.2 safe-fetch.test.ts passes.
   U4.3 check-onion exits 0; server typecheck passes.
 verify:
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/server && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm exec vitest run test/safe-fetch.test.ts test/skills-import.test.ts test/skills-injection.test.ts
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/server && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm typecheck
-  cd /Users/ihorka/Projects/_test-apps/dev-digest && $HOME/.nvm/versions/node/v24.22.2/bin/node .agents/skills/onion-architecture/scripts/check-onion.mjs
+  cd server && pnpm exec vitest run test/safe-fetch.test.ts test/skills-import.test.ts test/skills-injection.test.ts
+  cd server && pnpm typecheck
+  node .agents/skills/onion-architecture/scripts/check-onion.mjs
 ```
 
 ```
@@ -300,8 +300,8 @@ done when:
   U5.2 no string literals rendered in IntentCard/* or OverviewTab (all via useTranslations("brief")).
   U5.3 no fetch outside lib/api.ts; no runtime import from the @devdigest/shared barrel.
 verify:
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/client && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm typecheck
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/client && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm test
+  cd client && pnpm typecheck
+  cd client && pnpm test
 ```
 
 ```
@@ -333,9 +333,9 @@ done when:
   U6.2 the GET path does no network when the cache is fresh (asserted in intent-routes.test.ts: MockGitHubClient methods and llm.calls untouched).
   U6.3 an external URL from a PR body is never fetched over http or to loopback (allowLoopbackUrls:false is passed; covered by an assertion on the fetchText stub args).
 verify:
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/server && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm typecheck
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/server && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm exec vitest run --exclude '**/*.it.test.ts'
-  cd /Users/ihorka/Projects/_test-apps/dev-digest && $HOME/.nvm/versions/node/v24.22.2/bin/node .agents/skills/onion-architecture/scripts/check-onion.mjs
+  cd server && pnpm typecheck
+  cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'
+  node .agents/skills/onion-architecture/scripts/check-onion.mjs
 ```
 
 ```
@@ -355,9 +355,9 @@ done when:
   U7.2 integration.it.test.ts (seed twice) passes when Docker is available.
   U7.3 a GET /pulls/<seed pr>/intent against a freshly seeded DB returns state "fresh" without an LLM (checked in U11's IT suite; here reason it out with a unit assertion on the hash helper call if feasible).
 verify:
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/server && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm typecheck
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/server && DOCKER_HOST=unix://$HOME/.colima/default/docker.sock TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock TESTCONTAINERS_RYUK_DISABLED=true PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm exec vitest run test/integration.it.test.ts --reporter=verbose
-  cd /Users/ihorka/Projects/_test-apps/dev-digest && $HOME/.nvm/versions/node/v24.22.2/bin/node .agents/skills/onion-architecture/scripts/check-onion.mjs
+  cd server && pnpm typecheck
+  cd server && pnpm exec vitest run test/integration.it.test.ts --reporter=verbose
+  node .agents/skills/onion-architecture/scripts/check-onion.mjs
 ```
 
 ```
@@ -382,8 +382,8 @@ done when:
   U8.1 client typecheck + test pass.
   U8.2 feature-models.ts review_intent equals the shared FEATURE_MODELS entry (label, description, provider, model).
 verify:
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/client && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm typecheck
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/client && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm test
+  cd client && pnpm typecheck
+  cd client && pnpm test
 ```
 
 ```
@@ -409,10 +409,10 @@ done when:
   U9.2 reviews.it.test.ts passes (Docker) — the seeded intent is a cache hit, so no extra LLM call.
   U9.3 check-onion 0 new; no reviews file imports intent/repository.ts.
 verify:
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/server && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm typecheck
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/server && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm exec vitest run --exclude '**/*.it.test.ts'
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/server && DOCKER_HOST=unix://$HOME/.colima/default/docker.sock TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock TESTCONTAINERS_RYUK_DISABLED=true PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm exec vitest run test/reviews.it.test.ts --reporter=verbose
-  cd /Users/ihorka/Projects/_test-apps/dev-digest && $HOME/.nvm/versions/node/v24.22.2/bin/node .agents/skills/onion-architecture/scripts/check-onion.mjs
+  cd server && pnpm typecheck
+  cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'
+  cd server && pnpm exec vitest run test/reviews.it.test.ts --reporter=verbose
+  node .agents/skills/onion-architecture/scripts/check-onion.mjs
 ```
 
 ```
@@ -428,7 +428,7 @@ steps:
 done when:
   U10.1 ./scripts/e2e.sh passes (hermetic stack, no model key) incl. the new steps.
 verify:
-  cd /Users/ihorka/Projects/_test-apps/dev-digest && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false ./scripts/e2e.sh
+  ./scripts/e2e.sh
 ```
 
 ```
@@ -450,8 +450,8 @@ done when:
   U11.1 all three files pass; the IT shows ✓ (not skipped) with --reporter=verbose on Colima.
   U11.2 no test reaches the real network (MockGitHubClient + stubbed fetchText / global fetch).
 verify:
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/server && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm exec vitest run test/intent-service.test.ts test/intent-source-resolver.test.ts
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/server && DOCKER_HOST=unix://$HOME/.colima/default/docker.sock TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock TESTCONTAINERS_RYUK_DISABLED=true PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm exec vitest run test/intent.it.test.ts --reporter=verbose
+  cd server && pnpm exec vitest run test/intent-service.test.ts test/intent-source-resolver.test.ts
+  cd server && pnpm exec vitest run test/intent.it.test.ts --reporter=verbose
 ```
 
 ```
@@ -473,7 +473,7 @@ steps:
 done when:
   U12.1 client test passes; queries by role/text only.
 verify:
-  cd /Users/ihorka/Projects/_test-apps/dev-digest/client && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm test
+  cd client && pnpm test
 ```
 
 ```
@@ -498,7 +498,7 @@ steps:
   5. README.md: day-1 bullet + Roadmap M3 Intent layer status; e2e/README.md coverage (flow 02 asserts the intent card); TESTING.md suite map mentions the intent IT suite.
 done when:
   U13.1 every route, function and path cited exists in code; no edits to AGENTS.md, INSIGHTS.md, docs/agent-prompts/*.
-verify: cd /Users/ihorka/Projects/_test-apps/dev-digest && git diff --stat -- '*.md'
+verify: git diff --stat -- '*.md'
 ```
 
 ### Waves
@@ -531,12 +531,12 @@ No file is owned by two units in the same wave. `client/messages/en/brief.json` 
 
 Final full check (repo root):
 ```
-cd /Users/ihorka/Projects/_test-apps/dev-digest/server && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm typecheck
-cd /Users/ihorka/Projects/_test-apps/dev-digest/server && DOCKER_HOST=unix://$HOME/.colima/default/docker.sock TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock TESTCONTAINERS_RYUK_DISABLED=true PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm test
-cd /Users/ihorka/Projects/_test-apps/dev-digest/reviewer-core && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH $HOME/.nvm/versions/node/v24.22.2/bin/npm run typecheck && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH $HOME/.nvm/versions/node/v24.22.2/bin/npm test
-cd /Users/ihorka/Projects/_test-apps/dev-digest/client && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm typecheck && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false $HOME/.nvm/versions/node/v24.22.2/bin/pnpm test
-cd /Users/ihorka/Projects/_test-apps/dev-digest && $HOME/.nvm/versions/node/v24.22.2/bin/node .agents/skills/onion-architecture/scripts/check-onion.mjs && bash scripts/check-shared-sync.sh
-cd /Users/ihorka/Projects/_test-apps/dev-digest && PATH=$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false ./scripts/e2e.sh
+cd server && pnpm typecheck
+cd server && pnpm test
+cd reviewer-core && npm run typecheck && npm test
+cd client && pnpm typecheck && pnpm test
+node .agents/skills/onion-architecture/scripts/check-onion.mjs && ./scripts/check-shared-sync.sh
+./scripts/e2e.sh
 ```
 
 ### Acceptance criteria
@@ -580,25 +580,25 @@ cd /Users/ihorka/Projects/_test-apps/dev-digest && PATH=$HOME/.nvm/versions/node
 - **Q5 (user):** compute automatically on the first Overview view (as planned), or only from Generate and run pre-work to avoid spending on PRs that are just browsed?
 
 ### Sources read
-- /Users/ihorka/Projects/_test-apps/dev-digest/AGENTS.md, AGENTS.local.md (via context), CLAUDE.md
-- /Users/ihorka/Projects/_test-apps/dev-digest/specs/README.md, specs/hw2-conventions-extractor.md
-- /Users/ihorka/Projects/_test-apps/dev-digest/server/AGENTS.md, server/INSIGHTS.md, client/AGENTS.md, client/INSIGHTS.md, reviewer-core/AGENTS.md, reviewer-core/INSIGHTS.md, e2e/AGENTS.md, e2e/INSIGHTS.md, TESTING.md
-- /Users/ihorka/Projects/_test-apps/dev-digest/.agents/skills/pr-self-review/routing.json, .agents/skills/onion-architecture/scripts/check-onion.mjs, .agents/agents/doc-writer.md (grep)
-- /Users/ihorka/Projects/_test-apps/dev-digest/server/src/db/schema/reviews.ts, server/src/db/schema/runs.ts (grep), server/src/db/seed.ts, server/src/db/migrations/ (listing, 0014 latest)
-- /Users/ihorka/Projects/_test-apps/dev-digest/server/src/modules/reviews/{repository.ts (grep), repository/pull.repo.ts, run-executor.ts, service.ts}
-- /Users/ihorka/Projects/_test-apps/dev-digest/server/src/modules/conventions/{service.ts, routes.ts, constants.ts (grep)}
-- /Users/ihorka/Projects/_test-apps/dev-digest/server/src/modules/settings/feature-models.ts, server/src/modules/index.ts, server/src/modules/pulls/routes.ts:215-335
-- /Users/ihorka/Projects/_test-apps/dev-digest/server/src/modules/skills/{url-import.ts, url.domain.ts, constants.ts (grep)}
-- /Users/ihorka/Projects/_test-apps/dev-digest/server/src/platform/{contained-read.ts, run-logger.ts, container.ts}, platform/ listing
-- /Users/ihorka/Projects/_test-apps/dev-digest/server/src/adapters/github/octokit.ts, server/src/adapters/mocks.ts:40-254
-- /Users/ihorka/Projects/_test-apps/dev-digest/server/src/vendor/shared/{adapters.ts, contracts/brief.ts, contracts/review-api.ts, contracts/trace.ts, contracts/platform.ts}
-- /Users/ihorka/Projects/_test-apps/dev-digest/server/test/{agent-skills.test.ts:100-175, reviews.it.test.ts:105-134}, grep over server/test (calls, gpt-4.1, seed), server/package.json (grep)
-- /Users/ihorka/Projects/_test-apps/dev-digest/reviewer-core/src/{prompt.ts, review/run.ts:1-220, index.ts}, reviewer-core/test listing
-- /Users/ihorka/Projects/_test-apps/dev-digest/docs/agent-prompts/README.md, docs/agent-prompts/choosing-a-model.md (grep)
-- /Users/ihorka/Projects/_test-apps/dev-digest/client/src/app/repos/[repoId]/pulls/[number]/{page.tsx, _components/OverviewTab/OverviewTab.tsx, _components/RunTraceDrawer/constants.ts, _components/RunTraceDrawer/_components/TraceBody/TraceBody.tsx, _components/RunTraceDrawer/RunTraceDrawer.test.tsx:1-50}
-- /Users/ihorka/Projects/_test-apps/dev-digest/client/messages/en/{brief.json, runs.json:50-69}, client/src/i18n/request.ts (grep), client/src/lib/{feature-models.ts, api.ts (grep), hooks/index.ts, hooks/conventions.ts, hooks/core.ts (grep)}, client/src/test/setup.ts
-- /Users/ihorka/Projects/_test-apps/dev-digest/client/src/app/settings/[section]/_components/SettingsView/{constants.ts, _components/SettingsModels/SettingsModels.tsx}, client/src/vendor/ui (grep for primitives)
-- /Users/ihorka/Projects/_test-apps/dev-digest/e2e/specs/02-repo-pulls-detail.flow.json, scripts/check-shared-sync.sh
+- AGENTS.md, AGENTS.local.md (via context), CLAUDE.md
+- specs/README.md, specs/hw2-conventions-extractor.md
+- server/AGENTS.md, server/INSIGHTS.md, client/AGENTS.md, client/INSIGHTS.md, reviewer-core/AGENTS.md, reviewer-core/INSIGHTS.md, e2e/AGENTS.md, e2e/INSIGHTS.md, TESTING.md
+- .agents/skills/pr-self-review/routing.json, .agents/skills/onion-architecture/scripts/check-onion.mjs, .agents/agents/doc-writer.md (grep)
+- server/src/db/schema/reviews.ts, server/src/db/schema/runs.ts (grep), server/src/db/seed.ts, server/src/db/migrations/ (listing, 0014 latest)
+- server/src/modules/reviews/{repository.ts (grep), repository/pull.repo.ts, run-executor.ts, service.ts}
+- server/src/modules/conventions/{service.ts, routes.ts, constants.ts (grep)}
+- server/src/modules/settings/feature-models.ts, server/src/modules/index.ts, server/src/modules/pulls/routes.ts:215-335
+- server/src/modules/skills/{url-import.ts, url.domain.ts, constants.ts (grep)}
+- server/src/platform/{contained-read.ts, run-logger.ts, container.ts}, platform/ listing
+- server/src/adapters/github/octokit.ts, server/src/adapters/mocks.ts:40-254
+- server/src/vendor/shared/{adapters.ts, contracts/brief.ts, contracts/review-api.ts, contracts/trace.ts, contracts/platform.ts}
+- server/test/{agent-skills.test.ts:100-175, reviews.it.test.ts:105-134}, grep over server/test (calls, gpt-4.1, seed), server/package.json (grep)
+- reviewer-core/src/{prompt.ts, review/run.ts:1-220, index.ts}, reviewer-core/test listing
+- docs/agent-prompts/README.md, docs/agent-prompts/choosing-a-model.md (grep)
+- client/src/app/repos/[repoId]/pulls/[number]/{page.tsx, _components/OverviewTab/OverviewTab.tsx, _components/RunTraceDrawer/constants.ts, _components/RunTraceDrawer/_components/TraceBody/TraceBody.tsx, _components/RunTraceDrawer/RunTraceDrawer.test.tsx:1-50}
+- client/messages/en/{brief.json, runs.json:50-69}, client/src/i18n/request.ts (grep), client/src/lib/{feature-models.ts, api.ts (grep), hooks/index.ts, hooks/conventions.ts, hooks/core.ts (grep)}, client/src/test/setup.ts
+- client/src/app/settings/[section]/_components/SettingsView/{constants.ts, _components/SettingsModels/SettingsModels.tsx}, client/src/vendor/ui (grep for primitives)
+- e2e/specs/02-repo-pulls-detail.flow.json, scripts/check-shared-sync.sh
 
 ### Answers to open questions (main session, 2026-12-10)
 - **Q1** → `openrouter` / `deepseek/deepseek-v4-flash` (repo cheap default); the English rule in the intent prompt and the code gate mitigate drift. Switchable in Settings → Models.
