@@ -10,6 +10,7 @@ Entry format: `- YYYY-MM-DD — <insight> (<file:line>)`. Written via /engineeri
 
 - 2026-12-05 — A RUNTIME import (zod schema/enum) from the `@devdigest/shared` barrel breaks `next dev` with "Can't resolve './contracts/findings.js'" (the barrel re-exports with `.js` specifiers; vitest and tsc resolve them, Next's webpack does not) — every page 500s. Type-only imports are fine; for values import the contract file directly: `@devdigest/shared/contracts/knowledge` (src/app/skills/helpers.ts:1)
 - 2026-12-11 — Running a second `next dev` from the same `client/` folder (e.g. a hermetic stack on :3100 next to the dev web on :3000): both share `client/.next`, so compiled chunks get mixed and the page calls the OTHER stack's `NEXT_PUBLIC_API_BASE` ("Cannot reach … :3001"). Run the extra web from a copy of `client/` (rsync without `node_modules`/`.next`, symlink `node_modules`) so it has its own `.next` (client/next.config.mjs:5)
+- 2026-12-11 — Gating a loaded view on `query.isError || !data`: TanStack Query keeps the last `data` when a BACKGROUND refetch fails but flips `isError` to true, so the loaded card vanished behind "Couldn't load" after a window refocus. Show the load error only when `!data` (first load failed); keep the stale data otherwise (src/app/repos/[repoId]/pulls/[number]/_components/OverviewTab/_components/IntentCard/IntentCard.tsx:62)
 
 ## Codebase Patterns
 - 2026-11-22 — `FindingCard` reads `defaultExpanded` only on mount (`useState(defaultExpanded)`), and cards are keyed by `f.id`; after filtering, the new first card stays collapsed unless the filter is part of the key — `key={`${severity ?? "all"}:${f.id}`}` (src/app/repos/[repoId]/pulls/[number]/_components/FindingsPanel/FindingsPanel.tsx:90)
@@ -32,5 +33,6 @@ Entry format: `- YYYY-MM-DD — <insight> (<file:line>)`. Written via /engineeri
 - 2026-12-08 — HW2 Conventions page (`/repos/:repoId/conventions`, cards with accept/reject/edit, CreateSkillModal with per-convention checkboxes) + sidebar entry (specs/hw2-conventions-extractor.md)
 - 2026-12-08 — HW2 follow-up: Add Skill modal (Manual / From file / Import from URL), skill prompt-injection tripwire UI (red alert, banner + details modal, card mark, locked agent toggles), output-guard note in the trace drawer (specs/hw2-skill-injection-check.md)
 - 2026-12-10 — HW03 Smart Diff on the Files changed tab: role groups (collapsible, sticky), Smart/Original order, findings inline in the diff (bar + label + FindingComment, not-in-patch block, file dot), `useSmartDiff` invalidated with reviews (specs/hw03-smart-diff.md)
+- 2026-12-11 — M3 self-review follow-ups (ikachura/dev-digest#7): IntentCard keeps data on refetch failure, risk-kind screen-reader text, `DriftHint` folder, `PrIntentResponse.error.code` enum (specs/m3-intent-layer.md)
 
 ## Open Questions
