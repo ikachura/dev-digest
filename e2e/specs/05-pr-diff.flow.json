@@ -1,6 +1,6 @@
 {
   "name": "PR detail Files changed tab renders the seeded diff",
-  "description": "From PR #482, open the Files changed tab and confirm the unified-diff viewer renders a seeded file path (src/config.ts). Exercises the refactored diff-viewer (DiffViewer → FileCard → CodeLine). Read-only seeded data (no model call). Assumes a freshly-seeded DB (see e2e/README.md).",
+  "description": "From PR #482, open the Files changed tab: Smart order groups (Core header + subtitle), an inline finding with its blocker label, the not-in-patch block, then the switch to Original order with a seeded file path (src/config.ts). Exercises the refactored diff-viewer (DiffViewer → FileCard → CodeLine). Read-only seeded data (no model call). Assumes a freshly-seeded DB (see e2e/README.md).",
   "steps": [
     { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
     { "cmd": ["wait", "--url", "/pulls"], "label": "land on the PR list" },
@@ -9,6 +9,13 @@
     { "cmd": ["wait", "--load", "networkidle"], "label": "PR detail data settles" },
     { "cmd": ["find", "role", "button", "click", "--name", "Files changed"], "label": "switch to the Files changed tab" },
     { "cmd": ["wait", "--url", "tab=diff"], "label": "diff tab is active in the URL" },
-    { "cmd": ["wait", "--text", "src/config.ts"], "label": "a seeded changed file renders in the diff viewer" }
+    { "cmd": ["wait", "--text", "src/config.ts"], "label": "a seeded changed file renders in the diff viewer" },
+    { "cmd": ["wait", "--text", "Smart order"], "label": "Smart order toggle is shown" },
+    { "cmd": ["wait", "--text", "Business logic — review these first"], "label": "Core group header with its role subtitle" },
+    { "cmd": ["wait", "--text", "Hardcoded Stripe secret key in commit"], "label": "seeded CRITICAL finding renders under its diff line" },
+    { "cmd": ["wait", "--text", "blocker"], "label": "the line carries the blocker severity label" },
+    { "cmd": ["wait", "--text", "These lines are not part of this"], "label": "finding outside the patch goes to the end-of-file block (hint text; the title is CSS-uppercased)" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Original order"], "label": "switch to GitHub order" },
+    { "cmd": ["wait", "--text", "src/config.ts"], "label": "flat original-order list still renders the file" }
   ]
 }

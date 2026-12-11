@@ -36,12 +36,20 @@ If a test wouldn't catch a class of regression we care about, we don't write it.
 
 **client** — components render and react to interaction (React Testing Library
 + jsdom). `fetch` is mocked; no API, DB, or browser. Covers the PR-review
-surface (list, diff, findings, run controls) and the agent editor.
+surface (list, diff, findings, run controls) and the agent editor. Smart Diff:
+`findings.test.ts`, `FindingComment.test.tsx`, `FileCard.test.tsx`
+`UnanchoredFindings.test.tsx` (`components/diff-viewer/`), `DiffTab/helpers.test.ts`,
+`DiffTab/DiffTab.test.tsx`, the colocated tests under `DiffTab/_components/`
+(`AllFilesToggle`, `DiffOrderToggle`, `SmartDiffGroup`), and
+`lib/hooks/smart-diff.test.tsx` + `lib/hooks/finding-action.test.tsx`.
 
 **server-unit** — the DB-free majority: adapters, prompt assembly, grounding,
 repo-intel ranking & indexing, pricing, route smoke, the intent layer (link
 parsing, gate/budget/hash helpers, source resolver, service, routes, run
-pre-work: `intent-*.test.ts`, `run-executor-intent.test.ts`) and the SSRF-fenced
+pre-work: `intent-*.test.ts`, `run-executor-intent.test.ts`), Smart Diff
+(`smart-diff-classify.test.ts` role table, `smart-diff-domain.test.ts`,
+`smart-diff-routes.test.ts` incl. 0 LLM calls; `seed-demo-pr.test.ts` patch/hunk
+consistency and anchors) and the SSRF-fenced
 fetcher (`safe-fetch.test.ts`). The `typecheck` job also
 runs on Windows, which doubles as the `@ast-grep/napi` prebuilt gate (install
 fails there if the win32 prebuilt is missing).
@@ -52,7 +60,9 @@ drives routes end-to-end: reviews + run lifecycle (incl. grounding), agents CRUD
 repo-intel symbol clamping, pulls comments, settings models, the intent layer
 (`intent.it.test.ts`: seeded PR fresh with 0 LLM calls, recompute on body/head
 change, cache hit, forced regenerate, cross-workspace 404, `no_model_key`
-missing/stale). They self-skip when Docker is unavailable. `intent.it.test.ts`
+missing/stale) and Smart Diff (`smart-diff.it.test.ts`: seeded PR groups and
+finding lines, workspace 404, latest-review rule, seed refresh from the old demo
+state, idempotency). They self-skip when Docker is unavailable. `intent.it.test.ts`
 and `reviews.it.test.ts` pass an empty `MockSecretsProvider` and a
 `MockGitHubClient`, because review-run pre-work derives the intent and would
 otherwise reach the real `~/.devdigest/secrets.json`, GitHub and OpenRouter.

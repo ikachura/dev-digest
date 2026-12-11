@@ -22,11 +22,32 @@ import { usePullDetail, usePulls } from "../../../../../lib/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { refreshPullsLists } from "@/lib/hooks/core";
 import { intentKeys } from "@/lib/hooks/intent";
+import { smartDiffKeys } from "@/lib/hooks/smart-diff";
 import { usePrReviews, useCancelRun, usePrActiveRuns, usePrRuns, useDeleteRun } from "../../../../../lib/hooks/reviews";
 import { useActiveRepo, useRepoNotFound } from "../../../../../lib/repo-context";
 import { ApiError } from "../../../../../lib/api";
 import { githubPrUrl } from "../../../../../lib/github-urls";
 import type { FindingRecord } from "@devdigest/shared";
+
+/**
+ * Publishes the sticky PrDetailHeader height as `--pr-header-h` on the content
+ * wrapper (its next sibling), so sticky elements inside a tab (Smart Diff group
+ * headers) stick right below it. The header height varies (title wrap, stale
+ * banner), hence a ResizeObserver rather than a constant.
+ */
+function useStickyHeaderOffset(contentRef: React.RefObject<HTMLDivElement | null>, active: boolean) {
+  React.useEffect(() => {
+    const content = contentRef.current;
+    const header = content?.previousElementSibling;
+    if (!active || !content || !(header instanceof HTMLElement)) return;
+    const update = () =>
+      content.style.setProperty("--pr-header-h", `${Math.floor(header.getBoundingClientRect().height)}px`);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(header);
+    return () => ro.disconnect();
+  }, [contentRef, active]);
+}
 
 export default function PRDetailPage() {
   const params = useParams<{ repoId: string; number: string }>();
@@ -66,6 +87,8 @@ export default function PRDetailPage() {
   };
 
   const tab = search.get("tab") ?? "overview";
+  const contentRef = React.useRef<HTMLDivElement>(null);
+  useStickyHeaderOffset(contentRef, !!pr);
   const traceRunId = search.get("trace");
   const setParam = (key: string, val: string | null) => {
     const sp = new URLSearchParams(search.toString());
@@ -137,7 +160,7 @@ export default function PRDetailPage() {
         onRunsStarted={() => invalidateActiveRuns()}
       />
 
-      <div style={{ padding: "24px 32px 44px", display: "flex", flexDirection: "column", gap: 24, maxWidth: 1080, margin: "0 auto" }}>
+      <div ref={contentRef} style={{ padding: "24px 32px 44px", display: "flex", flexDirection: "column", gap: 24, maxWidth: 1080, margin: "0 auto" }}>
         {tab === "overview" && <OverviewTab prId={prId} prBody={pr.body} />}
 
         {tab === "findings" && (
@@ -166,6 +189,8 @@ export default function PRDetailPage() {
               void refreshPullsLists(qc);
               // Run pre-work may have (re)derived the PR intent — refresh the Overview card.
               if (prId) qc.invalidateQueries({ queryKey: intentKeys.detail(prId) });
+              // New findings move the Smart Diff dots / group ● N on the Files changed tab.
+              if (prId) qc.invalidateQueries({ queryKey: smartDiffKeys.detail(prId) });
             }}
           />
         )}
