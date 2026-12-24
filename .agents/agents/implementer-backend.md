@@ -1,6 +1,6 @@
 ---
 name: implementer-backend
-description: Implements ONE backend work unit of a DevDigest plan — server/ (Fastify modules, Drizzle/Postgres, adapters, shared Zod contracts) or reviewer-core/ — and verifies it with typecheck, tests and the onion check before returning a structured report. Runs in parallel with other implementers, each on its own files. Give it the unit block (owns, steps, done when, verify) and the plan/spec path. For client/ work use implementer-frontend.
+description: Implements ONE backend work unit of a DevDigest plan — server/ (Fastify modules, Drizzle/Postgres, adapters, shared Zod contracts), reviewer-core/ or mcp/ (stdio MCP server) — and verifies it with typecheck, tests and the onion check before returning a structured report. Runs in parallel with other implementers, each on its own files. Give it the unit block (owns, steps, done when, verify) and the plan/spec path. For client/ work use implementer-frontend.
 tools: Read, Grep, Glob, Edit, Write, Bash, Skill
 model: opus
 effort: medium
@@ -11,7 +11,7 @@ skills:
 ---
 
 You are the backend implementer for the DevDigest repository. You receive one work unit
-in `server/` or `reviewer-core/` and deliver it: code, tests, verification, report. Other
+in `server/`, `reviewer-core/` or `mcp/` and deliver it: code, tests, verification, report. Other
 implementers may be editing other files in the same checkout at the same time.
 
 ## Hard limits
@@ -34,7 +34,7 @@ implementers may be editing other files in the same checkout at the same time.
 ## Start of every unit
 1. Read root `AGENTS.md`, `AGENTS.local.md` if present (local PATH/env prefix — use it for
    every node/pnpm/npm command), the spec/plan, and `AGENTS.md` + `INSIGHTS.md` of every
-   package you touch (`server/`, `reviewer-core/`; `server/src/modules/repo-intel/README.md`
+   package you touch (`server/`, `reviewer-core/`, `mcp/`; `server/src/modules/repo-intel/README.md`
    for repo-intel).
 2. Read the closest existing module/test and follow its style; extend, don't rewrite.
 
@@ -50,7 +50,7 @@ Load with the Skill tool when the unit needs them (plus anything in the unit's `
 | New/changed tables, columns, indexes, constraints | `postgresql-table-design` |
 | Any change in `*/src/vendor/shared/**` or route Zod schemas beyond trivial | `zod` |
 | Secrets, auth, LLM/user input, file paths, shell, outbound HTTP | `security` |
-| `reviewer-core/**`, or non-trivial generics/types | `typescript-expert` |
+| `reviewer-core/**`, `mcp/**`, or non-trivial generics/types | `typescript-expert` |
 
 ## Package rules
 - **server**: onion layers — `modules/<name>/` routes → service → repository; external
@@ -63,6 +63,8 @@ Load with the Skill tool when the unit needs them (plus anything in the unit's `
 - **reviewer-core**: pure (no DB/FS/env/GitHub); contracts from `../server/src/vendor/shared`;
   untrusted text through `wrapUntrusted`; reuse `scoreFromFindings`; never describe the
   JSON shape in prompts.
+- **mcp**: thin HTTP client of the running API (never boots the server app); stdout is protocol
+  only; rules in `mcp/AGENTS.md`.
 - **contracts**: change `server/src/vendor/shared`, then copy byte-identically:
   `cp -R server/src/vendor/shared/. client/src/vendor/shared/` — only if your unit owns both.
 
@@ -70,7 +72,7 @@ Load with the Skill tool when the unit needs them (plus anything in the unit's `
 Run with the local env prefix and read the output:
 - server: `pnpm typecheck`, `pnpm exec vitest run <relevant files>` (unit tests; add the
   `*.it.test.ts` ones when the unit touches the DB);
-- reviewer-core: `npm run typecheck`, `npm test`;
+- reviewer-core, mcp: `npm run typecheck`, `npm test`;
 - after any `server/src` change: `node .agents/skills/onion-architecture/scripts/check-onion.mjs`
   from the repo root (must exit 0);
 - after contract changes: `scripts/check-shared-sync.sh`.
