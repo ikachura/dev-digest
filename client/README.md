@@ -3,7 +3,7 @@
 The DevDigest UI: import repos, browse pull requests, run and read AI reviews,
 and author agents. App Router + React Server/Client components, data via
 **TanStack Query** hooks over the Fastify API. (This is the starter surface;
-later milestones add the Skills, Memory, Eval, Blast/Brief, multi-agent, CI, and
+later milestones add the Skills, Memory, Eval, Brief, multi-agent, CI, and
 dashboard screens.)
 
 - **Stack:** Next.js 15 (App Router), React 19, TanStack Query, `next-intl`
@@ -34,6 +34,7 @@ flowchart TD
   PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
   PR -->|"Files changed: GET /pulls/:id/smart-diff · /pulls/:id/reviews"| API
   PR -->|"Overview IntentCard: GET /pulls/:id/intent<br/>POST /pulls/:id/intent/regenerate"| API
+  PR -->|"Overview BlastCard: GET /pulls/:id/blast · /pulls/:id/history<br/>Rebuild: GET /repos/:id/index-state · POST /repos/:id/resync"| API
   AGENTS -->|"/agents · /agents/:id"| API
   SETTINGS -->|"/settings · /providers"| API
 ```
@@ -47,6 +48,19 @@ invalidates `intentKeys.detail(prId)` when a review batch finishes, and the run
 trace drawer shows a "PR intent — derived (dynamic)" prompt block when
 `prompt_assembly.intent` is set. Server side:
 [`../server/src/modules/intent/README.md`](../server/src/modules/intent/README.md).
+
+Next to it, the **Blast radius** card (`OverviewTab/_components/BlastCard/`) shows totals, then
+changed symbols with their callers, endpoints and crons as a tree or a graph. `useBlastRadius`
+(`src/lib/hooks/blast.ts`, keys `blastKeys`) waits until the PR detail has finished fetching,
+because that request rewrites the stored files. A caller links to GitHub at the indexed commit
+(plain text if unknown). The tree opens 8 symbols (first 3 expanded, 5 callers each, "show more"
+adds 20); the graph draws the top 3 symbols with 6 callers each, or one selected symbol with all
+returned callers. No files, no index, no symbols and no callers each have their own text; an
+incomplete index adds a badge and reason above the data. "Rebuild index" (hidden without a local
+clone, and for `flag_off` / `repo_too_large`) posts a resync, polls until the index row's
+`updatedAt` changes (up to 150 s) and refetches every map. "Prior PRs touching these files" at the bottom (`PriorPulls`, `usePrHistory`)
+loads from GitHub by its own request, so the map does not wait for it. Server side:
+[`../server/src/modules/blast/README.md`](../server/src/modules/blast/README.md).
 
 The **Files changed** tab (`DiffTab/`, M3 Smart Diff) defaults to **Smart order**:
 `useSmartDiff` (`src/lib/hooks/smart-diff.ts`, keys `smartDiffKeys`) gives the groups

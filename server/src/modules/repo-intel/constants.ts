@@ -6,7 +6,7 @@
 // --- Job kinds (registered on JobRunner; enqueued from repos/service.ts) ----
 export const INDEX_JOB_KIND = 'repo-intel-index';
 export const REFRESH_JOB_KIND = 'repo-intel-refresh';
-/** Manual "re-analyze": fetch latest from origin + incremental reindex. */
+/** Manual "re-analyze": fetch latest from origin, then reindex (full unless the index is `full`). */
 export const RESYNC_JOB_KIND = 'repo-intel-resync';
 
 // --- Walk / parse scope -----------------------------------------------------

@@ -1,6 +1,7 @@
-import type { Severity } from '@devdigest/shared';
+import type { BlastIndexReason, Severity } from '@devdigest/shared';
 import type {
   AgentInfo,
+  BlastInfo,
   ConventionItem,
   ConventionsInfo,
   FindingInfo,
@@ -118,6 +119,23 @@ export interface ReviewContext {
   started?: 'new' | 'joined';
   /** A run still in progress whose review will be newer than this one. */
   pendingRunId?: string;
+  /** A failed or cancelled run that is newer than this review. */
+  lastRun?: RunInfo;
+}
+
+const endedAs = (run: RunInfo): string => (run.status === 'cancelled' ? 'was cancelled' : 'failed');
+
+/** A run that ended without a review, next to the result it did not replace. */
+function formatLastRun(run: RunInfo): object {
+  return {
+    run_id: run.run_id,
+    agent: run.agent_name ? cleanName(run.agent_name) : null,
+    status: run.status,
+    reason:
+      run.status === 'cancelled'
+        ? (run.error && clean(run.error, MAX_ERROR)) || 'cancelled in DevDigest'
+        : runErrorText(run.error),
+  };
 }
 
 function formatFinding(f: FindingInfo, detail: FindingsOptions['detail']): object {
@@ -155,6 +173,14 @@ export function formatReview(ctx: ReviewContext, opts: FindingsOptions): string 
   return fit(shown, (kept) => ({
     status: 'done',
     ...(ctx.started ? { started: ctx.started } : {}),
+    ...(ctx.lastRun
+      ? {
+          last_run: formatLastRun(ctx.lastRun),
+          message:
+            `The latest ended run ${endedAs(ctx.lastRun)} (see last_run). ` +
+            'This review is older than that run, not its result. Tell the user the reason before starting another run.',
+        }
+      : {}),
     pr: ctx.pr,
     run_id: review.run_id,
     agent: agent ? cleanName(agent) : null,
@@ -185,12 +211,16 @@ export function formatRunning(runId: string): string {
   });
 }
 
-export function formatNotReviewed(pr: string, agentName?: string): string {
+export function formatNotReviewed(pr: string, agentName?: string, lastRun?: RunInfo): string {
   const by = agentName ? ` by ${cleanName(agentName)}` : '';
+  const next = lastRun
+    ? `The latest ended run ${endedAs(lastRun)} (see last_run): tell the user the reason before starting another run.`
+    : 'Use run_agent_on_pr.';
   return JSON.stringify({
     status: 'not_reviewed',
     pr,
-    message: `No finished review${by} on this pull request, so nothing is known about its quality. Use run_agent_on_pr.`,
+    ...(lastRun ? { last_run: formatLastRun(lastRun) } : {}),
+    message: `No finished review${by} on this pull request, so nothing is known about its quality. ${next}`,
   });
 }
 
@@ -254,13 +284,110 @@ export function formatConventions(
 
 // ---- get_blast_radius -----------------------------------------------------
 
-export function formatBlastRadiusStub(): string {
-  return JSON.stringify({
-    status: 'not_implemented',
-    message:
-      "Blast radius is not implemented in DevDigest yet. This is NOT a 'no impact' result: impact is unknown. " +
-      'Search for callers of the changed symbols yourself.',
+const MAX_CALLERS = 20;
+const MAX_FACTS = 20;
+const MAX_SYMBOL_FILES = 5;
+const MAX_WITHOUT_CALLERS = 20;
+const MAX_FACT = 200;
+
+const BLAST_NOTE =
+  'Direct callers on the default branch at indexed_sha, not on the PR head. ' +
+  'Static analysis: a missing caller is not proof of no impact.';
+
+const SEARCH_YOURSELF = 'Until then, search for callers of the changed symbols yourself.';
+const REBUILD =
+  'Ask the user to rebuild the index from the Blast radius card of this pull request in DevDigest ' +
+  `(possible only when DevDigest has a local copy of the repository). ${SEARCH_YOURSELF}`;
+
+const NO_INDEX_HELP: Record<BlastIndexReason, string> = {
+  no_data: `the repository is not indexed. ${REBUILD}`,
+  index_failed: `the last indexing run failed. ${REBUILD}`,
+  index_partial: `the repository index is not usable. ${REBUILD}`,
+  flag_off:
+    'indexing is turned off in DevDigest. Ask the user to set REPO_INTEL_ENABLED on the API and restart it. ' +
+    SEARCH_YOURSELF,
+  repo_too_large: 'the repository is too large to index. Search for callers of the changed symbols yourself.',
+};
+
+/** At most MAX_FACTS cleaned values under `key`; nothing at all for an empty list. */
+function facts(key: 'endpoints' | 'crons', values: readonly string[]): object {
+  if (values.length === 0) return {};
+  const omitted = values.length - MAX_FACTS;
+  return {
+    [key]: values.slice(0, MAX_FACTS).map((v) => clean(v, MAX_FACT)),
+    ...(omitted > 0 ? { [`omitted_${key}`]: omitted } : {}),
+  };
+}
+
+/** Unknown impact (`no_index`, `no_files`) must never read like "no impact". */
+export function formatBlastRadius(pr: string, blast: BlastInfo, opts: { limit: number }): string {
+  if (blast.changed_files === 0) {
+    return JSON.stringify({
+      status: 'no_files',
+      pr,
+      totals: null,
+      message:
+        "Impact is unknown, NOT 'no impact': DevDigest has no changed files for this pull request. " +
+        'Ask the user to check the GitHub token in DevDigest Settings, then call again.',
+    });
+  }
+  if (blast.totals == null) {
+    const reason = blast.reason ?? 'no_data';
+    return JSON.stringify({
+      status: 'no_index',
+      reason,
+      pr,
+      totals: null,
+      message: `Impact is unknown, NOT 'no impact': ${NO_INDEX_HELP[reason]}`,
+    });
+  }
+
+  // Keyed by bare name, as in the API. A Map: names can be `constructor`.
+  const filesByName = new Map<string, Set<string>>();
+  for (const { name, file } of blast.changed_symbols) {
+    const files = filesByName.get(name);
+    if (files) files.add(file);
+    else filesByName.set(name, new Set([file]));
+  }
+  const called = new Set(blast.downstream.map((d) => d.symbol));
+  const withoutCallers = [...filesByName.keys()].filter((name) => !called.has(name));
+
+  const shown = blast.downstream.slice(0, opts.limit).map((d) => {
+    const files = [...(filesByName.get(d.symbol) ?? [])];
+    return {
+      symbol: cleanName(d.symbol),
+      files: files.slice(0, MAX_SYMBOL_FILES).map((f) => clean(f, MAX_PATH)),
+      ...(files.length > MAX_SYMBOL_FILES ? { omitted_files: files.length - MAX_SYMBOL_FILES } : {}),
+      callers_total: d.callers_total ?? d.callers.length,
+      callers: d.callers
+        .slice(0, MAX_CALLERS)
+        .map((c) => `${location(c.file, c.line, null)} (${cleanName(c.name)})`),
+      ...facts('endpoints', d.endpoints_affected),
+      ...facts('crons', d.crons_affected),
+    };
   });
+
+  return fit(shown, (kept) => ({
+    status: blast.degraded ? 'partial' : 'ready',
+    ...(blast.degraded ? { reason: blast.reason ?? 'index_partial' } : {}),
+    pr,
+    summary: clean(blast.summary, 400),
+    totals: blast.totals,
+    indexed_sha: blast.indexed_sha ? clean(blast.indexed_sha, 64) : null,
+    note: BLAST_NOTE,
+    ...(blast.changed_symbols.length === 0
+      ? {
+          message:
+            "No indexed symbols in the changed files, so this is NOT a 'no impact' result: docs, config and code " +
+            'that exists only in this pull request are not in the index.',
+        }
+      : {}),
+    symbols: kept,
+    omitted_symbols: blast.downstream.length - kept.length,
+    without_callers: withoutCallers.slice(0, MAX_WITHOUT_CALLERS).map(cleanName),
+    // Declarations, like totals.symbols and the web UI: one name in two files counts twice.
+    without_callers_total: blast.changed_symbols.filter((s) => !called.has(s.name)).length,
+  }));
 }
 
 // ---- errors ---------------------------------------------------------------

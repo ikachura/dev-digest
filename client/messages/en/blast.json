@@ -1,18 +1,69 @@
 {
+  "title": "Blast radius",
+  "loading": "Reading the impact map…",
+  "loadError": "Could not load the blast radius.",
+  "retry": "Retry",
+  "statsLabel": "Blast radius summary",
   "stat": {
-    "symbols": "symbols",
-    "callers": "callers",
-    "endpoints": "endpoints",
-    "crons": "cron/jobs"
+    "symbols": "{count, plural, one {symbol} other {symbols}}",
+    "callers": "{count, plural, one {caller} other {callers}}",
+    "endpoints": "{count, plural, one {endpoint} other {endpoints}}",
+    "crons": "{count, plural, one {cron} other {crons}}"
   },
-  "view": {
-    "tree": "tree",
-    "graph": "graph"
+  "view": { "label": "Map view", "tree": "Tree", "graph": "Graph" },
+  "callerCount": "{count, plural, one {# caller} other {# callers}}",
+  "declaredIn": "Declared in {files}",
+  "openOnGitHub": "Open {location} on GitHub",
+  "endpointsLabel": "Affected endpoints",
+  "cronsLabel": "Affected crons and jobs",
+  "noDownstream": "{count, plural, one {# changed symbol, no callers found.} other {# changed symbols, no callers found.}}",
+  "noSymbols": "No indexed symbols in the changed files. Docs, config and code that exists only in this pull request are not in the index.",
+  "noFiles": "No changed files are stored for this pull request yet. Reload the page, or check the GitHub token in Settings.",
+  "withoutCallers": "{count, plural, one {# symbol without callers} other {# symbols without callers}}",
+  "showAllCallers": "Show all {count} callers",
+  "showFewerCallers": "Show fewer callers",
+  "callersCapped": "Showing the top {shown} of {total} callers.",
+  "showMoreSymbols": "{count, plural, one {Show # more symbol} other {Show # more symbols}}",
+  "basis": "Direct callers on the default branch at {sha}. Code that exists only in this pull request is not included.",
+  "basisNoSha": "Direct callers on the default branch. The indexed commit is unknown, so lines are not linked.",
+  "badge": { "incomplete": "Index incomplete", "noIndex": "No index" },
+  "reason": {
+    "index_partial": "Some files were skipped or not linked, so callers may be missing.",
+    "no_data": "This repository is not indexed, so the impact is unknown.",
+    "index_failed": "The last indexing run failed, so the impact is unknown.",
+    "flag_off": "Indexing is turned off on the server (REPO_INTEL_ENABLED), so the impact is unknown.",
+    "repo_too_large": "The repository is too large to index, so the impact is unknown."
   },
-  "callerCount": "{count} callers",
-  "noDownstream": "{count} changed symbol(s), no downstream callers found.",
+  "noClone": "There is no local copy of this repository, so it cannot be indexed.",
+  "resync": {
+    "action": "Rebuild index",
+    "running": "Rebuilding…",
+    "failed": "Could not start the rebuild.",
+    "timeout": "No result yet. The rebuild may have failed; check the API log.",
+    "stillIncomplete": "Rebuild finished, but the index is still incomplete."
+  },
+  "prior": {
+    "title": "Prior PRs touching these files",
+    "loading": "Looking for prior PRs on GitHub…",
+    "none": "No earlier merged PR touched these files.",
+    "noneAmong": "{count, plural, one {No match in the # earlier merged PR compared.} other {No match in the # earlier merged PRs compared.}} Not all PRs or files were read.",
+    "notCompared": "Unknown: only the latest merged PRs are read, and none of them is older than this one.",
+    "open": "Open #{number} {title} on GitHub",
+    "noToken": "Add a GitHub token in Settings to see prior PRs.",
+    "error": "Could not read prior PRs from GitHub.",
+    "retry": "Retry",
+    "merged": "merged {when}",
+    "sharedFiles": "{count, plural, one {# shared file} other {# shared files}}",
+    "showAll": "Show all {count} pull requests",
+    "showFewer": "Show fewer pull requests",
+    "truncated": "{count, plural, one {# earlier merged PR compared.} other {# earlier merged PRs compared.}} Not all PRs or files were read, so matches may be missing."
+  },
   "graph": {
     "empty": "No downstream callers to graph.",
-    "ariaLabel": "Blast radius graph"
+    "ariaLabel": "Blast radius graph",
+    "select": "Symbol",
+    "topSymbols": "Top {count} symbols",
+    "partial": "Not everything is drawn. The tree shows more.",
+    "legend": { "symbol": "Changed symbol", "caller": "Caller", "endpoint": "Endpoint", "cron": "Cron or job" }
   }
 }

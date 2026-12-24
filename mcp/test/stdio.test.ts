@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { FakeApi, SECRET_PROMPT } from './helpers/fake-api.js';
+import { FakeApi, PR_ID, PR_NUMBER, REPO, REPO_ID, SECRET_PROMPT } from './helpers/fake-api.js';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const { devdigest } = JSON.parse(readFileSync(new URL('../../.mcp.json', import.meta.url), 'utf8')).mcpServers;
@@ -82,7 +82,26 @@ describe('stdio server', { timeout: 20_000 }, () => {
       expect(JSON.parse(text).total).toBe(3);
       expect(text).not.toContain(SECRET_PROMPT);
 
+      const strict = await server.request('tools/call', {
+        name: 'get_blast_radius',
+        arguments: { repo: REPO, pr: PR_NUMBER, max: 5 },
+      });
+      expect(strict.result.isError).toBe(true);
+      expect(strict.result.content[0].text).toContain("'max'");
       expect(fake.log.map((r) => r.path)).toEqual(['/agents']);
+
+      const map = await server.request('tools/call', {
+        name: 'get_blast_radius',
+        arguments: { repo: REPO, pr: PR_NUMBER },
+      });
+      expect(JSON.parse(map.result.content[0].text)).toMatchObject({ status: 'ready', omitted_symbols: 0 });
+      expect(fake.log.map((r) => `${r.method} ${r.path}`)).toEqual([
+        'GET /agents',
+        'GET /repos',
+        `GET /repos/${REPO_ID}/pulls`,
+        `GET /pulls/${PR_ID}`,
+        `GET /pulls/${PR_ID}/blast`,
+      ]);
       expect(fake.log[0]?.headers).not.toHaveProperty('origin');
 
       server.child.stdin.end();
@@ -90,7 +109,7 @@ describe('stdio server', { timeout: 20_000 }, () => {
 
       const lines = server.stdout().split('\n');
       expect(lines.pop()).toBe('');
-      expect(lines).toHaveLength(3);
+      expect(lines).toHaveLength(5);
       for (const line of lines) expect(JSON.parse(line).jsonrpc).toBe('2.0');
       expect(server.stderr()).toContain('ready');
     } finally {

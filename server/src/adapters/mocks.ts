@@ -8,6 +8,7 @@ import type {
   StructuredResult,
   Embedder,
   GitHubClient,
+  MergedPulls,
   RepoRef,
   PrMeta,
   PrDetail,
@@ -125,6 +126,8 @@ export interface MockGitHubOptions {
   login?: string;
   /** Existing inline review comments returned by listReviewComments. */
   comments?: PrReviewComment[];
+  /** Returned by listMergedPulls; an Error is thrown. */
+  mergedPulls?: MergedPulls | Error;
   /** Files served by getFileContent (path → content); a missing path returns null. */
   files?: Record<string, string>;
 }
@@ -156,6 +159,16 @@ export class MockGitHubClient implements GitHubClient {
         },
       ]
     );
+  }
+
+  async listMergedPulls(): Promise<MergedPulls> {
+    const res = this.opts.mergedPulls ?? {
+      pulls: [],
+      truncated: false,
+      current: { closed_at: null, files: [] },
+    };
+    if (res instanceof Error) throw res;
+    return res;
   }
 
   async getPullRequest(_repo: RepoRef, n: number): Promise<PrDetail> {

@@ -60,7 +60,14 @@ export default function PRDetailPage() {
   // uuid — resolve number → uuid via the (cached) pulls list before fetching.
   const { data: pulls, isLoading: pullsLoading } = usePulls(repoId);
   const prId = pulls?.find((p) => p.number === Number(number))?.id ?? null;
-  const { data: pr, isLoading: detailLoading, isError, error, refetch } = usePullDetail(prId);
+  const {
+    data: pr,
+    isLoading: detailLoading,
+    isFetching: detailFetching,
+    isError,
+    error,
+    refetch,
+  } = usePullDetail(prId);
 
   const isLoading = pullsLoading || (prId != null && detailLoading);
   const { data: reviews, refetch: refetchReviews } = usePrReviews(prId);
@@ -161,7 +168,18 @@ export default function PRDetailPage() {
       />
 
       <div ref={contentRef} style={{ padding: "24px 32px 44px", display: "flex", flexDirection: "column", gap: 24, maxWidth: 1080, margin: "0 auto" }}>
-        {tab === "overview" && <OverviewTab prId={prId} prBody={pr.body} />}
+        {tab === "overview" && (
+          <OverviewTab
+            prId={prId}
+            prBody={pr.body}
+            repoId={repoId}
+            repoFullName={repoFullName}
+            headSha={pr.head_sha}
+            // GET /pulls/:id rewrites the stored file list: read the map only after it settled.
+            filesReady={!detailFetching}
+            hasClone={activeRepo?.clone_path != null}
+          />
+        )}
 
         {tab === "findings" && (
           <FindingsTab

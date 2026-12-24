@@ -108,6 +108,29 @@ describe('AI contracts parse fixtures', () => {
     ).not.toThrow();
   });
 
+  it('BlastRadius M4 fields: optional for legacy payloads, checked when present', () => {
+    const legacy = {
+      changed_symbols: [],
+      downstream: [{ symbol: 'a', callers: [], endpoints_affected: [], crons_affected: [] }],
+      summary: 's',
+    };
+    expect(BlastRadius.parse(legacy)).toEqual(legacy);
+
+    const full = {
+      ...legacy,
+      downstream: [{ ...legacy.downstream[0], callers_total: 25 }],
+      changed_files: 2,
+      totals: { symbols: 1, callers: 25, endpoints: 1, crons: 0 },
+      file_facts: [{ file: 'b.ts', endpoints: ['GET /x'], crons: [] }],
+      degraded: true,
+      reason: 'index_partial',
+      indexed_sha: 'sha',
+    };
+    expect(BlastRadius.parse(full)).toEqual(full);
+    expect(BlastRadius.safeParse({ ...full, totals: null, reason: null, indexed_sha: null }).success).toBe(true);
+    expect(BlastRadius.safeParse({ ...full, reason: 'other' }).success).toBe(false);
+  });
+
   it('SmartDiff (data.jsx DIFF)', () => {
     const d = SmartDiff.parse({
       groups: [

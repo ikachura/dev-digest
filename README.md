@@ -81,7 +81,8 @@ Each package has its own README with deeper diagrams:
 - **Run a review** — single-pass analysis returning structured findings (severity + score), with the grounding gate and repo-map context working from the start.
 - **Smart Diff** (M3) — the Files changed tab groups files by role (core → tests → wiring → docs → boilerplate), shows review findings on their diff lines, and keeps the original GitHub order one click away ([`specs/hw03-smart-diff.md`](specs/hw03-smart-diff.md)). An existing dev DB needs `pnpm db:seed` once for the new demo PR #482 data.
 - **PR intent** (M3) — the Overview tab shows why the PR exists (intent, scope, risk areas, basis/confidence, sources incl. linked issues and plans/specs), derived by one cheap-model call and cached; every review prompt gets it as `## PR intent (derived)`.
-- **MCP server** (M4) — an MCP client can list reviewers, run one on a PR, and read findings and conventions ([`mcp/README.md`](mcp/README.md)). `scripts/dev.sh` does not start it; the client does, and the API must be running. Blast Radius is not implemented yet (its tool is a stub).
+- **Blast radius** (M4) — the Overview tab shows which symbols the PR's files declare, who calls them (`file:line`) and which endpoints and crons depend on them, read from the ready `repo-intel` index without a model call ([`specs/hw04-blast-radius.md`](specs/hw04-blast-radius.md)).
+- **MCP server** (M4) — an MCP client can list reviewers, run one on a PR, read findings and conventions, and get a PR's blast radius ([`mcp/README.md`](mcp/README.md)). `scripts/dev.sh` does not start it; the client does, and the API must be running.
 
 ## Roadmap
 
@@ -92,7 +93,7 @@ These are intentionally **not** in the starter — each milestone adds one back:
 | M1 | Run cost badge · severity filter on findings |
 | M2 | Skills in the product · Conventions extractor |
 | M3 | Intent layer (done: Intent card + `## PR intent (derived)` prompt slot, [`specs/m3-intent-layer.md`](specs/m3-intent-layer.md)) · Smart Diff (done: [`specs/hw03-smart-diff.md`](specs/hw03-smart-diff.md)) |
-| M4 | `devdigest-mcp` server (done: [`mcp/README.md`](mcp/README.md), [`specs/m4-mcp-server.md`](specs/m4-mcp-server.md)) · Blast Radius, reads `repo-intel` (pending, not implemented) |
+| M4 | `devdigest-mcp` server (done: [`mcp/README.md`](mcp/README.md), [`specs/m4-mcp-server.md`](specs/m4-mcp-server.md)) · Blast Radius, reads `repo-intel` (done: [`specs/hw04-blast-radius.md`](specs/hw04-blast-radius.md)) |
 | M5 | Project Context Folder · Onboarding generator · PR Brief card |
 | M6 | Eval pipeline · Secret/Phantom gates · Plan Verifier · Export to CI |
 | M7 | Multi-agent review · Run Trace / Live Log · Persistent memory · per-agent stats |

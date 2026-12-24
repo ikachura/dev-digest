@@ -57,6 +57,8 @@ flowchart LR
   SSE and `/health*` are exempt.
 - Modules are registered statically in `src/modules/index.ts` (one import + one
   `app.register` each); the engine reaps orphaned `running` runs on boot.
+- **Background jobs** (`platform/jobs.ts`): a job that ultimately fails is logged and stored in
+  the `jobs` row, and does not take the API process down as an unhandled rejection.
 
 ## API map (starter)
 
@@ -81,6 +83,7 @@ flowchart TB
   end
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
+    blast["blast<br/>/pulls/:id/blast · /pulls/:id/history"]
   end
   subgraph Platform["Platform"]
     settings["settings<br/>/settings · /providers"]
@@ -100,7 +103,7 @@ flowchart TB
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `OPENROUTER_API_KEY` | — | optional, per-provider; also settable via Settings UI |
 | `GITHUB_TOKEN` | — | optional; PAT with repo scope (`GITHUB_PAT` accepted as a fallback) |
 | `EMBEDDINGS_ENABLED` | `false` | memory/RAG embeddings (OpenAI); off → **zero** OpenAI calls |
-| `REPO_INTEL_ENABLED` | `true` | repo skeleton + callers in the prompt; `false` → ripgrep-only |
+| `REPO_INTEL_ENABLED` | `true` | repo skeleton + callers in the prompt; `false` → ripgrep-only, and blast radius reports `flag_off` (impact unknown) |
 | `DEVDIGEST_CLONE_DIR` | `./clones` | imported-repo checkouts (git-ignored) |
 | `LOG_LEVEL` | `info` (`silent` in test) | pino level |
 | `NODE_ENV` | `development` | `test` → silent logs + global rate-limit disabled |
@@ -121,6 +124,13 @@ existing DB, so re-run `pnpm db:seed` once to see the Smart Diff demo
 `GET /pulls/:id/smart-diff` (M3 Smart Diff) returns the PR's files grouped by role
 plus the start lines of active findings; pure DB reads, no LLM call, 404 for a PR
 outside the workspace.
+
+`GET /pulls/:id/blast` (M4 Blast radius) returns the changed symbols, their direct callers and the
+affected endpoints and crons as `BlastRadius`. It reads the ready `repo-intel` index only (no LLM,
+no clone parsing); 404 for a PR outside the workspace, 422 for a bad uuid. `GET /pulls/:id/history`
+returns the merged pull requests that touched the same files, read from GitHub; without a token or
+when GitHub fails it answers 200 with `unavailable`
+([`src/modules/blast/README.md`](src/modules/blast/README.md)).
 
 ## Review context (non-obvious)
 

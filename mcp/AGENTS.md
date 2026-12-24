@@ -26,7 +26,9 @@
 
 ## Gotchas
 - `scripts/dev.sh` does not start this server; the MCP client does (`.mcp.json`).
-- `get_blast_radius` is an honest stub until the homework: it must never look like "no impact".
+- `get_blast_radius` calls `GET /pulls/:id` first (it refreshes the changed files), then `/pulls/:id/blast`.
+  `no_index` / `no_files` mean the impact is unknown: they must never look like "no impact".
+- Tool inputs are strict objects: an unknown argument is an error before any request.
 
 ## Read when relevant
 ../specs/m4-mcp-server.md · INSIGHTS.md · ../server/README.md (API map)

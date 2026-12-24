@@ -11,6 +11,7 @@ Entry format: `- YYYY-MM-DD — <insight> (<file:line>)`. Written via /engineeri
 - 2026-11-22 — Treating `tokens × OpenRouter list price` as the real run cost: on `deepseek/deepseek-v4-flash` (2,867→277 tok) OpenRouter billed $0.0000498 vs a list-price estimate of $0.00031 (~6× high; the static `pricing.ts` table is ~10× high). Use the billed `usage.cost` when present and mark anything else `cost_estimated` / show it as an upper bound (src/platform/price-book.ts:34)
 - 2026-12-10 — Changing demo data inside `seed.ts`'s `if (!pr)` block: existing dev DBs already have PR #482, so the change never reaches them and the UI looks broken. Put demo rows that may evolve in the pure `seed-demo-pr.ts` and refresh them OUTSIDE `if (!pr)` (diff stored rows, rewrite only on change; add missing findings by title) — then `pnpm db:seed` upgrades in place (src/db/seed.ts:163)
 - 2026-12-11 — A fresh `AbortSignal.timeout(timeoutMs)` per redirect hop is not a timeout: with 3 redirects the "10 s" fetch could take ~40 s, `dns.lookup` (takes no signal) had none, and intent links resolved one after another (up to 8 × 10 s). Create ONE signal per fetch (joined with a caller `signal` via `AbortSignal.any`), race `dns.lookup` against it, and give a batch of fetches one outer deadline with `Promise.allSettled` (src/platform/safe-fetch.ts:177, src/modules/intent/source-resolver.ts:256)
+- 2026-12-24 — Keeping only `job.id` from `JobRunner.enqueue`: `done` rejects when the job fails, and without a handler Node ends the API process. `enqueue` now attaches a logging catch; keep it when changing the runner (src/platform/jobs.ts)
 
 ## Codebase Patterns
 - 2026-11-22 — Any field added to `RunStats` must be `.nullish()`, not required: `run_traces.trace` is one jsonb document per run, so traces written before the field existed lack it and the drawer would fail to parse them (src/vendor/shared/contracts/trace.ts:61)
@@ -22,6 +23,8 @@ Entry format: `- YYYY-MM-DD — <insight> (<file:line>)`. Written via /engineeri
 ## Tool & Library Notes
 - 2026-12-10 — `@fastify/rate-limit` is not registered when `NODE_ENV=test`, so per-route `config.rateLimit` caps (e.g. intent regenerate 5/min) can't produce a 429 in vitest; verify them manually against the running stack (src/app.ts)
 - 2026-12-10 — A glob like `**/` written inside a `/* … */` comment terminates the comment at `*/` and breaks the file; in JSDoc/block comments spell it `` `**` + `/` `` or use `//` line comments (src/modules/smart-diff/constants.ts)
+- 2026-12-24 — GitHub `pulls.listFiles` is read as one page of 100: a larger PR is stored with its first 100 files only, so Smart Diff, blast radius and the `pr_files` diff fallback see a part of it (src/adapters/github/octokit.ts, `getPullRequest`)
+- 2026-12-24 — Do not compare PR files through `pr_files` when "nothing found" is an answer the UI shows: it holds the first 100 paths only, and ikachura/dev-digest#3 (329 files) looked like it had no prior PRs. `fetchMergedPulls` takes the current PR's paths from the same GraphQL request and pages all long lists together (src/adapters/github/merged-pulls.ts)
 
 ## Recurring Errors & Fixes
 - 2026-12-10 — `db/seed.ts` must not import anything that reaches `@devdigest/reviewer-core`: the e2e CI job runs `db:seed` with only server deps installed (reviewer-core's `npm ci` comes later, before the API starts), so a seed → module helpers → reviewer-core import fails with `Cannot find package 'openai'`. Locally it passes because reviewer-core/node_modules exists; keep seed-side helpers in pure `*.domain.ts` files (src/modules/intent/input-hash.domain.ts)
@@ -34,5 +37,6 @@ Entry format: `- YYYY-MM-DD — <insight> (<file:line>)`. Written via /engineeri
 - 2026-12-08 — HW2 Conventions Extractor: `conventions.status` + evidence lines + created_at (migration 0012), one structured call on code-picked samples, evidence gate in code, `convention`/`extracted` skill via `SkillsService.createExtracted` (specs/hw2-conventions-extractor.md)
 - 2026-12-10 — HW03 Smart Diff: `modules/smart-diff` (hand-written glob classifier, `ROLE_RULES`/`ROLE_ORDER` in constants for L08 reuse, `GET /pulls/:id/smart-diff` parsed with `SmartDiff`, no LLM), 5-role `SmartDiffRole` in both vendor copies, demo PR #482 with 9 patched files + refresh outside `if (!pr)` (specs/hw03-smart-diff.md)
 - 2026-12-11 — M3 self-review follow-ups (ikachura/dev-digest#7): model + key resolved before any intent source (no key → zero outbound calls), concurrent link resolve under a 20 s deadline, safe-fetch single deadline + body cancel (specs/m3-intent-layer.md)
+- 2026-12-24 — HW04 Blast Radius: `modules/blast` (pure mapper over the repo-intel index, `GET /pulls/:id/blast`) (specs/hw04-blast-radius.md)
 
 ## Open Questions

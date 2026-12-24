@@ -1,7 +1,8 @@
 # M4: DevDigest MCP server (lab)
 
 Status: implemented, reviewed and documented (branch `L04`). Checked in MCP Inspector and in headless Claude Code
-with real runs (AC9). CI (AC15) and the demo video are pending. Blast Radius itself is homework and gets its own spec.
+with real runs (AC9). CI (AC15) and the demo video are pending. Blast Radius itself is homework and gets its own spec:
+`get_blast_radius` is described here as a stub and was made real by [`hw04-blast-radius.md`](hw04-blast-radius.md).
 
 **Command prefix (AGENTS.local.md).** Agents never run `npm install` / `npm ci` / `pnpm install`.
 `npm` and `npx` have an `env node` shebang, so node must be first on PATH:

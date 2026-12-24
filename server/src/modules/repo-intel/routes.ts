@@ -3,7 +3,8 @@
  *
  *   GET  /repos/:id/index-state  → IndexState (always works; degraded on missing data)
  *   POST /repos/:id/resync       → enqueues a RESYNC_JOB_KIND job (202 + job id):
- *                                  fetch latest from origin + incremental reindex.
+ *                                  fetch latest from origin, then an incremental
+ *                                  reindex, or a full one when the index isn't `full`.
  *
  * Job-handler registration lives here: this plugin runs once at app boot and
  * calls `RepoIntelService.registerIndexJobHandlers()` so INDEX/REFRESH jobs

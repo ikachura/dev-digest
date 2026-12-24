@@ -94,13 +94,51 @@ export const DownstreamImpact = z.object({
   callers: z.array(BlastCaller),
   endpoints_affected: z.array(z.string()),
   crons_affected: z.array(z.string()),
+  /** Callers before the per-symbol cap; `callers` holds only the top ones. */
+  callers_total: z.number().int().nullish(),
 });
 export type DownstreamImpact = z.infer<typeof DownstreamImpact>;
+
+/** Why the impact map is incomplete (`index_partial`) or unknown (the rest). */
+export const BlastIndexReason = z.enum([
+  'flag_off',
+  'index_failed',
+  'index_partial',
+  'repo_too_large',
+  'no_data',
+]);
+export type BlastIndexReason = z.infer<typeof BlastIndexReason>;
+
+/** Endpoints and crons declared in one caller file. */
+export const BlastFileFacts = z.object({
+  file: z.string(),
+  endpoints: z.array(z.string()),
+  crons: z.array(z.string()),
+});
+export type BlastFileFacts = z.infer<typeof BlastFileFacts>;
+
+export const BlastTotals = z.object({
+  symbols: z.number().int(),
+  callers: z.number().int(),
+  endpoints: z.number().int(),
+  crons: z.number().int(),
+});
+export type BlastTotals = z.infer<typeof BlastTotals>;
 
 export const BlastRadius = z.object({
   changed_symbols: z.array(ChangedSymbol),
   downstream: z.array(DownstreamImpact),
   summary: z.string(),
+  /** M4 fields — nullish so legacy PrBrief payloads without them still parse. */
+  changed_files: z.number().int().nullish(),
+  /** `null` = the impact is unknown (no index or no files), never "no impact". */
+  totals: BlastTotals.nullish(),
+  /** Cleaned facts of the caller files (edges caller → endpoint/cron). */
+  file_facts: z.array(BlastFileFacts).nullish(),
+  degraded: z.boolean().nullish(),
+  reason: BlastIndexReason.nullish(),
+  /** Commit of the default branch the caller lines belong to (not the PR head). */
+  indexed_sha: z.string().nullish(),
 });
 export type BlastRadius = z.infer<typeof BlastRadius>;
 
@@ -133,8 +171,17 @@ export const PrHistoryItem = z.object({
 });
 export type PrHistoryItem = z.infer<typeof PrHistoryItem>;
 
+/** Why the history could not be read; `history` is then empty and means "unknown". */
+export const PrHistoryUnavailable = z.enum(['no_token', 'github_error']);
+export type PrHistoryUnavailable = z.infer<typeof PrHistoryUnavailable>;
+
 export const PrHistory = z.object({
   history: z.array(PrHistoryItem),
+  /** Earlier merged pull requests that were compared; 0 with `truncated` means none could be. */
+  checked: z.number().int().nullish(),
+  /** Older pull requests or some of their files were not read, so matches may be missing. */
+  truncated: z.boolean().nullish(),
+  unavailable: PrHistoryUnavailable.nullish(),
 });
 export type PrHistory = z.infer<typeof PrHistory>;
 

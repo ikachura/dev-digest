@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   Agent,
   ApiErrorBody,
+  BlastRadius,
   ConventionCandidate,
   ConventionList,
   FindingRecord,
@@ -110,6 +111,10 @@ const ConventionsInfo = ConventionList.pick({ last_scan_at: true }).extend({
   items: z.array(ConventionItem),
 });
 export type ConventionsInfo = z.infer<typeof ConventionsInfo>;
+
+// `file_facts` only feeds the graph in the web app.
+const BlastInfo = BlastRadius.omit({ file_facts: true });
+export type BlastInfo = z.infer<typeof BlastInfo>;
 
 // ---- errors ---------------------------------------------------------------
 
@@ -247,6 +252,8 @@ export interface ApiClient {
   listActiveRuns(prId: string, signal?: AbortSignal): Promise<ActiveRunInfo[]>;
   listReviews(prId: string, signal?: AbortSignal): Promise<ReviewInfo[]>;
   listConventions(repoId: string, signal?: AbortSignal): Promise<ConventionsInfo>;
+  /** Reads the ready index; call `getPull` first, it refreshes the changed files. */
+  getBlastRadius(prId: string, signal?: AbortSignal): Promise<BlastInfo>;
 }
 
 export interface ApiClientOptions {
@@ -351,5 +358,6 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       request('GET', `/pulls/${seg(prId)}/reviews`, z.array(ReviewInfo), { signal }),
     listConventions: (repoId, signal) =>
       request('GET', `/repos/${seg(repoId)}/conventions`, ConventionsInfo, { signal }),
+    getBlastRadius: (prId, signal) => request('GET', `/pulls/${seg(prId)}/blast`, BlastInfo, { signal }),
   };
 }

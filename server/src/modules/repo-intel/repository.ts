@@ -342,6 +342,17 @@ export class RepoIntelRepository {
       .where(eq(t.repoIndexState.repoId, repoId));
   }
 
+  /**
+   * Downgrade a `full` index to `partial` before its rows are rewritten. SHA and
+   * `updated_at` stay: observers read a moved `updated_at` as "the run finished".
+   */
+  async markIndexIncomplete(repoId: string): Promise<void> {
+    await this.db
+      .update(t.repoIndexState)
+      .set({ status: 'partial' })
+      .where(and(eq(t.repoIndexState.repoId, repoId), eq(t.repoIndexState.status, 'full')));
+  }
+
   /** Update only the `lastIndexedSha` (and bump updated_at) — used by
    * incremental when the diff intersection is empty: code didn't change in
    * any indexed extension, but we still want to remember the new sha. */

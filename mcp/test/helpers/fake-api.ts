@@ -9,6 +9,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type {
   Agent,
+  BlastRadius,
   ConventionCandidate,
   FindingRecord,
   PrDetail,
@@ -177,6 +178,58 @@ export function convention(over: Partial<ConventionCandidate> = {}): ConventionC
   };
 }
 
+/** The example of specs/hw04-blast-radius.md. */
+export function blast(over: Partial<BlastRadius> = {}): BlastRadius {
+  const file = 'src/middleware/ratelimit.ts';
+  return {
+    changed_symbols: [
+      { name: 'rateLimit', file, kind: 'function' },
+      { name: 'buildKey', file, kind: 'function' },
+      { name: 'RateLimitOptions', file, kind: 'interface' },
+    ],
+    downstream: [
+      {
+        symbol: 'rateLimit',
+        callers: [
+          { name: 'publicRouter', file: 'src/api/public/index.ts', line: 23 },
+          { name: 'usersRouter', file: 'src/api/users.ts', line: 14 },
+        ],
+        callers_total: 2,
+        endpoints_affected: ['GET /public/status', 'GET /users'],
+        crons_affected: [],
+      },
+      {
+        symbol: 'buildKey',
+        callers: [{ name: 'cleanup', file: 'src/jobs/cleanup.ts', line: 31 }],
+        callers_total: 1,
+        endpoints_affected: [],
+        crons_affected: ['0 3 * * *'],
+      },
+    ],
+    summary: '3 symbols changed, 3 callers, 2 endpoints, 1 cron.',
+    changed_files: 4,
+    totals: { symbols: 3, callers: 3, endpoints: 2, crons: 1 },
+    file_facts: [],
+    degraded: false,
+    reason: null,
+    indexed_sha: '720e62c0000000000000000000000000000000aa',
+    ...over,
+  };
+}
+
+/** What the API answers without a usable index. */
+export function blastWithoutIndex(reason: BlastRadius['reason']): BlastRadius {
+  return blast({
+    changed_symbols: [],
+    downstream: [],
+    summary: 'Impact is unknown: the repository index is not available.',
+    totals: null,
+    degraded: true,
+    reason,
+    indexed_sha: null,
+  });
+}
+
 export type Reply =
   | { status?: number; body?: unknown; raw?: string; headers?: Record<string, string> }
   /** Nothing listens. */
@@ -216,6 +269,7 @@ export class FakeApi {
     items: [],
     last_scan_at: null,
   };
+  blast: BlastRadius = blast();
   /** What a started run turns into on the first look at the runs; null keeps it running. */
   outcome: { status: 'done' | 'failed' | 'cancelled'; error?: string | null } | null = {
     status: 'done',
@@ -266,6 +320,7 @@ export class FakeApi {
       }
       if (rest === '/runs/active') return { body: this.runs.filter((r) => r.status === 'running') };
       if (rest === '/reviews') return { body: this.reviews };
+      if (rest === '/blast') return { body: this.blast };
     }
     return apiError(404, 'Route not found');
   }
