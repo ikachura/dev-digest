@@ -1,8 +1,9 @@
 # `@devdigest/mcp`
 
 A local stdio [MCP](https://modelcontextprotocol.io) server for DevDigest. From an MCP client
-(Claude Code, MCP Inspector) an agent can pick a reviewer, run it on a PR, and read the findings
-and the repo's conventions, using `owner/name` and a PR number instead of ids.
+(Claude Code, MCP Inspector) an agent can pick a reviewer, run it on a PR, read the findings and
+the repo's conventions, and ask for a PR's blast radius, using `owner/name` and a PR number
+instead of ids.
 
 It is a thin HTTP client of the **already running** DevDigest API. `scripts/dev.sh` does not start
 it: the MCP client does. Design and rationale: [`specs/m4-mcp-server.md`](../specs/m4-mcp-server.md).
@@ -20,7 +21,7 @@ it: the MCP client does. Design and rationale: [`specs/m4-mcp-server.md`](../spe
 The repo root has a project-scoped [`.mcp.json`](../.mcp.json). Start `claude` from the root,
 approve the `devdigest` server, and check it with `/mcp`. Tools appear as
 `mcp__devdigest__<tool>`. The chain `list_agents` → `run_agent_on_pr` → `get_findings` was checked
-in headless Claude Code (`claude -p`) with this file.
+in headless Claude Code (`claude -p`) with this file, and so was `get_blast_radius`.
 
 Do not allowlist `run_agent_on_pr`: it spends money, and the permission prompt is a second check.
 
@@ -55,7 +56,8 @@ Raise the Inspector's request timeout before calling `run_agent_on_pr`: a run ca
 
 ## Tools
 
-`repo` is `owner/name` (max 140 characters), `pr` is the PR number.
+`repo` is `owner/name` (max 140 characters), `pr` is the PR number. Unknown arguments are
+rejected.
 
 | Tool | Input | Returns | Cost |
 |---|---|---|---|
@@ -63,12 +65,32 @@ Raise the Inspector's request timeout before calling `run_agent_on_pr`: a run ca
 | `run_agent_on_pr` | `repo`, `pr`, `agent` (name or id) | Waits for the run; verdict and up to 10 findings, `started: "new" \| "joined"` | **paid** |
 | `get_findings` | `repo`, `pr`, `run_id?`, `agent?`, `min_severity?` (`CRITICAL` / `WARNING` / `SUGGESTION`, default `SUGGESTION`), `limit?` (1-50, default 10), `detail?` (`concise` default, `full`) | Latest finished review, or the run `run_id`; starts nothing | free |
 | `get_conventions` | `repo`, `status?` (`accepted` default, `pending`, `all`), `limit?` (1-100, default 30) | Rules with `file:line` evidence; starts no scan | free |
-| `get_blast_radius` | `repo`, `pr` | **Not implemented**: always an error with `status: "not_implemented"`, no API call. It does not mean "no impact" | free |
+| `get_blast_radius` | `repo`, `pr`, `limit?` (1-50 symbols, default 10) | Changed symbols, direct callers as `file:line`, endpoints and crons, from the ready index | free |
 
 Result `status` values: `done`, `running` (read it later with `get_findings`), `not_reviewed`
 (nothing is known about the PR, which is not the same as no findings), `not_scanned` (no stored
-conventions), `not_implemented`, and on errors `failed`, `cancelled` or `error`. Findings are
-ordered by severity, then confidence; dismissed ones are only counted.
+conventions), the blast radius statuses below, and on errors `failed`, `cancelled` or `error`.
+Findings are ordered by severity, then confidence; dismissed ones are only counted.
+
+Without `run_id`, if the latest ended run failed or was cancelled and is newer than the shown
+review (or there is no review), `get_findings` adds `last_run` (`run_id`, `agent`, `status`,
+`reason`) and a `message`.
+
+## `get_blast_radius`
+
+It calls `GET /pulls/:id` (refreshes the changed files), then `GET /pulls/:id/blast`, the same
+route as the web card. The map covers direct callers on the default branch at `indexed_sha`, not
+the PR head ([limits](../server/src/modules/blast/README.md#limits),
+[known gaps](../server/src/modules/blast/README.md#known-gaps)).
+
+| `status` | Meaning |
+|---|---|
+| `ready` | Map from a complete index |
+| `partial` | Map with a `reason`; callers may be missing |
+| `no_index` | Impact **unknown**: `totals: null`, a `reason` and a `message` on what to do |
+| `no_files` | Impact **unknown**: no changed files stored; `totals: null` and a `message` |
+
+None of them is `isError`.
 
 ## `run_agent_on_pr`
 
@@ -120,6 +142,8 @@ has already started.
 **Size.** A successful result is at most 24,000 characters (findings or rules that do not fit are
 counted in `omitted`). Lists: 50 agents. Text caps: agent description 160, `summary` 400, finding
 `title` 160, `why` 240 (`concise`) or 2,000 (`full`), `fix` 1,000, convention `rule` 300.
+`get_blast_radius`: per symbol 20 callers, 20 endpoints, 20 crons and 5 declaring files; 20 names in
+`without_callers`; symbols that do not fit are counted in `omitted_symbols`.
 
 **Time.** API requests time out after 60 s (PR sync), 30 s (PR detail, starting a run) or 15 s
 (the rest). `.mcp.json` allows 900 s per tool call.
@@ -159,13 +183,17 @@ read; tokens are estimated as characters / 4.
 | `list_agents` (6 agents) | 18,164 | 1,201 | 4,541 | 300 |
 | `get_findings` (default, 10 findings) | 198,088 | 3,609 | 49,522 | 902 |
 
-`tools/list` is 3,539 characters, about 885 tokens. `get_conventions` is left out: the measured
+`tools/list` is 3,770 characters, about 940 tokens. `get_conventions` is left out: the measured
 repo had no accepted conventions, so the number would not be representative.
+
+`get_blast_radius`, on a PR with 92 affected symbols: 4,530 characters (about 1,130 tokens), where
+the `/pulls/:id/blast` response body alone is 59,493.
 
 ### Context at startup
 
 `/context` of an empty session, Claude Code 2.1.352, 2026-12-24, one MCP server at a time. The
-GitHub MCP server was used in read-only mode (`X-MCP-Readonly: true`).
+GitHub MCP server was used in read-only mode (`X-MCP-Readonly: true`). Measured while
+`get_blast_radius` was still a stub.
 
 | Setup | Tools | Schemas | Total, Tool Search off | Total, Tool Search on |
 |---|---|---|---|---|
@@ -203,8 +231,3 @@ npm test          # hermetic: fake API, no DB, GitHub or LLM keys
 ```
 
 CI: [`.github/workflows/mcp.yml`](../.github/workflows/mcp.yml). Code rules: [`AGENTS.md`](AGENTS.md).
-
-## Homework: blast radius
-
-`get_blast_radius` is a stub. The real analysis (callers and endpoints affected by a PR) is not
-implemented and will get its own spec.

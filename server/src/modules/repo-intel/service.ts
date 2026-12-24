@@ -1,21 +1,15 @@
 /**
- * RepoIntelService — T1.1 facade skeleton.
+ * RepoIntelService — the facade every feature reads the codebase index through.
  *
- * Every method returns a DEGRADED-but-valid result (see types.ts header). The
- * only methods that do real work in T1 are:
- *   - `getBlastRadius`: best-effort port of blast/service.ts logic, mapped
- *     into the `BlastResult` shape (and always tagged `degraded: true,
- *     reason: 'no_data'`, because T1 has no persistent index yet).
- *   - `getIndexState`: queries `repo_index_state` if the table exists (T2+),
- *     otherwise synthesises a degraded row so callers never throw.
- *
- * Everything else returns `[]` (array methods) or a degraded object literal
- * (object methods). T1.2 wires the astgrep adapter into
- * `getUnresolvedReferences` and (via T1.3) `getCallerSignatures`. T2 fills in
- * the rank-driven methods. T3 unlocks `getCriticalPaths` etc.
- *
- * The constructor takes ONLY a Container. No astgrep / depgraph / tokenizer
- * deps are imported here — those land later and plug into this same shell.
+ * Reads are served from the persistent Postgres index. When it can't be used
+ * (flag off, never indexed, failed run) a method degrades instead of throwing
+ * (see types.ts header):
+ *   - array methods return `[]`, object methods carry `degraded` + `reason`;
+ *   - `getBlastRadius` falls back to a best-effort search over the clone, or to
+ *     an empty result when the caller passes `indexOnly`;
+ *   - `getIndexState` synthesises a degraded row.
+ * `getCallerSignatures` and `getUnresolvedReferences` parse the changed files of
+ * the clone on demand (diff-scoped).
  */
 import type { CodeSymbol, RepoRef } from '@devdigest/shared';
 import type { Container } from '../../platform/container.js';
@@ -33,7 +27,10 @@ import { RepoIntelRepository, type FullSymbolRow } from './repository.js';
 import type {
   BlastCallerRow,
   BlastChangedSymbol,
+  BlastOptions,
   BlastResult,
+  BlastSymbolStats,
+  DegradedReason,
   FileRankRow,
   IndexResult,
   IndexState,
@@ -99,6 +96,58 @@ const PHANTOM_GLOBALS_ALLOWLIST: ReadonlySet<string> = new Set([
   'afterAll', 'afterEach', 'vi', 'jest',
 ]);
 
+type IndexRunKind = 'full' | 'refresh' | 'resync';
+
+interface IndexRunQueue {
+  /** Settles (never rejects) when the last queued run has really ended. */
+  tail: Promise<unknown>;
+  /** Queued runs that have not started yet, at most one per kind. */
+  waiting: Map<IndexRunKind, Promise<IndexResult>>;
+}
+
+/**
+ * Index runs per repo. Process-wide, not per instance: the HTTP plugin and
+ * `container.repoIntel` hold separate services over the same rows and clone.
+ */
+const indexRuns = new Map<string, IndexRunQueue>();
+
+/**
+ * At most one index run per repo at a time: overlapping runs delete each other's
+ * rows while one of them stamps the index `full`.
+ *
+ * A request QUEUES behind a started run instead of joining it: that run may have
+ * read the clone before the newest commit was fetched. It does join a run of the
+ * same kind that is still waiting, because that one will start later than the
+ * request. The queue follows the run itself, so a job whose `withTimeout` gave up
+ * keeps its place until its abandoned run ends.
+ */
+function runExclusive(
+  repoId: string,
+  kind: IndexRunKind,
+  run: () => Promise<IndexResult>,
+): Promise<IndexResult> {
+  const queue: IndexRunQueue = indexRuns.get(repoId) ?? {
+    tail: Promise.resolve(),
+    waiting: new Map(),
+  };
+  indexRuns.set(repoId, queue);
+  const joined = queue.waiting.get(kind);
+  if (joined) return joined;
+
+  const result = queue.tail.then(() => {
+    queue.waiting.delete(kind);
+    return run();
+  });
+  queue.waiting.set(kind, result);
+  const tail = result
+    .catch(() => undefined) // the caller sees the error; the next run must still start
+    .then(() => {
+      if (queue.tail === tail) indexRuns.delete(repoId);
+    });
+  queue.tail = tail;
+  return result;
+}
+
 export class RepoIntelService implements RepoIntel {
   private readonly repo: RepoIntelRepository;
 
@@ -121,7 +170,9 @@ export class RepoIntelService implements RepoIntel {
    * jobs already have their own time budget and don't want a second queue.
    */
   async indexRepo(repoId: string): Promise<IndexResult> {
-    return runFullIndex(this.container, this.repo, { repoId });
+    return runExclusive(repoId, 'full', () =>
+      runFullIndex(this.container, this.repo, { repoId }),
+    );
   }
 
   /**
@@ -130,18 +181,28 @@ export class RepoIntelService implements RepoIntel {
    * delegates to `runFullIndex` internally.
    */
   async refreshIndex(repoId: string): Promise<IndexResult> {
-    return runIncremental(this.container, this.repo, { repoId });
+    return runExclusive(repoId, 'refresh', () =>
+      runIncremental(this.container, this.repo, { repoId }),
+    );
   }
 
   /**
    * Manual "re-analyze": advance the clone to `origin/<defaultBranch>` (so the
-   * index reflects the latest code), then run an incremental refresh. The
+   * index reflects the latest code), then run an incremental refresh — or a full
+   * index when the stored one is not `full`: an incremental pass over an unchanged
+   * SHA only touches the row, so it could never repair a partial index. The
    * incremental pass falls back to a full reindex internally when the diff base
    * is unreachable or the indexer version moved, so this is always
    * correct — never a destructive re-clone. Degrades (never throws) when the
    * repo isn't cloned yet or the fetch fails.
    */
   async resyncRepo(repoId: string): Promise<IndexResult> {
+    // The fetch is inside the exclusive section: it moves the clone's files, which
+    // another run could be reading.
+    return runExclusive(repoId, 'resync', () => this.syncAndIndex(repoId));
+  }
+
+  private async syncAndIndex(repoId: string): Promise<IndexResult> {
     const startedAt = Date.now();
     const repo = await this.repo.getRepoBasics(repoId);
     if (!repo || !repo.clonePath) {
@@ -158,6 +219,10 @@ export class RepoIntelService implements RepoIntel {
         durationMs: Date.now() - startedAt,
         reason: `sync_failed:${err instanceof Error ? err.message : String(err)}`,
       };
+    }
+    const state = await this.repo.tryGetIndexState(repoId);
+    if (state && state.status !== 'full') {
+      return runFullIndex(this.container, this.repo, { repoId });
     }
     return runIncremental(this.container, this.repo, { repoId });
   }
@@ -220,29 +285,36 @@ export class RepoIntelService implements RepoIntel {
   // -------------------------------------------------------------------------
 
   /**
-   * Best-effort blast over `container.codeIndex` — a faithful port of
-   * blast/service.ts mapped into the facade's `BlastResult` shape, then
-   * tagged `degraded: true` so consumers can branch.
+   * Who depends on the symbols declared in `changedFiles`.
    *
-   * Why "always degraded" in T1: there's no persistent rank/decl_file yet, so
-   * every caller gets `rank: 0` and HTTP impact is detected by re-reading the
-   * clone (not the index). T2 promotes this path to the persistent layer.
+   * A `full` or `partial` index is served straight from Postgres (a partial one
+   * is tagged `degraded` / `index_partial`). Without a usable index the result is
+   * always degraded, with the reason why:
+   *   - `indexOnly` → empty, and the clone is never touched;
+   *   - otherwise → best-effort search over `container.codeIndex`, which re-reads
+   *     the clone per symbol, has no rank (0) and no known commit for its lines.
    */
-  async getBlastRadius(repoId: string, changedFiles: string[]): Promise<BlastResult> {
-    // T3: serve from the persistent index when it's built. Falls through to the
-    // ripgrep best-effort below when the flag is off / index is absent.
-    if (this.container.config.repoIntelEnabled && changedFiles.length > 0) {
-      const persistent = await this.tryPersistentBlast(repoId, changedFiles);
-      if (persistent) return persistent;
+  async getBlastRadius(
+    repoId: string,
+    changedFiles: string[],
+    opts: BlastOptions = {},
+  ): Promise<BlastResult> {
+    const enabled = this.container.config.repoIntelEnabled;
+    const state = enabled ? await this.repo.tryGetIndexState(repoId) : null;
+    const usable = state?.status === 'full' || state?.status === 'partial';
+    if (state && usable && changedFiles.length > 0) {
+      return this.persistentBlast(repoId, changedFiles, state);
     }
 
+    const reason: DegradedReason = enabled ? (state?.degradedReason ?? 'no_data') : 'flag_off';
     const empty: BlastResult = {
       changedSymbols: [],
       callers: [],
       impactedEndpoints: [],
       degraded: true,
-      reason: 'no_data',
+      reason,
     };
+    if (opts.indexOnly) return empty;
 
     const repo = await this.repo.getRepoBasics(repoId);
     if (!repo || !repo.clonePath || changedFiles.length === 0) return empty;
@@ -310,29 +382,38 @@ export class RepoIntelService implements RepoIntel {
       callers: callerRows,
       impactedEndpoints: [...endpoints],
       degraded: true,
-      reason: 'no_data',
+      reason,
     };
   }
 
   /**
    * Persistent-index blast (T3): reads symbols / resolved references / file_rank
    * / file_facts straight from Postgres — NO clone parsing on the hot path.
-   * Returns `null` when the index isn't usable (caller falls back to ripgrep).
+   * The caller passes the `state` it already read, so status, SHA and reason come
+   * from one row.
    *
    * Callers are PRECISE: only references whose `decl_file` resolved to a changed
    * file count. That favours precision over recall — an ambiguous
    * (NULL decl_file) reference is not asserted as a caller.
    */
-  private async tryPersistentBlast(
+  private async persistentBlast(
     repoId: string,
     changedFiles: string[],
-  ): Promise<BlastResult | null> {
-    const state = await this.repo.tryGetIndexState(repoId);
-    if (!state || (state.status !== 'full' && state.status !== 'partial')) return null;
+    state: IndexState,
+  ): Promise<BlastResult> {
+    const origin: Pick<BlastResult, 'indexedSha' | 'degraded' | 'reason'> = {
+      indexedSha: state.lastIndexedSha || undefined,
+      ...(state.status === 'partial'
+        ? { degraded: true, reason: 'index_partial' }
+        : { degraded: false }),
+    };
 
     // Changed symbols = declared in a changed file. Skip the qualified
     // `Class.method` dual-emit (the bare form already covers the name).
-    const declRows = await this.repo.getSymbolRows(repoId, changedFiles);
+    const declRows = (await this.repo.getSymbolRows(repoId, changedFiles)).sort(
+      (a, b) =>
+        compareText(a.path, b.path) || (a.line ?? 0) - (b.line ?? 0) || compareText(a.name, b.name),
+    );
     const changedSymbols: BlastChangedSymbol[] = [];
     const nameSet = new Set<string>();
     const seenSym = new Set<string>();
@@ -346,11 +427,14 @@ export class RepoIntelService implements RepoIntel {
       nameSet.add(s.name);
     }
     if (nameSet.size === 0) {
-      return { changedSymbols, callers: [], impactedEndpoints: [], degraded: false };
+      return { changedSymbols, callers: [], impactedEndpoints: [], symbolStats: [], ...origin };
     }
 
-    // Resolved cross-file callers.
-    const callerRows = await this.repo.getResolvedCallers(repoId, changedFiles, [...nameSet]);
+    // Resolved cross-file callers. The SQL has no ORDER BY: sort before the dedupe
+    // below, so the line kept per caller is always the first one.
+    const callerRows = (
+      await this.repo.getResolvedCallers(repoId, changedFiles, [...nameSet])
+    ).sort((a, b) => compareText(a.fromPath, b.fromPath) || a.line - b.line);
     const callerFiles = [...new Set(callerRows.map((c) => c.fromPath))];
 
     // Enclosing caller symbol from the callers' persistent symbol rows.
@@ -380,7 +464,28 @@ export class RepoIntelService implements RepoIntel {
         rank: c.rank,
       });
     }
-    callers.sort((a, b) => b.rank - a.rank);
+    callers.sort(
+      (a, b) => b.rank - a.rank || compareText(a.file, b.file) || a.line - b.line,
+    );
+
+    // Cap per changed symbol; the stats keep the honest total and every file.
+    const statsBySymbol = new Map<string, { callersTotal: number; files: Set<string> }>();
+    const cappedCallers: BlastCallerRow[] = [];
+    for (const c of callers) {
+      let stats = statsBySymbol.get(c.viaSymbol);
+      if (!stats) {
+        stats = { callersTotal: 0, files: new Set() };
+        statsBySymbol.set(c.viaSymbol, stats);
+      }
+      stats.callersTotal += 1;
+      stats.files.add(c.file);
+      if (stats.callersTotal <= MAX_CALLERS_PER_SYMBOL) cappedCallers.push(c);
+    }
+    const symbolStats: BlastSymbolStats[] = [...statsBySymbol].map(([viaSymbol, stats]) => ({
+      viaSymbol,
+      callersTotal: stats.callersTotal,
+      callerFiles: [...stats.files],
+    }));
 
     // Precomputed facts per caller file (endpoints + crons), so consumers can
     // attribute them to the changed symbol whose callers live in that file.
@@ -394,10 +499,11 @@ export class RepoIntelService implements RepoIntel {
 
     return {
       changedSymbols,
-      callers: callers.slice(0, MAX_CALLERS_PER_SYMBOL),
+      callers: cappedCallers,
       impactedEndpoints: [...endpoints],
       factsByFile,
-      degraded: false,
+      symbolStats,
+      ...origin,
     };
   }
 
@@ -743,11 +849,16 @@ function isJunkPath(path: string): boolean {
   return JUNK_PATH_PATTERNS.some((p) => lower.includes(p));
 }
 
+/** Locale-independent string order, so results don't depend on the machine. */
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 /** Enclosing top-level (bare-name) symbol for a line, from persistent rows. */
 function enclosingFromRows(rows: FullSymbolRow[], line: number): string | null {
   const hit = rows
     .filter((s) => !s.name.includes('.') && (s.line ?? 0) <= line)
-    .sort((a, b) => (b.line ?? 0) - (a.line ?? 0))[0];
+    .sort((a, b) => (b.line ?? 0) - (a.line ?? 0) || compareText(a.name, b.name))[0];
   return hit?.name ?? null;
 }
 

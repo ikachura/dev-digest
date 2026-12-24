@@ -10,6 +10,7 @@ import {
   SECRET_PROMPT,
   SECRET_SNIPPET,
   apiError,
+  blast,
   convention,
   review,
 } from './helpers/fake-api.js';
@@ -68,6 +69,19 @@ describe('responses', () => {
     expect(err.message).toContain('Unexpected response from the DevDigest API (GET /pulls/:id/runs, at "0.run_id")');
     expect(err.message).toContain('update and restart');
     expect(err.transient).toBe(false);
+  });
+
+  it('reads the blast radius without the graph-only facts, and rejects a wrong shape', async () => {
+    const { fake, api } = setup();
+    fake.blast = blast({ file_facts: [{ file: 'src/graph-only.ts', endpoints: [], crons: [] }] });
+    const map = await api.getBlastRadius(PR_ID);
+    expect(map.totals).toEqual({ symbols: 3, callers: 3, endpoints: 2, crons: 1 });
+    expect(JSON.stringify(map)).not.toContain('graph-only');
+
+    fake.queue(`GET /pulls/${PR_ID}/blast`, { body: { ...blast(), downstream: 'none' } });
+    const err = await failure(api.getBlastRadius(PR_ID));
+    expect(err).toMatchObject({ kind: 'bad_response' });
+    expect(err.message).toContain('GET /pulls/:id/blast, at "downstream"');
   });
 
   it('treats a non-JSON answer as a wrong shape', async () => {

@@ -42,7 +42,9 @@ surface (list, diff, findings, run controls) and the agent editor. Smart Diff:
 `UnanchoredFindings.test.tsx` (`components/diff-viewer/`), `DiffTab/helpers.test.ts`,
 `DiffTab/DiffTab.test.tsx`, the colocated tests under `DiffTab/_components/`
 (`AllFilesToggle`, `DiffOrderToggle`, `SmartDiffGroup`), and
-`lib/hooks/smart-diff.test.tsx` + `lib/hooks/finding-action.test.tsx`.
+`lib/hooks/smart-diff.test.tsx` + `lib/hooks/finding-action.test.tsx`. Blast
+radius: the colocated tests under `OverviewTab/_components/BlastCard/` (card
+states, helpers, graph layout, index rebuild, prior PRs) and `lib/hooks/blast.test.tsx`.
 
 **server-unit** — the DB-free majority: adapters, prompt assembly, grounding,
 repo-intel ranking & indexing, pricing, route smoke, the intent layer (link
@@ -50,7 +52,10 @@ parsing, gate/budget/hash helpers, source resolver, service, routes, run
 pre-work: `intent-*.test.ts`, `run-executor-intent.test.ts`), Smart Diff
 (`smart-diff-classify.test.ts` role table, `smart-diff-domain.test.ts`,
 `smart-diff-routes.test.ts` incl. 0 LLM calls; `seed-demo-pr.test.ts` patch/hunk
-consistency and anchors) and the SSRF-fenced
+consistency and anchors), Blast radius (`blast-domain.test.ts`,
+`blast-routes.test.ts`, `repo-intel-blast.test.ts`, `pr-history.test.ts`), index runs and jobs
+(`repo-intel-resync.test.ts`, `repo-intel-concurrency.test.ts`,
+`jobs-failure.test.ts`) and the SSRF-fenced
 fetcher (`safe-fetch.test.ts`). The `typecheck` job also
 runs on Windows, which doubles as the `@ast-grep/napi` prebuilt gate (install
 fails there if the win32 prebuilt is missing).
@@ -63,7 +68,8 @@ repo-intel symbol clamping, pulls comments, settings models, the intent layer
 change, cache hit, forced regenerate, cross-workspace 404, `no_model_key`
 missing/stale) and Smart Diff (`smart-diff.it.test.ts`: seeded PR groups and
 finding lines, workspace 404, latest-review rule, seed refresh from the old demo
-state, idempotency). They self-skip when Docker is unavailable. `intent.it.test.ts`
+state, idempotency) and Blast radius (`blast.it.test.ts`: callers linked by the
+real SQL, per-symbol cap, partial and missing index, workspace 404). They self-skip when Docker is unavailable. `intent.it.test.ts`
 and `reviews.it.test.ts` pass an empty `MockSecretsProvider` and a
 `MockGitHubClient`, because review-run pre-work derives the intent and would
 otherwise reach the real `~/.devdigest/secrets.json`, GitHub and OpenRouter.
@@ -72,8 +78,8 @@ otherwise reach the real `~/.devdigest/secrets.json`, GitHub and OpenRouter.
 and a `run` with a stubbed model → grounded findings. No DB / GitHub / FS.
 
 **mcp** — config, output shaping and sanitising, API error mapping, the five
-tools over the SDK's in-memory transport (`get_blast_radius` only as a
-not-implemented stub), the run wait loop with its cost guards, and a stdio test
+tools over the SDK's in-memory transport (incl. blast radius statuses and
+strict inputs), the run wait loop with its cost guards, and a stdio test
 that starts the real process with the command from `.mcp.json`. The API is a
 fake (in-process or on loopback): no DB, GitHub, LLM or keys.
 

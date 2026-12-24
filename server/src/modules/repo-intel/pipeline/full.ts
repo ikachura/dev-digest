@@ -202,6 +202,9 @@ export async function runFullIndex(
   // Persist phase -------------------------------------------------------
   // Delete-then-insert is the idempotent shape blast already uses. Keeps
   // the new UNIQUE index (symbols_repo_path_name_kind_line_uq) happy.
+  // Until the final stamp the index is incomplete: if this run dies in between, the
+  // state must say so, or a same-SHA resync would never repair the empty index.
+  await repository.markIndexIncomplete(repoId);
   await repository.deleteAllForRepo(repoId);
   await repository.insertSymbols(symbolsBuf);
   await repository.insertReferences(refsBuf);

@@ -10,6 +10,8 @@ import {
   SECRET_PROMPT,
   SECRET_SNIPPET,
   apiError,
+  blast,
+  blastWithoutIndex,
   connect,
   convention,
   finding,
@@ -57,8 +59,8 @@ describe('tools/list', () => {
       ],
       [
         'get_blast_radius',
-        'Blast radius (impact analysis) of a pull request: callers and endpoints affected by its changes. NOT IMPLEMENTED yet: always returns not_implemented, never an impact result.',
-        { readOnlyHint: true, openWorldHint: false },
+        'Get the blast radius (impact) of a pull request: changed symbols, their direct callers as file:line, affected HTTP endpoints and crons. Use before reviewing or merging to see what else a change can break. Free: reads a ready index.',
+        { readOnlyHint: true, openWorldHint: true },
       ],
     ]);
   });
@@ -180,6 +182,128 @@ describe('get_findings: latest review', () => {
     });
     const out = await call('get_findings', ARGS);
     expect(out.json).toMatchObject({ status: 'done', run_id: uuid(1), pending_run_id: uuid(2) });
+  });
+});
+
+describe('get_findings: a failed or cancelled latest run', () => {
+  const at = (minute: number) => `2026-12-01T10:${String(minute).padStart(2, '0')}:00.000Z`;
+  /** Review of run 1, started at 10:00. */
+  const older = { run: run({ ran_at: at(0) }), review: review({ created_at: at(1) }) };
+  const failed = (over: Parameters<typeof run>[0] = {}) =>
+    run({ run_id: uuid(2), status: 'failed', error: 'model overloaded', ran_at: at(5), blockers: null, ...over });
+
+  it.each([
+    ['failed', 'model overloaded', 'model overloaded', 'latest ended run failed'],
+    ['failed', null, 'no reason recorded; the API may have restarted', 'latest ended run failed'],
+    ['cancelled', null, 'cancelled in DevDigest', 'latest ended run was cancelled'],
+  ])('is shown with the older review (%s, error: %s)', async (status, error, reason, message) => {
+    const { call } = await setup((f) => {
+      f.runs = [failed({ status, error }), older.run];
+      f.reviews = [older.review];
+    });
+    const out = await call('get_findings', ARGS);
+    expect(out.isError).toBe(false);
+    expect(out.json).toMatchObject({
+      status: 'done',
+      run_id: uuid(1),
+      last_run: { run_id: uuid(2), agent: 'Security Reviewer', status, reason },
+    });
+    expect(out.json.message).toContain(message);
+    expect(out.json.message).toContain('older than that run');
+    expect(out.json.findings).toHaveLength(1);
+  });
+
+  it.each(['failed', 'cancelled'])('is shown without any review (%s), with no advice to run again', async (status) => {
+    const { call } = await setup((f) => (f.runs = [failed({ status })]));
+    const out = await call('get_findings', ARGS);
+    expect(out.json).toMatchObject({ status: 'not_reviewed', last_run: { run_id: uuid(2), status } });
+    expect(out.json.message).toContain('tell the user the reason');
+    expect(out.text).not.toContain('run_agent_on_pr');
+  });
+
+  it('does not show the review stored by the failed run itself', async () => {
+    const { call } = await setup((f) => {
+      f.runs = [failed(), older.run];
+      f.reviews = [review({ run_id: uuid(2), summary: 'incomplete', findings: [], created_at: at(6) }), older.review];
+    });
+    const out = await call('get_findings', ARGS);
+    expect(out.json).toMatchObject({ status: 'done', run_id: uuid(1), last_run: { run_id: uuid(2) } });
+    expect(out.text).not.toContain('incomplete');
+  });
+
+  it('is not shown when a newer run finished', async () => {
+    const { call } = await setup((f) => {
+      f.runs = [older.run, failed({ ran_at: '2026-12-01T09:00:00.000Z' })];
+      f.reviews = [older.review];
+    });
+    const out = await call('get_findings', ARGS);
+    expect(out.json.status).toBe('done');
+    expect(out.json).not.toHaveProperty('last_run');
+    expect(out.json).not.toHaveProperty('message');
+  });
+
+  it('is not called newer when both runs started at the same time, whatever the order', async () => {
+    const { fake, call } = await setup((f) => (f.reviews = [older.review]));
+    const tied = failed({ ran_at: older.run.ran_at });
+    for (const runs of [[tied, older.run], [older.run, tied]]) {
+      fake.runs = runs;
+      expect((await call('get_findings', ARGS)).json).not.toHaveProperty('last_run');
+    }
+  });
+
+  it('is compared with the start of the run of the review, not with the end', async () => {
+    const { call } = await setup((f) => {
+      f.runs = [failed({ ran_at: at(5) }), older.run];
+      f.reviews = [review({ created_at: at(9) })]; // a slow run that outlived the failed one
+    });
+    expect((await call('get_findings', ARGS)).json.last_run.run_id).toBe(uuid(2));
+  });
+
+  it.each([
+    ['after', at(5), true],
+    ['before', '2026-12-01T09:00:00.000Z', false],
+  ])('is compared with created_at of a seeded review (%s it)', async (_, ran_at, shown) => {
+    const { call } = await setup((f) => {
+      f.runs = [failed({ ran_at })];
+      f.reviews = [review({ run_id: null, created_at: at(1) })];
+    });
+    const out = await call('get_findings', ARGS);
+    expect(out.json.status).toBe('done');
+    expect('last_run' in out.json).toBe(shown);
+  });
+
+  it('follows the agent filter', async () => {
+    const { call } = await setup((f) => {
+      f.runs = [failed({ agent_id: OTHER_AGENT_ID, agent_name: 'Style Reviewer' }), older.run];
+      f.reviews = [older.review];
+    });
+    const all = await call('get_findings', ARGS);
+    expect(all.json.last_run.agent).toBe('Style Reviewer');
+
+    const security = await call('get_findings', { ...ARGS, agent: 'Security Reviewer' });
+    expect(security.json.status).toBe('done');
+    expect(security.json).not.toHaveProperty('last_run');
+
+    const style = await call('get_findings', { ...ARGS, agent: 'Style Reviewer' });
+    expect(style.json).toMatchObject({ status: 'not_reviewed', last_run: { run_id: uuid(2) } });
+    expect(style.json.message).toContain('by Style Reviewer');
+  });
+
+  it('is shown next to a run in progress, but "running" wins when there is no review', async () => {
+    const pending = run({ run_id: uuid(3), status: 'running', ran_at: at(8) });
+    const { fake, call } = await setup((f) => {
+      f.runs = [pending, failed(), older.run];
+      f.reviews = [older.review];
+    });
+    expect((await call('get_findings', ARGS)).json).toMatchObject({
+      status: 'done',
+      run_id: uuid(1),
+      pending_run_id: uuid(3),
+      last_run: { run_id: uuid(2) },
+    });
+    fake.runs = [pending, failed()];
+    fake.reviews = [];
+    expect((await call('get_findings', ARGS)).json).toMatchObject({ status: 'running', run_id: uuid(3) });
   });
 });
 
@@ -365,6 +489,7 @@ describe('PR lookup', () => {
     ['get_findings', { ...ARGS, run_id: 'abc' }],
     ['get_findings', { ...ARGS, limit: 51 }],
     ['get_conventions', { repo: REPO, limit: 101 }],
+    ['get_blast_radius', { ...ARGS, limit: 51 }],
     ['run_agent_on_pr', { ...ARGS }],
   ])('rejects invalid arguments of %s before any request: %j', async (tool, args) => {
     const { fake, call } = await setup();
@@ -403,12 +528,111 @@ describe('get_conventions', () => {
 });
 
 describe('get_blast_radius', () => {
-  it('is an error that says the impact is unknown, without any API call', async () => {
+  it('refreshes the changed files, then reads the map, with GET requests only', async () => {
     const { fake, call } = await setup();
     const out = await call('get_blast_radius', ARGS);
+    expect(out.isError).toBe(false);
+    expect(out.json).toMatchObject({ status: 'ready', pr: LABEL, totals: fake.blast.totals });
+    expect(fake.log.map((r) => `${r.method} ${r.path}`)).toEqual([
+      'GET /repos',
+      `GET /repos/${REPO_ID}/pulls`,
+      `GET /pulls/${PR_ID}`,
+      `GET /pulls/${PR_ID}/blast`,
+    ]);
+  });
+
+  it('shows 10 symbols by default and as many as asked', async () => {
+    const { call } = await setup((f) => {
+      const [first] = f.blast.downstream;
+      f.blast = blast({ downstream: Array.from({ length: 60 }, (_, i) => ({ ...first!, symbol: `s${i}` })) });
+    });
+    const byDefault = await call('get_blast_radius', ARGS);
+    expect(byDefault.json.symbols).toHaveLength(10);
+    expect(byDefault.json.omitted_symbols).toBe(50);
+    expect((await call('get_blast_radius', { ...ARGS, limit: 50 })).json.symbols).toHaveLength(50);
+  });
+
+  it.each([
+    ['partial', () => blast({ degraded: true, reason: 'index_partial' })],
+    ['no_index', () => blastWithoutIndex('no_data')],
+    ['no_files', () => blast({ changed_symbols: [], downstream: [], changed_files: 0, totals: null })],
+  ])('reports "%s" as a result, not as an error', async (status, map) => {
+    const { call } = await setup((f) => (f.blast = map()));
+    const out = await call('get_blast_radius', ARGS);
+    expect(out.isError).toBe(false);
+    expect(out.json.status).toBe(status);
+    if (status !== 'partial') expect(out.json.message).toContain('unknown');
+  });
+
+  it('explains an unknown PR', async () => {
+    const { fake, call } = await setup();
+    const out = await call('get_blast_radius', { repo: REPO, pr: 999 });
     expect(out.isError).toBe(true);
-    expect(out.json.status).toBe('not_implemented');
-    expect(out.json.message).toContain("NOT a 'no impact' result");
+    expect(out.json.message).toContain(`gh pr list --repo ${REPO} --state all`);
+    expect(fake.count(`GET /pulls/${PR_ID}/blast`)).toBe(0);
+  });
+
+  it.each(['', '/blast'])('resolves the PR again after a 404 from /pulls/:id%s', async (suffix) => {
+    const { fake, call } = await setup();
+    await call('get_blast_radius', ARGS);
+    fake.pulls = [pull({ id: uuid(77) })];
+    fake.override(`GET /pulls/${PR_ID}${suffix}`, () => apiError(404, 'Pull request not found'));
+    expect((await call('get_blast_radius', ARGS)).isError).toBe(true);
+    expect((await call('get_blast_radius', ARGS)).json.status).toBe('ready');
+    expect(fake.count(`GET /pulls/${uuid(77)}/blast`)).toBe(1);
+  });
+});
+
+describe('strict arguments', () => {
+  it.each([
+    ['list_agents', {}],
+    ['run_agent_on_pr', { ...ARGS, agent: 'Security Reviewer' }],
+    ['get_findings', ARGS],
+    ['get_conventions', { repo: REPO }],
+    ['get_blast_radius', ARGS],
+  ])('%s rejects an unknown key by name before any request, and works without it', async (tool, args) => {
+    const { fake, call } = await setup();
+    const out = await call(tool, { ...args, runid: 'x' });
+    expect(out.isError).toBe(true);
+    expect(out.text).toContain("'runid'");
     expect(fake.log).toHaveLength(0);
+
+    expect((await call(tool, args)).isError).toBe(false);
+  });
+
+  it('tells the client which keys are allowed', async () => {
+    const { client } = await setup();
+    for (const { inputSchema } of (await client.listTools()).tools) {
+      expect(inputSchema).toMatchObject({ type: 'object', additionalProperties: false });
+    }
+  });
+
+  it('accepts list_agents without an arguments field', async () => {
+    const { client } = await setup();
+    expect((await client.callTool({ name: 'list_agents' })).isError).toBeFalsy();
+  });
+
+  it('still applies the defaults of omitted arguments', async () => {
+    const { call } = await setup((f) => {
+      f.reviews = [
+        review({
+          run_id: null,
+          findings: Array.from({ length: 12 }, () => finding({ severity: 'SUGGESTION' })),
+        }),
+      ];
+      f.conventions = {
+        items: [
+          ...Array.from({ length: 35 }, () => convention()),
+          convention({ accepted: false, status: 'pending' }),
+        ],
+        last_scan_at: '2026-12-01T00:00:00.000Z',
+      };
+    });
+    const findings = (await call('get_findings', ARGS)).json;
+    expect(findings.findings).toHaveLength(10); // limit, min_severity
+    expect(findings.findings[0]).not.toHaveProperty('confidence'); // detail
+    const conventions = (await call('get_conventions', { repo: REPO })).json;
+    expect(conventions.conventions).toHaveLength(30); // limit
+    expect(conventions.omitted).toBe(5); // status
   });
 });

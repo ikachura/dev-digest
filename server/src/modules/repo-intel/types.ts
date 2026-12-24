@@ -50,8 +50,9 @@ export interface IndexState extends IndexResult {
 }
 
 // ---------------------------------------------------------------------------
-// Blast radius (facade method `getBlastRadius`). Adopted by blast/service.ts in
-// T2; in T1 the facade returns a degraded best-effort over container.codeIndex.
+// Blast radius (facade method `getBlastRadius`), consumed by modules/blast.
+// Served from the persistent index; without one, a degraded best-effort over
+// container.codeIndex (or an empty result when `indexOnly` is set).
 // ---------------------------------------------------------------------------
 
 export interface BlastChangedSymbol {
@@ -71,17 +72,43 @@ export interface BlastCallerRow {
   rank: number;
 }
 
+/**
+ * Uncapped caller numbers of one changed symbol. Kept as an ARRAY row, never a
+ * plain object keyed by name: symbols can be called `constructor`/`__proto__`.
+ */
+export interface BlastSymbolStats {
+  viaSymbol: string;
+  /** Callers before the `MAX_CALLERS_PER_SYMBOL` cap. */
+  callersTotal: number;
+  /** ALL files with a caller, including the ones whose rows were capped. */
+  callerFiles: string[];
+}
+
+export interface BlastOptions {
+  /**
+   * Read the persistent index or nothing: without a usable index return an empty
+   * degraded result instead of searching the clone.
+   */
+  indexOnly?: boolean;
+}
+
 export interface BlastResult {
   changedSymbols: BlastChangedSymbol[];
+  /** Rank desc, then file and line; at most `MAX_CALLERS_PER_SYMBOL` per `viaSymbol`. */
   callers: BlastCallerRow[];
   /** "METHOD /path" (via extractEndpoints / file_facts) — flat union. */
   impactedEndpoints: string[];
   /**
    * Per-caller-file precomputed facts, so consumers (blast) can attribute
    * endpoints/crons to the changed symbol whose callers live in that file.
-   * Present on the persistent (non-degraded) path; absent otherwise.
+   * Present on the persistent path; absent otherwise. Covers capped callers too.
    */
   factsByFile?: Record<string, { endpoints: string[]; crons: string[] }>;
+  /** Per changed symbol with callers; persistent path only. */
+  symbolStats?: BlastSymbolStats[];
+  /** Commit the rows belong to; persistent path only, absent when unknown. */
+  indexedSha?: string;
+  /** With reason `index_partial` the data is real but may miss callers. */
   degraded?: boolean;
   reason?: DegradedReason;
 }
@@ -144,7 +171,11 @@ export interface RepoIntel {
   getIndexState(repoId: string): Promise<IndexState>;
 
   // --- Reads --------------------------------------------------------------
-  getBlastRadius(repoId: string, changedFiles: string[]): Promise<BlastResult>;
+  getBlastRadius(
+    repoId: string,
+    changedFiles: string[],
+    opts?: BlastOptions,
+  ): Promise<BlastResult>;
   getRepoMap(repoId: string, tokenBudget?: number): Promise<RepoMapResult>;
   getFileRank(repoId: string, paths: string[]): Promise<FileRankRow[]>;
   getSymbolsInFiles(repoId: string, paths: string[]): Promise<SymbolRow[]>;

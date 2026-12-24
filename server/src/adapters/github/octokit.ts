@@ -1,6 +1,7 @@
 import { Octokit } from 'octokit';
 import type {
   GitHubClient,
+  MergedPulls,
   RepoRef,
   PrMeta,
   PrDetail,
@@ -13,6 +14,7 @@ import type {
   IssueMeta,
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
+import { fetchMergedPulls } from './merged-pulls.js';
 
 const TIMEOUT = 30_000;
 /** getFileContent refuses files above this size (bytes). */
@@ -67,6 +69,18 @@ export class OctokitGitHubClient implements GitHubClient {
         TIMEOUT,
       ),
     );
+  }
+
+  async listMergedPulls(
+    repo: RepoRef,
+    opts: { relativeTo: number; limit: number },
+  ): Promise<MergedPulls> {
+    // One deadline for all requests. Octokit retries 5xx and waits out rate limits by
+    // itself; the signal keeps a request it delayed past the deadline from being sent.
+    const signal = AbortSignal.timeout(TIMEOUT);
+    const graphql = <T>(query: string, vars: Record<string, unknown>) =>
+      this.octokit.graphql<T>(query, { ...vars, request: { signal } });
+    return withTimeout(fetchMergedPulls(graphql, repo, opts), TIMEOUT);
   }
 
   async getPullRequest(repo: RepoRef, n: number): Promise<PrDetail> {

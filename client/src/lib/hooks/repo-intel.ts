@@ -23,27 +23,47 @@ export interface RepoIntelState {
   reason?: string;
 }
 
+/** Body of the 202: `degraded: true` means the job was NOT enqueued, so no new
+    index row will ever appear — callers must treat it as a failed start. */
+export interface ResyncResponse {
+  status: string;
+  jobId?: string;
+  degraded?: boolean;
+  reason?: string;
+}
+
+/** Query key of a repo's index state. */
+export const repoIntelStateKey = (repoId: string) => ["repo-intel-state", repoId] as const;
+
+/** One read of the index state outside React (the index-rebuild loop outlives
+    the card that started it). */
+export function fetchRepoIntelState(repoId: string) {
+  return api.get<RepoIntelState>(`/repos/${repoId}/index-state`);
+}
+
 /** GET /repos/:id/index-state → current repo-intel index state.
     While `poll` is true, refetch on an interval so a running resync's result
-    becomes visible. The caller (ProjectContextView) owns when to stop polling
+    becomes visible. The caller owns when to stop polling
     (the status enum is terminal-only, so completion is detected by watching
-    `lastIndexedSha`/`updatedAt` advance, not by status). */
+    `updatedAt` advance, not by status). */
 export function useRepoIntelStatus(repoId: string | null | undefined, poll = false) {
   return useQuery({
-    queryKey: ["repo-intel-state", repoId],
-    queryFn: () => api.get<RepoIntelState>(`/repos/${repoId}/index-state`),
+    queryKey: repoIntelStateKey(repoId ?? ""),
+    queryFn: () => fetchRepoIntelState(repoId!),
     enabled: !!repoId,
     refetchInterval: poll ? 1500 : false,
   });
 }
 
-/** POST /repos/:id/resync → fetch latest + incremental reindex (resync, not re-clone). */
+/** POST /repos/:id/resync → fetch latest + reindex (incremental, or full when the index is not `full`) (resync, not re-clone). */
 export function useResyncRepoIntel(repoId: string | null | undefined) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api.post<{ status: string }>(`/repos/${repoId}/resync`),
+    mutationFn: () => api.post<ResyncResponse>(`/repos/${repoId}/resync`),
+    // The card shows its own "Could not start the rebuild."
+    meta: { skipGlobalErrorToast: true },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["repo-intel-state", repoId] });
+      qc.invalidateQueries({ queryKey: repoIntelStateKey(repoId ?? "") });
     },
   });
 }

@@ -38,6 +38,7 @@ const tools: { name: string; args: Record<string, unknown> }[] = [
   { name: 'list_agents', args: {} },
   { name: 'get_findings', args: { repo, pr } },
   { name: 'get_conventions', args: { repo } },
+  { name: 'get_blast_radius', args: { repo, pr } },
 ];
 
 const table: Record<string, string | number>[] = [];

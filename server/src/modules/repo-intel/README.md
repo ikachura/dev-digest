@@ -27,8 +27,21 @@ flowchart LR
 ```
 
 Full vs incremental indexing lives in `pipeline/{full,incremental}.ts`; an
-unindexed or partially-indexed repo degrades gracefully (the facade returns empty
-results rather than throwing).
+unindexed or partially-indexed repo degrades gracefully (the facade does not throw;
+see `types.ts` for what each method returns).
+
+## Index runs
+
+- **One run per repo at a time**, across the whole process (`runExclusive` in `service.ts`).
+  A request queues behind a run that has started, and joins a run of the same kind (full,
+  refresh, resync) that is still waiting.
+- **Resync** fetches the default branch, then runs a full index if the stored state is not
+  `full`, otherwise an incremental one. An incremental pass over an unchanged commit could not
+  repair a partial index.
+- **A full index marks a `full` state row `partial` before it deletes the old rows**, leaving
+  `updated_at` unchanged, so an interrupted run stays visible and repairable.
+- **A failed job** is logged and stored in the `jobs` row; it no longer ends up as an unhandled
+  rejection (`platform/jobs.ts`).
 
 ## Facade (`repoIntel.*`)
 
@@ -38,16 +51,32 @@ touch the pipeline internals:
 - `getRepoMap(repoId)` → the cached repo skeleton (fed into the **review prompt**).
 - `getFileRank(repoId, files)` → importance percentile per changed file.
 - `getCallerSignatures(repoId, files, limit)` → callers of changed symbols.
-- `getBlastRadius(repoId, files)` → impacted symbols / callers (used by L04).
+- `getBlastRadius(repoId, files, opts?)` → changed symbols, their callers and file facts
+  (used by [`modules/blast`](../blast/README.md), see below).
 - `getUnresolvedReferences(repoId, …)` → phantom-symbol detection (used by L06).
-- `getConventionSamples(repoId)` → top-ranked files for convention extraction (L02).
+- `getConventionSamples(repoId, n)` → top-ranked files for convention extraction (L02).
 
-In the starter, only `getRepoMap` / `getFileRank` / `getCallerSignatures` are
-wired — into `modules/reviews/run-executor.ts`, which adds the repo map and a
-high-blast-radius note to the prompt. Toggled by `REPO_INTEL_ENABLED` (global)
-and a per-agent `repo_intel` flag.
+`getRepoMap` / `getFileRank` / `getCallerSignatures` feed `modules/reviews/run-executor.ts`,
+which adds the repo map and a high-blast-radius note to the prompt (toggled by
+`REPO_INTEL_ENABLED` globally and a per-agent `repo_intel` flag). `getConventionSamples` is used
+by `modules/conventions`, `getBlastRadius` by `modules/blast`.
+
+### `getBlastRadius`
+
+A `full` or `partial` index is read from Postgres only:
+
+- Callers are capped at `MAX_CALLERS_PER_SYMBOL` (20) **per changed symbol**, after the rank sort.
+- `symbolStats` holds, per symbol with callers, the uncapped `callersTotal` and all `callerFiles`.
+- `factsByFile` covers every caller file; `indexedSha` is the indexed commit.
+- A partial index returns data with `degraded: true`, `reason: 'index_partial'`.
+
+Without a usable index the result is `degraded`, with `reason` `flag_off` when the flag is off,
+otherwise the state's own reason (`index_failed` by default for a degraded or failed row), or
+`no_data` when there is no row. With `{ indexOnly: true }` (what blast passes) the result is then
+empty and the clone is not read. Without it, the facade searches the clone per symbol, with no
+rank and no known commit.
 
 ## Routes
 
 - `GET /repos/:id/index-state` — index status (drives the **Indexed** badge).
-- `POST /repos/:id/resync` — enqueue a re-index.
+- `POST /repos/:id/resync` — enqueue a resync (202).

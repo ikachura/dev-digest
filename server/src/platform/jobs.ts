@@ -23,7 +23,10 @@ export interface JobRunnerOptions {
 
 export interface EnqueuedJob {
   id: string;
-  /** Resolves when the job finishes (or rejects if it ultimately fails). */
+  /**
+   * Resolves when the job finishes (or rejects if it ultimately fails). Safe to
+   * ignore: the failure is already logged and stored in the `jobs` row.
+   */
   done: Promise<void>;
 }
 
@@ -96,6 +99,11 @@ export class JobRunner {
         throw err;
       }
     }) as Promise<void>;
+    // Most callers keep only the id. Without a handler here a failed job would be
+    // an unhandled rejection, which ends the process. `done` itself still rejects.
+    done.catch((err: unknown) => {
+      console.error(`[jobs] ${kind} job ${jobId} failed:`, err);
+    });
 
     return { id: jobId, done };
   }

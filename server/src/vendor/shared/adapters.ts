@@ -144,8 +144,38 @@ export interface CommitFilesPayload {
   files: CommitFile[];
 }
 
+/** A merged pull request with the paths it changed. */
+export interface MergedPull {
+  number: number;
+  title: string;
+  author: string;
+  merged_at: string;
+  files: string[];
+}
+
+export interface MergedPulls {
+  /** Newest first. */
+  pulls: MergedPull[];
+  /** More merged pull requests exist, or some file lists were cut. */
+  truncated: boolean;
+  /** The `relativeTo` pull request itself. */
+  current: {
+    /** When it was merged or closed; null while it is open. */
+    closed_at: string | null;
+    files: string[];
+  };
+}
+
 export interface GitHubClient {
   listPullRequests(repo: RepoRef): Promise<PrMeta[]>;
+  /**
+   * The `limit` (max 100) most recently opened merged pull requests with their changed
+   * paths, plus the paths of `relativeTo` to compare them with.
+   */
+  listMergedPulls(
+    repo: RepoRef,
+    opts: { relativeTo: number; limit: number },
+  ): Promise<MergedPulls>;
   getPullRequest(repo: RepoRef, n: number): Promise<PrDetail>;
   postReview(repo: RepoRef, n: number, review: GitHubReviewPayload): Promise<{ id: string }>;
   /** List inline review comments on a PR (for the "Files changed" tab). */

@@ -48,6 +48,9 @@ function makeRepoStub(opts: {
   const stub = {
     getRepoBasics: async () => opts.basics,
     tryGetIndexState: async () => state,
+    markIndexIncomplete: async () => {
+      if (state?.status === 'full') state = { ...state, status: 'partial' };
+    },
     deleteAllForRepo: async () => {
       symbols.length = 0;
       references.length = 0;

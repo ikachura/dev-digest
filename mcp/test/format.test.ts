@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type {
   AgentInfo,
+  BlastInfo,
   ConventionItem,
   FindingInfo,
   ReviewInfo,
@@ -10,7 +11,7 @@ import {
   MAX_RESULT_CHARS,
   clean,
   formatAgents,
-  formatBlastRadiusStub,
+  formatBlastRadius,
   formatConventions,
   formatError,
   formatNotReviewed,
@@ -21,6 +22,7 @@ import {
   truncate,
   type FindingsOptions,
 } from '../src/format.js';
+import { blast, blastWithoutIndex } from './helpers/fake-api.js';
 
 const PR = 'acme/payments-api#482';
 
@@ -272,6 +274,18 @@ describe('other review states', () => {
     expect(formatNotReviewed(PR)).toContain('Use run_agent_on_pr');
   });
 
+  it('names the failed run instead of advising to start another one', () => {
+    const failed: RunInfo = { ...RUN, run_id: 'r2', status: 'failed', error: 'bad\x1b[31m key' };
+    const text = formatNotReviewed(PR, undefined, failed);
+    expect(text).not.toContain('run_agent_on_pr');
+    expect(JSON.parse(text).last_run).toEqual({
+      run_id: 'r2',
+      agent: 'Security Reviewer',
+      status: 'failed',
+      reason: 'bad key',
+    });
+  });
+
   it('explains a failed run without a recorded reason and caps a long one', () => {
     expect(runErrorText(null)).toBe('no reason recorded; the API may have restarted');
     expect(runErrorText('\u200b ')).toBe('no reason recorded; the API may have restarted');
@@ -343,13 +357,182 @@ describe('formatConventions', () => {
   });
 });
 
-describe('stub and errors', () => {
-  it('says that the impact is unknown', () => {
-    const out = JSON.parse(formatBlastRadiusStub());
-    expect(out.status).toBe('not_implemented');
-    expect(out.message).toContain("NOT a 'no impact' result");
+describe('formatBlastRadius', () => {
+  const json = (data: BlastInfo, limit = 10) => JSON.parse(formatBlastRadius(PR, data, { limit }));
+  const caller = (i: number) => ({ name: `fn${i}`, file: `src/c${i}.ts`, line: i + 1 });
+  const impact = (over: Partial<BlastInfo['downstream'][number]> = {}): BlastInfo['downstream'][number] => ({
+    symbol: 'target',
+    callers: [caller(0)],
+    callers_total: 1,
+    endpoints_affected: [],
+    crons_affected: [],
+    ...over,
   });
 
+  it('returns the documented shape', () => {
+    expect(json(blast(), 1)).toEqual({
+      status: 'ready',
+      pr: PR,
+      summary: '3 symbols changed, 3 callers, 2 endpoints, 1 cron.',
+      totals: { symbols: 3, callers: 3, endpoints: 2, crons: 1 },
+      indexed_sha: '720e62c0000000000000000000000000000000aa',
+      note:
+        'Direct callers on the default branch at indexed_sha, not on the PR head. ' +
+        'Static analysis: a missing caller is not proof of no impact.',
+      symbols: [
+        {
+          symbol: 'rateLimit',
+          files: ['src/middleware/ratelimit.ts'],
+          callers_total: 2,
+          callers: ['src/api/public/index.ts:23 (publicRouter)', 'src/api/users.ts:14 (usersRouter)'],
+          endpoints: ['GET /public/status', 'GET /users'],
+        },
+      ],
+      omitted_symbols: 1,
+      without_callers: ['RateLimitOptions'],
+      without_callers_total: 1,
+    });
+  });
+
+  it('keeps crons apart from endpoints', () => {
+    const [, buildKey] = json(blast()).symbols;
+    expect(buildKey.crons).toEqual(['0 3 * * *']);
+    expect(buildKey).not.toHaveProperty('endpoints');
+  });
+
+  it('returns the data of a partial index together with the reason', () => {
+    const out = json(blast({ degraded: true, reason: 'index_partial' }));
+    expect(out).toMatchObject({ status: 'partial', reason: 'index_partial' });
+    expect(out.symbols).toHaveLength(2);
+  });
+
+  it.each([
+    ['no_data', 'not indexed'],
+    ['index_failed', 'last indexing run failed'],
+    ['flag_off', 'REPO_INTEL_ENABLED'],
+    ['repo_too_large', 'too large'],
+  ] as const)('without an index (%s) the impact is unknown, with no zeros to misread', (reason, help) => {
+    const out = json(blastWithoutIndex(reason));
+    expect(out).toMatchObject({ status: 'no_index', reason, pr: PR, totals: null });
+    expect(out.message).toContain("Impact is unknown, NOT 'no impact'");
+    expect(out.message).toContain(help);
+    expect(out).not.toHaveProperty('symbols');
+  });
+
+  it('without changed files the impact is unknown too', () => {
+    const out = json(blast({ changed_symbols: [], downstream: [], changed_files: 0, totals: null }));
+    expect(out).toMatchObject({ status: 'no_files', pr: PR, totals: null });
+    expect(out.message).toContain("Impact is unknown, NOT 'no impact'");
+    expect(out.message).toContain('GitHub token');
+    expect(out).not.toHaveProperty('symbols');
+  });
+
+  it('explains zeros when no changed file has an indexed symbol', () => {
+    const totals = { symbols: 0, callers: 0, endpoints: 0, crons: 0 };
+    const out = json(blast({ changed_symbols: [], downstream: [], totals }));
+    expect(out).toMatchObject({ status: 'ready', totals, symbols: [] });
+    expect(out.message).toContain("NOT a 'no impact' result");
+    expect(json(blast())).not.toHaveProperty('message');
+  });
+
+  it('caps callers, facts, files and names, and says how much is missing', () => {
+    const names = (n: number, prefix: string) => Array.from({ length: n }, (_, i) => `${prefix}${i}`);
+    const out = json(
+      blast({
+        changed_symbols: [
+          ...names(7, 'src/t').map((file) => ({ name: 'target', file, kind: 'function' })),
+          ...names(30, 'lonely').map((name) => ({ name, file: 'src/l.ts', kind: 'const' })),
+        ],
+        downstream: [
+          impact({
+            callers: Array.from({ length: 25 }, (_, i) => caller(i)),
+            callers_total: 40,
+            endpoints_affected: names(23, 'GET /e'),
+            crons_affected: names(21, 'job'),
+          }),
+        ],
+      }),
+    );
+    const [symbol] = out.symbols;
+    expect(symbol.callers).toHaveLength(20);
+    expect(symbol.callers_total).toBe(40);
+    expect(symbol.files).toHaveLength(5);
+    expect(symbol.omitted_files).toBe(2);
+    expect(symbol.endpoints).toHaveLength(20);
+    expect(symbol.omitted_endpoints).toBe(3);
+    expect(symbol.crons).toHaveLength(20);
+    expect(symbol.omitted_crons).toBe(1);
+    expect(out.without_callers).toHaveLength(20);
+    expect(out.without_callers_total).toBe(30);
+  });
+
+  it('counts declarations without callers, but lists each name once', () => {
+    const symbol = (file: string) => ({ name: 'orphan', file, kind: 'function' });
+    const out = json(blast({ changed_symbols: [symbol('a.ts'), symbol('b.ts')], downstream: [] }));
+    expect(out.without_callers).toEqual(['orphan']);
+    expect(out.without_callers_total).toBe(2);
+  });
+
+  it('handles symbols named like object members', () => {
+    const out = json(
+      blast({
+        changed_symbols: ['constructor', '__proto__'].map((name) => ({ name, file: 'src/a.ts', kind: 'method' })),
+        downstream: [impact({ symbol: 'constructor' })],
+      }),
+    );
+    expect(out.symbols[0]).toMatchObject({ symbol: 'constructor', files: ['src/a.ts'] });
+    expect(out.without_callers).toEqual(['__proto__']);
+  });
+
+  it('keeps 50 large symbols within the size limit and counts the dropped ones', () => {
+    const downstream = Array.from({ length: 60 }, (_, i) =>
+      impact({
+        symbol: `s${i}`,
+        callers: Array.from({ length: 20 }, (_, n) => ({ name: 'n'.repeat(500), file: 'p'.repeat(500), line: n })),
+        endpoints_affected: Array.from({ length: 30 }, () => `GET /${'e'.repeat(500)}`),
+      }),
+    );
+    const text = formatBlastRadius(PR, blast({ downstream }), { limit: 50 });
+    expect(text.length).toBeLessThanOrEqual(MAX_RESULT_CHARS);
+    const out = JSON.parse(text);
+    expect(out.symbols.length).toBeGreaterThan(0);
+    expect(out.symbols[0].symbol).toBe('s0');
+    expect(out.symbols.length + out.omitted_symbols).toBe(60);
+  });
+
+  it('sanitises every string', () => {
+    const evil = 'x\x1b[31m\u202e\u200by';
+    const text = formatBlastRadius(
+      PR,
+      blast({
+        changed_symbols: [
+          { name: evil, file: evil, kind: evil },
+          { name: `${evil}2`, file: evil, kind: evil },
+        ],
+        downstream: [
+          impact({
+            symbol: evil,
+            callers: [{ name: evil, file: evil, line: 1 }],
+            endpoints_affected: [evil],
+            crons_affected: [evil],
+          }),
+        ],
+        summary: evil,
+        indexed_sha: evil,
+      }),
+      { limit: 10 },
+    );
+    expect(text).not.toMatch(/\\u001b|[\u001b\u202e\u200b]/);
+    expect(JSON.parse(text)).toMatchObject({
+      summary: 'xy',
+      indexed_sha: 'xy',
+      symbols: [{ symbol: 'xy', files: ['xy'], callers: ['xy:1 (xy)'], endpoints: ['xy'], crons: ['xy'] }],
+      without_callers: ['xy2'],
+    });
+  });
+});
+
+describe('errors', () => {
   it('returns errors as sanitised JSON with the run id when there is one', () => {
     expect(JSON.parse(formatError('bad\x1b[31m\nthing', { status: 'failed', runId: 'r1' }))).toEqual({
       status: 'failed',
