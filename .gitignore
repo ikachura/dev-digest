@@ -27,3 +27,6 @@ test-results/
 # Agent local notes (per machine; CLAUDE.local.md imports AGENTS.local.md)
 CLAUDE.local.md
 AGENTS.local.md
+
+# Homework demo videos and their sources (local only)
+demo-video/
