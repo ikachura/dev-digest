@@ -38,6 +38,7 @@ actually does, in the place a reader of this repo will look for it.
 | New UI route → API calls | `client/README.md` → "UI route map" |
 | Client feature notes | `client/src/**/<feature>/README.md` (frontend-architecture "Feature notes") |
 | Engine pipeline / public API | `reviewer-core/README.md` → "Pipeline" / "Public API" |
+| MCP server: tools, setup, env vars, limits | `mcp/README.md` |
 | New e2e flow | `e2e/README.md` → "Coverage (typological, not exhaustive)" |
 | Test suite or convention change | `TESTING.md` → "Suite map" / "Conventions"; `README.md` → "Testing & CI" |
 | Course / demo material | `docs/<task>/README.md` with an index table (pattern: `docs/lab-l02/README.md`) |

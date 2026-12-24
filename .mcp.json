@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "devdigest": {
+      "command": "${DEVDIGEST_NODE:-node}",
+      "args": ["${CLAUDE_PROJECT_DIR:-.}/mcp/bin/devdigest-mcp.mjs"],
+      "env": {
+        "DEVDIGEST_API_URL": "${DEVDIGEST_API_URL:-http://127.0.0.1:3001}",
+        "DEVDIGEST_MCP_MAX_RUNS": "${DEVDIGEST_MCP_MAX_RUNS:-10}",
+        "DEVDIGEST_MCP_RUN_TIMEOUT_SEC": "${DEVDIGEST_MCP_RUN_TIMEOUT_SEC:-600}"
+      },
+      "timeout": 900000
+    }
+  }
+}

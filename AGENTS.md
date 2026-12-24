@@ -22,7 +22,7 @@ Starter template: roadmap milestones M1–M8 add features back (see README.md).
     scores them on weighted criteria and recommends one (Best-of-N) for the planner.
   - `planner` — read-only; turns a request/spec into a plan of work units with disjoint
     file ownership, grouped into waves. Save its plan into `specs/` before implementing.
-  - `implementer-backend` (server/, reviewer-core/, contracts; preloads onion, fastify,
+  - `implementer-backend` (server/, reviewer-core/, mcp/, contracts; preloads onion, fastify,
     drizzle) and `implementer-frontend` (client/; preloads frontend-architecture, react,
     next, RTL) — one work unit per instance, edit only owned files, verify with
     typecheck/tests, never commit. Run a wave's units in parallel in this checkout
@@ -49,7 +49,7 @@ Starter template: roadmap milestones M1–M8 add features back (see README.md).
 ## Stack
 Node 22+ · TypeScript 5 (ESM) · Fastify 5 · Drizzle ORM + postgres-js ·
 Postgres 16 + pgvector (Docker) · Next.js 15 / React 19 · TanStack Query ·
-Zod 3 · Vitest 2. pnpm for `server/` + `client/`, npm for `reviewer-core/` + `e2e/`.
+Zod 3 · Vitest 2. pnpm for `server/` + `client/`, npm for `reviewer-core/`, `mcp/` + `e2e/`.
 
 ## Commands
 - Whole stack: `./scripts/dev.sh` (`--no-seed` · `--no-client` · `--db-only`)
@@ -61,6 +61,7 @@ Zod 3 · Vitest 2. pnpm for `server/` + `client/`, npm for `reviewer-core/` + `e
 - `server/` — Fastify API, DB, adapters, repo-intel indexer → server/AGENTS.md
 - `client/` — Next.js studio UI → client/AGENTS.md
 - `reviewer-core/` — pure engine: diff → prompt → LLM → grounded findings → reviewer-core/AGENTS.md
+- `mcp/` — local stdio MCP server, HTTP client of the API (not started by dev.sh) → mcp/AGENTS.md
 - `e2e/` — deterministic browser flows on seeded data → e2e/AGENTS.md
 - `docs/agent-prompts/` — reviewer system prompts (human-readable originals)
 - `specs/` — feature specs, one file per feature (cross-package)
@@ -71,7 +72,7 @@ Zod 3 · Vitest 2. pnpm for `server/` + `client/`, npm for `reviewer-core/` + `e
   through tsconfig path aliases, not published modules.
 - Zod contracts (`@devdigest/shared`): `server/src/vendor/shared` is canonical;
   `client/src/vendor/shared` is a COPY — a contract change must land in both.
-  reviewer-core imports the server copy.
+  reviewer-core and mcp import the server copy.
 - A feature starts from a spec in `specs/`.
 - Before opening a PR (`gh pr create`) the user runs `/pr-self-review` (manual-only skill)
   on all open changes and its blockers get fixed; Claude Code enforces this with a

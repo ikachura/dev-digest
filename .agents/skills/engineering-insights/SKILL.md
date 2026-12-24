@@ -5,7 +5,8 @@ description: Records non-obvious engineering insights into the INSIGHTS.md of th
 
 1. Pick the file by the paths you touched: `client/` → `client/INSIGHTS.md`;
    `server/src/modules/repo-intel/` → its `INSIGHTS.md`; other `server/` → `server/INSIGHTS.md`;
-   `reviewer-core/` → `reviewer-core/INSIGHTS.md`; `e2e/` → `e2e/INSIGHTS.md`.
+   `reviewer-core/` → `reviewer-core/INSIGHTS.md`; `e2e/` → `e2e/INSIGHTS.md`;
+   `mcp/` → `mcp/INSIGHTS.md`.
 2. Record only what a reader of the code would NOT know. Each entry must be actionable
    cold: what to do, where (`file:line`), and why. "Be careful with async" is noise.
 3. ALWAYS read the whole target file before writing. If the insight (or the same idea in

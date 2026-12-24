@@ -15,6 +15,7 @@ aliases, not published modules):
 | `client/`        | `@devdigest/web`            | Next.js 15 web app (the studio)                       | 3000 |
 | `reviewer-core/` | `@devdigest/reviewer-core`  | Pure review engine: diff → prompt → LLM → findings    | —    |
 | `e2e/`           | `@devdigest/e2e`            | Deterministic browser e2e (agent-browser)             | —    |
+| `mcp/`           | `@devdigest/mcp`            | Local stdio MCP server, HTTP client of the API        | —    |
 | `server/src/vendor/shared` | `@devdigest/shared` | Zod contracts shared across every package             | —    |
 
 `repo-intel` (the codebase indexer that powers the **Indexed** badge and feeds
@@ -32,7 +33,11 @@ flowchart LR
     PG[("Postgres<br/>pgvector")]
     WEB -->|"REST /repos /pulls /agents /runs …"| API
     API --> PG
+    MCP["mcp/<br/>MCP server"]
+    MCP -->|"REST (loopback)"| API
   end
+
+  MCPC["MCP client<br/>Claude Code · Inspector"] -->|"stdio"| MCP
 
   CLONE["git clone (add repo)"] --> INDEX["repo-intel<br/>index symbols + import graph<br/>→ repo map"]
   API --> CLONE
@@ -47,6 +52,7 @@ flowchart LR
   SHARED -.->|"one schema, every package"| WEB
   SHARED -.-> API
   SHARED -.-> ENGINE
+  SHARED -.-> MCP
 ```
 
 The review flow end to end: **add a repo** → server clones it and `repo-intel`
@@ -61,7 +67,8 @@ Each package has its own README with deeper diagrams:
 [`client`](client/README.md) (UI route map) ·
 [`server`](server/README.md) (API map) ·
 [`reviewer-core`](reviewer-core/README.md) (review pipeline) ·
-[`e2e`](e2e/README.md).
+[`e2e`](e2e/README.md) ·
+[`mcp`](mcp/README.md) (MCP tools).
 
 ## What works on day 1
 
@@ -74,6 +81,7 @@ Each package has its own README with deeper diagrams:
 - **Run a review** — single-pass analysis returning structured findings (severity + score), with the grounding gate and repo-map context working from the start.
 - **Smart Diff** (M3) — the Files changed tab groups files by role (core → tests → wiring → docs → boilerplate), shows review findings on their diff lines, and keeps the original GitHub order one click away ([`specs/hw03-smart-diff.md`](specs/hw03-smart-diff.md)). An existing dev DB needs `pnpm db:seed` once for the new demo PR #482 data.
 - **PR intent** (M3) — the Overview tab shows why the PR exists (intent, scope, risk areas, basis/confidence, sources incl. linked issues and plans/specs), derived by one cheap-model call and cached; every review prompt gets it as `## PR intent (derived)`.
+- **MCP server** (M4) — an MCP client can list reviewers, run one on a PR, and read findings and conventions ([`mcp/README.md`](mcp/README.md)). `scripts/dev.sh` does not start it; the client does, and the API must be running. Blast Radius is not implemented yet (its tool is a stub).
 
 ## Roadmap
 
@@ -84,7 +92,7 @@ These are intentionally **not** in the starter — each milestone adds one back:
 | M1 | Run cost badge · severity filter on findings |
 | M2 | Skills in the product · Conventions extractor |
 | M3 | Intent layer (done: Intent card + `## PR intent (derived)` prompt slot, [`specs/m3-intent-layer.md`](specs/m3-intent-layer.md)) · Smart Diff (done: [`specs/hw03-smart-diff.md`](specs/hw03-smart-diff.md)) |
-| M4 | `devdigest-mcp` server · Blast Radius (reads `repo-intel`) |
+| M4 | `devdigest-mcp` server (done: [`mcp/README.md`](mcp/README.md), [`specs/m4-mcp-server.md`](specs/m4-mcp-server.md)) · Blast Radius, reads `repo-intel` (pending, not implemented) |
 | M5 | Project Context Folder · Onboarding generator · PR Brief card |
 | M6 | Eval pipeline · Secret/Phantom gates · Plan Verifier · Export to CI |
 | M7 | Multi-agent review · Run Trace / Live Log · Persistent memory · per-agent stats |
@@ -133,6 +141,7 @@ cd ../client && pnpm install && pnpm dev               # web on :3000
 `server/`: `dev` · `build` · `db:migrate` · `db:seed` · `db:generate` · `test` · `typecheck`
 (unit/integration split: `pnpm exec vitest run --exclude '**/*.it.test.ts'` / `pnpm exec vitest run .it.test`)
 `client/`: `dev` · `build` · `start` · `test` · `typecheck`
+`mcp/` (npm): `start` · `test` · `typecheck` · `token-audit`
 
 ## Working with AI agents
 
@@ -152,6 +161,7 @@ path filter — full strategy in **[`TESTING.md`](TESTING.md)**.
 | server unit (hermetic) | `server-unit.yml` | no |
 | server integration (real Postgres) | `server-integration.yml` | yes |
 | reviewer-core (engine) | `reviewer-core.yml` | no |
+| mcp (MCP server) | `mcp.yml` | no |
 | web e2e (agent-browser, real stack) | `e2e-web.yml` | yes |
 
 Server tests split by filename: `*.it.test.ts` are DB-backed (testcontainers
