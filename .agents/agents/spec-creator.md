@@ -47,7 +47,9 @@ the module. If your research shows another one fits, do not write: say so in you
    1. **Data & loading** — where does the data come from, what happens on an error?
    2. **Display & sorting** — what is visible and in what order?
    3. **Interactions** — what can the user do?
-   4. **State & persistence** — what is stored, where and for how long?
+   4. **State & persistence** — what is stored, where and for how long? For a saved or cached result
+      made from several inputs: which version (commit, revision, time) is each input of, can one change
+      before or while the result is made, and what does the user see then?
    5. **Feedback** — how does the system report success, progress or failure?
    6. **Edge cases** — what if data is missing, too much or incomplete?
 
@@ -133,6 +135,8 @@ If you do not know the value, ask for it; do not make one up.
 - Loading, empty, error and too-much-data cases have a criterion or a Non-goal.
 - No contradictions: for each object (a file, a list, a limit, a setting) read together all criteria, edge
   cases and Non-goals that mention it, and check that they give one answer.
+- Every saved or cached result has a criterion that all its inputs are of the version it is marked with, or
+  that says what happens when they are not. "It can only be marked outdated once too often" needs proof.
 - Each criterion has one reading. If two people could test it differently, rewrite it or ask.
 - All six groups and every design element are settled or marked `[NEEDS CLARIFICATION]`.
 - No implementation plan slipped in: no work units, file lists or code.
