@@ -7,12 +7,13 @@ import { Sidebar } from "./shell";
 afterEach(cleanup);
 
 describe("sidebar nav", () => {
-  it("has a SKILLS LAB section with Skills (g s) and Agents; Pull Requests and Project Context are under WORKSPACE", () => {
+  it("has a SKILLS LAB section with Skills (g s) and Agents; Pull Requests, Onboarding Tour and Project Context are under WORKSPACE", () => {
     expect(NAV.map((g) => [g.section, g.items.map((i) => i.key)])).toEqual([
-      ["WORKSPACE", ["pulls", "context"]],
+      ["WORKSPACE", ["pulls", "onboarding-tour", "context"]],
       ["SKILLS LAB", ["skills", "agents", "conventions"]],
     ]);
-    expect(NAV[0]!.items[1]).toMatchObject({ label: "Project Context", href: "/repos/:repoId/context", icon: "Folder" });
+    expect(NAV[0]!.items[1]).toMatchObject({ label: "Onboarding Tour", href: "/repos/:repoId/onboarding" }); // SPEC-02 AC-1
+    expect(NAV[0]!.items[2]).toMatchObject({ label: "Project Context", href: "/repos/:repoId/context", icon: "Folder" });
     expect(NAV[1]!.items[0]).toMatchObject({ href: "/skills", icon: "Sparkles", gKey: "s" });
     expect(SHORTCUTS.some((s) => s.keys === "g s" && s.label === "Go to Skills")).toBe(true);
   });

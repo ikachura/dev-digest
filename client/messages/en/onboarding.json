@@ -1,17 +1,84 @@
 {
   "title": "Onboarding Tour",
-  "sections": "Sections",
-  "sectionCount": "{count} sections",
+  "headingPrefix": "Onboarding for ",
+  "repoFallback": "this repository",
+  "loading": "Loading the onboarding tour",
+  "loadErrorTitle": "Couldn’t load the onboarding tour",
+  "contents": "On this page",
   "regenerate": "Regenerate",
-  "regenerating": "Regenerating…",
-  "unknownError": "Unknown error",
+  "generating": "Generating…",
+  "generatingNote": "Generating the tour. This can take a few minutes, and you can leave this page.",
+  "subtitle": {
+    "index": "Generated from index of {files, plural, one {# file} other {# files}}",
+    "clone": "Generated from the local clone, without the code index",
+    "when": "last refreshed {when}"
+  },
   "generate": {
     "title": "Generate onboarding tour",
-    "body": "DevDigest indexes the repo and specs, then writes a 5-section guided tour: overview, architecture, key modules, getting started, and conventions & gotchas.",
-    "cta": "Generate onboarding tour",
-    "generating": "Generating…"
+    "body": "DevDigest picks the files, commands and first tasks from the repository. One AI call explains them.",
+    "cta": "Generate onboarding tour"
   },
-  "loadError": {
-    "title": "Couldn’t load the onboarding tour"
-  }
+  "unavailable": {
+    "title": "No onboarding tour for this repository"
+  },
+  "banner": {
+    "failure": "The tour was not regenerated",
+    "failureNote": "{reason} The saved tour is unchanged.",
+    "requestError": "The request failed",
+    "outdated": "This tour can be out of date",
+    "outdatedNote": "The code index has changed since the tour was made.",
+    "skeleton": "Made without AI",
+    "skeletonNote": "{reason} This page shows only the facts found by code. Regenerate to try again.",
+    "warning": "The index covers {files, number} of {total, number} source files"
+  },
+  "warning": {
+    "over_limit": "The index stops at 5,000 files.",
+    "too_large": "Files over 400 KB are left out.",
+    "incomplete": "The last index run did not finish everything."
+  },
+  "reason": {
+    "no_clone": "The repository has no local clone.",
+    "no_source_files": "The local clone has no JavaScript or TypeScript files.",
+    "index_off": "The code index is switched off.",
+    "index_missing": "The code index is not ready yet.",
+    "index_degraded": "The code index could not be built.",
+    "index_failed": "The last index run failed.",
+    "no_api_key": "There is no API key for the chosen model. Add one in Settings → API Keys.",
+    "model_timeout": "The model did not answer in time.",
+    "model_failed": "The model call failed.",
+    "invalid_answer": "The model’s answer could not be used."
+  },
+  "sections": {
+    "overview": "Architecture overview",
+    "critical_paths": "Critical paths",
+    "commands": "How to run locally",
+    "reading_path": "Guided reading path",
+    "first_tasks": "First tasks"
+  },
+  "writtenByAi": "Written by AI",
+  "overview": {
+    "dependencies": "Dependencies",
+    "folders": "Top-level folders",
+    "routes": "HTTP routes",
+    "none": "None found"
+  },
+  "fact": {
+    "routes": "Routes: {list}",
+    "crons": "Cron jobs: {list}",
+    "chain": "Import chain: {list}",
+    "comment": "Line {line, number}: {text}",
+    "no_test": "No test file imports it"
+  },
+  "empty": {
+    "missing": "The index data for this section is missing.",
+    "critical_paths": "Nothing was found: no routes, cron jobs or import chains.",
+    "commands": "Nothing was found: the repository root has no package.json, .env.example or compose file.",
+    "reading_path": "Nothing was found: the index has no files worth reading first.",
+    "first_tasks": "Nothing was found: no TODO or FIXME comments and no files without a test."
+  },
+  "open": "Open",
+  "openFile": "Open {path} on GitHub",
+  "copyCommand": "Copy command: {command}",
+  "copied": "Command copied",
+  "copyFailed": "Couldn’t copy the command"
 }
