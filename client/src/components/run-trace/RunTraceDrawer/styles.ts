@@ -124,5 +124,14 @@ export const s = {
   footer: { display: "flex", gap: 10 } satisfies CSSProperties,
   tabBody: { paddingTop: 18 } satisfies CSSProperties,
   emptyNote: { fontSize: 13, color: "var(--text-muted)", padding: 16 } satisfies CSSProperties,
+  errorNote: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: 12,
+    fontSize: 13,
+    color: "var(--text-secondary)",
+    padding: 16,
+  } satisfies CSSProperties,
   noToolCalls: { fontSize: 13, color: "var(--text-muted)" } satisfies CSSProperties,
 } as const;

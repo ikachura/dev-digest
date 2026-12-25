@@ -111,11 +111,12 @@ export function useDeleteRepo() {
 export function refreshPullsLists(qc: QueryClient): Promise<void> {
   return qc.invalidateQueries({ queryKey: ["pulls"], refetchType: "all" });
 }
-export function usePulls(repoId: string | null | undefined) {
+/** The route syncs from GitHub; `enabled: false` only reads what is cached. */
+export function usePulls(repoId: string | null | undefined, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ["pulls", repoId],
     queryFn: () => api.get<PrMeta[]>(`/repos/${repoId}/pulls`),
-    enabled: !!repoId,
+    enabled: !!repoId && enabled,
     // Auto-refresh PR statuses: re-sync from GitHub every 60s while the page is
     // open, and whenever the window regains focus.
     refetchInterval: 60_000,

@@ -1,8 +1,8 @@
 /* RunTraceDrawer — A5 Run Trace + Live Log drawer (720px). Ported from
    screen_trace.jsx. Tabs: Trace (Configuration / Stats / Prompt assembly /
    Tool calls / Raw output) and Live log (SSE via useRunEvents → LiveLogStream,
-   which has client-side Filter-input search). Default export so the PR-detail
-   page (A2) can mount it from the run-status area. */
+   which has client-side Filter-input search). Shared by the PR page and the
+   Stats tab of an agent. */
 "use client";
 
 import React from "react";
@@ -11,6 +11,7 @@ import { Button, Drawer, LiveLogStream, Tabs, type LogLine } from "@devdigest/ui
 import type { FindingRecord } from "@devdigest/shared";
 import { useRunTrace } from "@/lib/hooks/trace";
 import { useRunEvents } from "@/lib/hooks/reviews";
+import { ApiError } from "@/lib/api";
 import { DRAWER_WIDTH, LOG_HEIGHT, TABS } from "./constants";
 import { eventsToLog, traceLog } from "./helpers";
 import { s } from "./styles";
@@ -21,8 +22,8 @@ export interface RunTraceDrawerProps {
   /** Title context (agent name / PR number). */
   agentName?: string | null;
   prNumber?: number | null;
-  /** Persisted findings of this run (shown in the Findings section). */
-  findings?: FindingRecord[];
+  /** Persisted findings of this run; null = unknown, the Findings section is hidden. */
+  findings?: FindingRecord[] | null;
   /** When true, the drawer defaults to the live log and streams SSE. */
   running?: boolean;
   onClose: () => void;
@@ -33,7 +34,7 @@ export interface RunTraceDrawerProps {
  * over SSE (useRunEvents). The Trace tab loads the persisted single-document
  * RunTrace (useRunTrace) once the run completes (or for historical runs).
  */
-export default function RunTraceDrawer({
+export function RunTraceDrawer({
   runId,
   agentName,
   prNumber,
@@ -46,7 +47,7 @@ export default function RunTraceDrawer({
   const { events, running: liveRunning } = useRunEvents(running ? [runId] : []);
   // Load the persisted trace once we're not (or no longer) running.
   const stillRunning = running && liveRunning;
-  const { data: trace, isLoading } = useRunTrace(runId, !stillRunning);
+  const { data: trace, isLoading, error, refetch } = useRunTrace(runId, !stillRunning);
 
   // Copy the model's raw output to the clipboard (footer button), with a brief
   // visual confirmation. Disabled until the trace (and its raw output) loads.
@@ -89,14 +90,20 @@ export default function RunTraceDrawer({
       <Tabs tabs={[...TABS]} value={tab} onChange={setTab} pad="0" />
       <div style={s.tabBody}>
         {tab === "trace" ? (
-          isLoading && !trace ? (
-            <div style={s.emptyNote}>
-              {stillRunning ? t("drawer.tracePending") : t("drawer.loadingTrace")}
-            </div>
-          ) : trace ? (
+          trace ? (
             <TraceBody trace={trace} findings={findings} />
+          ) : stillRunning ? (
+            <div style={s.emptyNote}>{t("drawer.tracePending")}</div>
+          ) : isLoading ? (
+            <div style={s.emptyNote}>{t("drawer.loadingTrace")}</div>
           ) : (
-            <div style={s.emptyNote}>{t("drawer.noTrace")}</div>
+            // A run is marked finished before its trace is saved, so a 404 can be temporary.
+            <div role="alert" style={s.errorNote}>
+              {error instanceof ApiError && error.status === 404 ? t("drawer.noTrace") : t("drawer.traceError")}
+              <Button kind="secondary" size="sm" icon="RefreshCw" onClick={() => void refetch()}>
+                {t("drawer.retry")}
+              </Button>
+            </div>
           )
         ) : (
           <LiveLogStream log={shownLog} running={stillRunning} height={LOG_HEIGHT} />

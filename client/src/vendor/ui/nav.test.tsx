@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
 import { NAV, SHORTCUTS } from "./nav";
 import { Sidebar } from "./shell";
+import shell from "../../../messages/en/shell.json";
 
 afterEach(cleanup);
 
@@ -11,6 +12,7 @@ describe("sidebar nav", () => {
     expect(NAV.map((g) => [g.section, g.items.map((i) => i.key)])).toEqual([
       ["WORKSPACE", ["pulls", "onboarding-tour", "context"]],
       ["SKILLS LAB", ["skills", "agents", "conventions"]],
+      ["GLOBAL", ["agent-performance"]],
     ]);
     expect(NAV[0]!.items[1]).toMatchObject({ label: "Onboarding Tour", href: "/repos/:repoId/onboarding" }); // SPEC-02 AC-1
     expect(NAV[0]!.items[2]).toMatchObject({ label: "Project Context", href: "/repos/:repoId/context", icon: "Folder" });
@@ -23,5 +25,14 @@ describe("sidebar nav", () => {
     const section = screen.getByText("SKILLS LAB").parentElement!;
     expect(within(section).getByRole("link", { name: /Skills/ })).toHaveAttribute("href", "/skills");
     expect(within(section).getByRole("link", { name: /Agents/ })).toHaveAttribute("href", "/agents");
+  });
+
+  it("SPEC-06 AC-1: Agent Performance under GLOBAL, named as in the command palette", () => {
+    render(<Sidebar ctx={{ activeKey: "agent-performance", repos: [] }} />);
+    const section = screen.getByText("GLOBAL").parentElement!;
+    expect(within(section).getByRole("link", { name: shell.nav["agent-performance"] })).toHaveAttribute(
+      "href",
+      "/agent-performance",
+    );
   });
 });

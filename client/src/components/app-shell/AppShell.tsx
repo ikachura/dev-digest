@@ -10,7 +10,15 @@ import { useTranslations } from "next-intl";
 import { ConfirmDialog } from "../confirm-dialog";
 import { useGlobalShortcuts, useRemoveRepo, useShellCommands, useShellContext } from "./hooks";
 
-export function AppShell({ children, crumb }: { children: React.ReactNode; crumb?: Crumb[] }) {
+interface AppShellProps {
+  children: React.ReactNode;
+  crumb?: Crumb[];
+  /** False on views that only read saved data: loading the PR list for the sidebar
+      badge syncs it from GitHub. The badge then shows the last loaded number, if any. */
+  syncPulls?: boolean;
+}
+
+export function AppShell({ children, crumb, syncPulls = true }: AppShellProps) {
   const [paletteOpen, setPaletteOpen] = React.useState(false);
   const [helpOpen, setHelpOpen] = React.useState(false);
   const openPalette = React.useCallback(() => setPaletteOpen(true), []);
@@ -22,7 +30,11 @@ export function AppShell({ children, crumb }: { children: React.ReactNode; crumb
   const commands = useShellCommands();
   const t = useTranslations("shell.removeRepo");
   const removeRepo = useRemoveRepo();
-  const ctx = useShellContext({ onOpenCommandPalette: openPalette, onRemoveRepo: removeRepo.request });
+  const ctx = useShellContext({
+    onOpenCommandPalette: openPalette,
+    onRemoveRepo: removeRepo.request,
+    syncPulls,
+  });
 
   return (
     <>

@@ -1,0 +1,46 @@
+{
+  "period": {
+    "label": "Period",
+    "1d": "1 day",
+    "30d": "30 days",
+    "custom": "Custom",
+    "from": "From",
+    "to": "To",
+    "apply": "Apply",
+    "shown": "Shown: {period}",
+    "problem": {
+      "empty": "Choose both dates.",
+      "order": "The start day must not be after the end day.",
+      "future": "The end day must not be after today.",
+      "too_long": "The range must not be longer than {max} days."
+    }
+  },
+  "state": {
+    "loading": "Loading the statistics…",
+    "errorTitle": "The statistics could not be loaded",
+    "errorBody": "Check that the DevDigest API is running, then try again.",
+    "retry": "Retry",
+    "notRefreshed": "The statistics could not be refreshed. You see the data that was loaded before."
+  },
+  "runs": {
+    "failed": "{count} failed",
+    "perInterval": "Runs per interval, oldest first",
+    "interval": "{period}: {count, plural, one {# run} other {# runs}}"
+  },
+  "cost": {
+    "billed": "Billed",
+    "estimated": "Estimated",
+    "unknown": "Runs without a known cost",
+    "explanation": "Runs without a known cost are not in the total. Estimates are made by DevDigest. Billed amounts are reported by the provider and not checked against an invoice. Only review runs are included."
+  },
+  "acceptRate": {
+    "counts": "{accepted} of {decisions}",
+    "none": "no decisions",
+    "smallSample": "small sample"
+  },
+  "status": {
+    "done": "Done",
+    "failed": "Failed",
+    "cancelled": "Cancelled"
+  }
+}
