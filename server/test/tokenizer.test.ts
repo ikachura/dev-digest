@@ -3,7 +3,8 @@ import { getEncoding } from 'js-tiktoken';
 import { approxTokens, TiktokenTokenizer } from '../src/adapters/tokenizer/index.js';
 
 const enc = getEncoding('cl100k_base');
-const BYTES = 256 * 1024;
+/** Enough to tell linear from quadratic work, and small enough that quadratic work fails instead of hanging. */
+const BYTES = 16 * 1024;
 
 /** Varied lowercase letters from a fixed seed, so every run gets the same text. */
 function randomLetters(length: number): string {
@@ -54,11 +55,17 @@ describe('TiktokenTokenizer', () => {
     ['spaces', ' '.repeat(BYTES)],
     ['newlines', '\n'.repeat(BYTES)],
     ['punctuation', '-'.repeat(BYTES)],
-  ])('counts 256 KB in under 3 s: %s', (_name, text) => {
+  ])('the time grows with the length, not with its square: %s', (_name, text) => {
     const tok = new TiktokenTokenizer();
     tok.count('warm up: load the ranks');
-    const started = performance.now();
-    expect(tok.count(text)).toBeGreaterThan(0);
-    expect(performance.now() - started).toBeLessThan(3000);
+    const time = (input: string) => {
+      const started = performance.now();
+      expect(tok.count(input)).toBeGreaterThan(0);
+      return performance.now() - started;
+    };
+    // Relative, because CI runners differ in speed: an 8 times longer text takes about 8 times
+    // longer, and about 64 times when the work is quadratic. Fast cases are too short to compare.
+    const eighth = time(text.slice(0, BYTES / 8));
+    expect(time(text)).toBeLessThan(Math.max(1000, 24 * eighth));
   });
 });

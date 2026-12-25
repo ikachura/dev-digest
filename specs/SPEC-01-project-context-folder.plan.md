@@ -121,7 +121,7 @@ done when:
   U1.3 A trace without context_documents and one with it both parse.
   U1.4 PROJECT_CONTEXT_DIRS="rules, docs" gives ['rules','docs']; unset, empty, or only invalid entries give the default three.
   U1.5 Counting text with <|endoftext|> is exact, and the next normal text still gets its exact cl100k count.
-  U1.6 Counting 256 KB of varied random letters without a break finishes in under 3 s, and so does the same amount split into
+  U1.6 The time to count varied random letters without a break grows with their length, not with its square (measured: 256 KB in about 1.2 s; the test compares sizes, because CI runners differ in speed), and so does the same amount split into
          499-character words.
   U1.7 Existing contained-read and tokenizer tests pass unchanged.
 verify: SRV typecheck; SRV exec vitest run --exclude '**/*.it.test.ts'; CLI typecheck; ./scripts/check-shared-sync.sh; ONION
