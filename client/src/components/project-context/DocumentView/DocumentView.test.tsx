@@ -30,6 +30,8 @@ describe("DocumentView", () => {
   it("renders markdown without loading images", () => {
     const { container } = show({});
     expect(screen.getByRole("heading", { name: "UI rules" })).toBeInTheDocument();
+    // headings and list markers come from .dd-doc-md, set on the direct parent of <Markdown>
+    expect(container.querySelector(".dd-doc-md > .dd-md")).toContainElement(screen.getByRole("heading"));
     expect(screen.getByText(/\[image: logo\]/)).toBeInTheDocument();
     expect(container.querySelector("img")).toBeNull();
     expect(screen.queryByRole("note")).toBeNull();

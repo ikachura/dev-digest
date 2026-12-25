@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 
-/** Co-located styles for PreviewTab (markdown element styles: `.dd-skill-md` in globals.css). */
+/** Co-located styles for PreviewTab (markdown element styles: `.dd-doc-md` in globals.css). */
 export const s = {
   wrap: { maxWidth: 820 } satisfies CSSProperties,
   h2: { fontSize: 18, fontWeight: 700 } satisfies CSSProperties,

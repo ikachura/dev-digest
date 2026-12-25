@@ -77,7 +77,7 @@ export function ImportPreview({
         )}
         <div style={s.section}>
           <div style={s.sectionTitle}>{t("import.bodyTitle")}</div>
-          <div className="dd-skill-md" style={s.bodyBox} data-testid={testId}>
+          <div className="dd-doc-md" style={s.bodyBox} data-testid={testId}>
             <Markdown>{data.body}</Markdown>
           </div>
         </div>

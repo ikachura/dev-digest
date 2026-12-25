@@ -1,9 +1,9 @@
 import type { CSSProperties } from "react";
 
-/** Co-located styles for DocumentView. */
+/** Co-located styles for DocumentView (markdown element styles: `.dd-doc-md` in globals.css). */
 export const s = {
   message: { margin: 0, padding: "28px 0", textAlign: "center", fontSize: 14, color: "var(--text-secondary)" } satisfies CSSProperties,
-  content: { fontSize: 14, color: "var(--text-secondary)", overflowWrap: "anywhere" } satisfies CSSProperties,
+  content: { fontSize: 14, color: "var(--text-primary)", overflowWrap: "anywhere" } satisfies CSSProperties,
   warning: {
     marginBottom: 16,
     padding: "12px 14px",

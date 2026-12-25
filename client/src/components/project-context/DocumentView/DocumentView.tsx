@@ -39,7 +39,7 @@ export function DocumentView({ document: doc }: { document: ContextDocumentConte
       {doc.content.trim() === "" ? (
         <p style={s.message}>{t("empty")}</p>
       ) : (
-        <div style={s.content}>
+        <div className="dd-doc-md" style={s.content}>
           <Markdown>{doc.content}</Markdown>
         </div>
       )}

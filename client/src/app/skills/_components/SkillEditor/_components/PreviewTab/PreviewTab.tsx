@@ -13,7 +13,7 @@ export function PreviewTab({ body }: { body: string }) {
     <div style={s.wrap}>
       <h2 style={s.h2}>{t("preview.title")}</h2>
       <p style={s.subtitle}>{t("preview.subtitle")}</p>
-      <div className="dd-skill-md" style={s.paper} data-testid="skill-preview">
+      <div className="dd-doc-md" style={s.paper} data-testid="skill-preview">
         {body.trim() ? <Markdown>{body}</Markdown> : <span style={s.empty}>{t("preview.empty")}</span>}
       </div>
     </div>
