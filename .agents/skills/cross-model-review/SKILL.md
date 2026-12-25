@@ -10,9 +10,9 @@ Plan: `$ARGUMENTS`. The author's own family tends to miss what the author missed
 differently. It is done before the code, where a fix is one line in a plan.
 
 ## 1. Which model
-Codex CLI is the default: the user agreed on 2026-12-25 that plans, specs and code of this repo go to it
-without asking each time. Say in one line that it starts. Ask first when the plan is about another
-repository, when the user named another tool, or when `codex login status` says it is not logged in. Never
+Codex CLI is the default. The spec, the plan and parts of the code then leave this computer, so ask the
+user first, unless `AGENTS.local.md` records their consent; then say in one line that it starts. Even with
+consent ask when the plan is about another repository, when the user named another tool, or when `codex login status` says it is not logged in. Never
 log in, install or change its settings for the user.
 
 ## 2. Run it

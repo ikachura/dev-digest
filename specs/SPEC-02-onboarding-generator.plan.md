@@ -292,9 +292,9 @@ done when: U4.1 every route, function and file named in the docs exists; U4.2 th
 verify: grep each named path and symbol
 ```
 
-Commands used above. Run them from any folder; they work with bash 3.2:
+Commands used above. Run them from any folder of the repo; they work with bash 3.2:
 ```bash
-ROOT=/Users/ihorka/Projects/_test-apps/dev-digest
+ROOT=$(git rev-parse --show-toplevel)
 NODE_BIN="$HOME/.nvm/versions/node/v24.22.2/bin"
 export PATH="$NODE_BIN:$PATH" pnpm_config_verify_deps_before_run=false
 srv()   { (cd "$ROOT/server" && /opt/homebrew/bin/pnpm "$@"); }

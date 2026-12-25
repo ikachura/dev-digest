@@ -77,7 +77,7 @@ example), ask for an exported image; never guess what it shows.
 
 **Changing an existing spec:** edit it in place when the caller asks for that, keeping its format
 and its IDs: never renumber or reuse an `AC-n`; a removed one stays as `AC-n — removed: reason`.
-If it is `approved`, set `Status: draft` first. When a new spec replaces an old decision, name the
+If it is `approved` or `implemented`, set `Status: draft` first. When a new spec replaces an old decision, name the
 old spec and section in `Supersedes`.
 
 ## Template

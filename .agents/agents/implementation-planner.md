@@ -127,7 +127,7 @@ Without such a report, read as below.
 - **Tests the change breaks.** For every changed function, contract, string or component, grep the tests that
   use it. Each such test file goes into the `owns` of the unit that changes the code.
 - **Checks that can run here.** Every `verify` command and live check must be able to run on this machine
-  (`AGENTS.local.md`, installed tools). What cannot is marked `CI only`, with a local check of the same
+  (`AGENTS.local.md`, installed tools). Write paths relative to the repo root, never an absolute home path: the repo is public. What cannot is marked `CI only`, with a local check of the same
   behaviour next to it if there is one.
   Do not plan a check that restarts or reconfigures a running dev stack: it may belong to another session.
   Before a test relies on a stub (a mocked `fetch`, clock or client), check that the code really goes through it.

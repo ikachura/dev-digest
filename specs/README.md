@@ -24,7 +24,7 @@ planning. A spec says what and why; the plan says how, and never changes the req
 ## Status
 
 `draft` → `approved` (only after the user's explicit yes) → `implemented` (after `plan-verifier`
-passes). Changing an approved spec returns it to `draft`. A spec that replaces an older decision
+passes). Changing an approved or implemented spec returns it to `draft`. A spec that replaces an older decision
 names it in `Supersedes`.
 
 ## Template
