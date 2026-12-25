@@ -37,6 +37,13 @@ describe("DocumentView", () => {
     expect(screen.queryByRole("note")).toBeNull();
   });
 
+  it("keeps web links, but shows links into the repository as text", () => {
+    show({ content: "[API](../specs/api.md) [Goals](#goals) [Site](https://example.com) [Other](//evil.example)" });
+    expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["https://example.com"]);
+    expect(screen.getByText("API")).toHaveAttribute("title", "../specs/api.md");
+    expect(screen.getByText("Goals")).toBeInTheDocument();
+  });
+
   it("shows a message for a too large and for an empty file", () => {
     show({ status: "too_large", content: null });
     expect(screen.getByText(/too large to show/)).toBeInTheDocument();

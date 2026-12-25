@@ -65,12 +65,27 @@ async function refetchFresh(qc: QueryClient, queryKey: QueryKey) {
   await qc.invalidateQueries({ queryKey, exact: true });
 }
 
+/** Refetch the opened documents of one repo. */
+function refetchDocuments(qc: QueryClient, repoId: string) {
+  for (const { queryKey } of qc.getQueryCache().findAll({ queryKey: contextKeys.documents(repoId) })) {
+    void refetchFresh(qc, queryKey);
+  }
+}
+
 /** Refetch attachments, but never over an optimistic list: wait for its save first. */
 async function refetchAttachments(qc: QueryClient, owner: DocumentOwner, repoId: string) {
   const queryKey = contextKeys.attachments(owner, repoId);
   const mutationKey = contextKeys.setDocuments(owner, repoId);
   while (qc.isMutating({ mutationKey }) > 0) await mutationsSettled(qc, mutationKey);
   await refetchFresh(qc, queryKey);
+}
+
+/** Refetch what is attached to every opened agent and skill in one repo. */
+function refetchAllAttachments(qc: QueryClient, repoId: string) {
+  for (const { queryKey } of qc.getQueryCache().findAll({ queryKey: contextKeys.allAttachments(repoId) })) {
+    const parsed = parseAttachmentsKey(queryKey);
+    if (parsed) void refetchAttachments(qc, parsed.owner, repoId);
+  }
 }
 
 /** "Used by N agents" changed: refresh the opened documents of every repo. */
@@ -95,12 +110,24 @@ export function invalidateInheritedDocuments(qc: QueryClient, agentId?: string) 
 
 const documentsUrl = (owner: DocumentOwner) => `/${owner.kind}s/${owner.id}/documents`;
 
+/** A new repository is cloned in the background; ask again until the clone is there. */
+const POLL_NO_CLONE_MS = 5_000;
+
 /** Documents found in the repo's local clone, and the version they come from. */
 export function useProjectContext(repoId: string | null | undefined) {
+  const qc = useQueryClient();
+  const queryKey = contextKeys.list(repoId ?? "");
   return useQuery({
-    queryKey: contextKeys.list(repoId ?? ""),
-    queryFn: () => api.get<ProjectContextList>(`/repos/${repoId}/context`),
+    queryKey,
+    queryFn: async () => {
+      const list = await api.get<ProjectContextList>(`/repos/${repoId}/context`);
+      const before = qc.getQueryData<ProjectContextList>(queryKey);
+      // Without a clone the server reported every attached document as missing.
+      if (repoId && list.has_clone && before && !before.has_clone) refetchAllAttachments(qc, repoId);
+      return list;
+    },
     enabled: !!repoId,
+    refetchInterval: ({ state }) => (state.data && !state.data.has_clone ? POLL_NO_CLONE_MS : false),
   });
 }
 
@@ -132,11 +159,8 @@ export function useRefreshContext(repoId: string, opts: { onError?: (err: Error)
       qc.setQueryData(key, list);
       // After the write, so a list request started before the refresh can't undo it.
       void qc.cancelQueries({ queryKey: key });
-      for (const { queryKey } of qc.getQueryCache().findAll({ queryKey: contextKeys.allAttachments(repoId) })) {
-        const parsed = parseAttachmentsKey(queryKey);
-        if (parsed) void refetchAttachments(qc, parsed.owner, repoId);
-      }
-      qc.invalidateQueries({ queryKey: contextKeys.documents(repoId) });
+      refetchAllAttachments(qc, repoId);
+      refetchDocuments(qc, repoId);
     },
   });
   const isRefreshing = useIsMutating({ mutationKey }) > 0;
@@ -235,8 +259,7 @@ export function useSetDocuments(
         qc.setQueryData(key, data);
         void qc.cancelQueries({ queryKey: key });
       }
-      // "Used by N agents" of the opened documents.
-      qc.invalidateQueries({ queryKey: contextKeys.documents(repoId) });
+      refetchDocuments(qc, repoId); // "Used by N agents" of the opened documents
     },
   });
 }

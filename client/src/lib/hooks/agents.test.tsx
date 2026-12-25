@@ -10,6 +10,7 @@ import {
   contextKeys,
   useContextDocument,
   useDocumentAttachments,
+  useProjectContext,
   useRefreshContext,
   useSetDocuments,
 } from "./project-context";
@@ -158,6 +159,52 @@ describe("documents after a skill change or a refresh", () => {
     (await request("DELETE /agents/ag1")).answer({ ok: true });
     (await request(GET_DOC, 2)).answer({ used_by_agents: 1 });
     await waitFor(() => expect(result.current.doc.data?.used_by_agents).toBe(1));
+  });
+
+  it.each([
+    ["a Refresh", "POST /repos/r1/context/refresh", { repo_id: "r1", documents: [] }],
+    ["a save of documents", PUT_DOCS, reply(["specs/a.md"], [])],
+  ])("drops the first load of a document that was on its way when %s ended", async (_name, change, answer) => {
+    const { wrapper, request } = setup();
+    const { result } = renderHook(
+      () => ({
+        refresh: useRefreshContext("r1"),
+        set: useSetDocuments(AGENT, "r1"),
+        doc: useContextDocument("r1", "specs/a.md"),
+      }),
+      { wrapper },
+    );
+    const GET_DOC = "GET /repos/r1/context/document";
+    const stale = await request(GET_DOC);
+    act(() => (change === PUT_DOCS ? result.current.set.mutate(["specs/a.md"]) : result.current.refresh.refresh()));
+    (await request(change)).answer(answer);
+    const fresh = await request(GET_DOC, 1);
+    stale.answer({ content: "old" });
+    fresh.answer({ content: "new" });
+    await waitFor(() => expect(result.current.doc.data?.content).toBe("new"));
+  });
+
+  it("finds a clone that was made while the page was open, and reads the attachments again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { wrapper, request, calls } = setup();
+      const { result } = renderHook(
+        () => ({ list: useProjectContext("r1"), docs: useDocumentAttachments(AGENT, "r1") }),
+        { wrapper },
+      );
+      const lists = () => calls.filter((c) => c.name === "GET /repos/r1/context").length;
+      (await request("GET /repos/r1/context")).answer({ has_clone: false, documents: [] });
+      (await request(GET_DOCS)).answer(reply([], []));
+      await waitFor(() => expect(result.current.list.data?.has_clone).toBe(false));
+      await act(() => vi.advanceTimersByTimeAsync(5_000));
+      (await request("GET /repos/r1/context", 1)).answer({ has_clone: true, documents: [] });
+      (await request(GET_DOCS, 1)).answer(reply(["specs/a.md"], []));
+      await waitFor(() => expect(result.current.docs.data?.attached).toHaveLength(1));
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      expect(lists()).toBe(2); // no more polling
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("a Refresh that ends during a document save does not bring the old list back", async () => {

@@ -1,5 +1,5 @@
 /* DocumentView — a project document rendered as read-only markdown (images are
-   never loaded, see Markdown). Warns about suspicious instructions above the
+   never loaded, and links into the repository are plain text, see Markdown). Warns about suspicious instructions above the
    text; a too large file shows a message instead of its text. */
 "use client";
 
@@ -40,7 +40,7 @@ export function DocumentView({ document: doc }: { document: ContextDocumentConte
         <p style={s.message}>{t("empty")}</p>
       ) : (
         <div className="dd-doc-md" style={s.content}>
-          <Markdown>{doc.content}</Markdown>
+          <Markdown relativeLinks="text">{doc.content}</Markdown>
         </div>
       )}
     </div>

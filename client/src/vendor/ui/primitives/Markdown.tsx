@@ -25,8 +25,17 @@ export function safeUrlTransform(url: string): string {
  * attacker-chosen URL the moment the text is shown, and a URL can carry
  * whatever context the model was tricked into writing into it. Images are
  * therefore rendered as inert text with their URL visible, never loaded.
+ *
+ * `relativeLinks="text"` is for text whose relative links point into its own
+ * repository: as links they would open a page of this app that does not exist.
  */
-export function Markdown({ children }: { children?: string | null }) {
+export function Markdown({
+  children,
+  relativeLinks = "link",
+}: {
+  children?: string | null;
+  relativeLinks?: "link" | "text";
+}) {
   if (!children) return null;
   return (
     <div className="dd-md" style={{ fontSize: "inherit", lineHeight: 1.55 }}>
@@ -57,16 +66,19 @@ export function Markdown({ children }: { children?: string | null }) {
               {children}
             </code>
           ),
-          a: ({ children, href }) => (
-            <a
-              href={href || undefined}
-              target="_blank"
-              rel="noopener noreferrer nofollow"
-              style={{ color: "var(--accent-text)", textDecoration: "underline" }}
-            >
-              {children}
-            </a>
-          ),
+          a: ({ children, href }) =>
+            relativeLinks === "text" && !SAFE_PROTOCOLS.test(href ?? "") ? (
+              <span title={href || undefined}>{children}</span>
+            ) : (
+              <a
+                href={href || undefined}
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                style={{ color: "var(--accent-text)", textDecoration: "underline" }}
+              >
+                {children}
+              </a>
+            ),
         }}
       >
         {children}
