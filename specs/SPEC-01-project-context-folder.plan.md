@@ -15,7 +15,7 @@ A new server module `project-context` finds the documents in the local clone, st
 | D3 | The main session runs `pnpm db:migrate` on the dev DB after wave 1, once it has read the SQL and found only `CREATE TABLE`, constraints and indexes. Anything else: stop and ask. | from user (Q3) |
 | D4 | Two tables, `agent_documents` and `skill_documents`, shaped like `agent_skills` and scoped by `repo_id`. | from code (`server/src/db/schema/agents.ts:51`) |
 | D5 | Attachments are saved as the full ordered path list per (agent or skill, repo), in one transaction. Only newly added paths are checked for AC-66, so a missing or too large attachment can still be reordered or left in place while others change. | from spec (AC-32, AC-66); pattern `server/src/modules/agents/service.ts:192` |
-| D6 | A path beyond the first 500 counts as a document for AC-66, because the 500 limit is about the list. | from spec (AC-6 and its edge cases) |
+| D6 | A path beyond the first 500 counts as a document for AC-66, because the 500 limit is about the list. | from spec (AC-6 and its edge cases); reading of AC-66 confirmed by the user on 2026-12-25 |
 | D7 | The folder variable is `PROJECT_CONTEXT_DIRS`. Matching is case-sensitive. Entries that are not a single folder name are dropped; an empty result means the default. | assumption |
 | D8 | Symlinks are never listed; every read goes through the contained read. | from spec (AC-4), from code (`server/src/modules/repo-intel/pipeline/walk.ts:89`) |
 | D9 | Refresh = new `repoIntel.syncClone(repoId)` inside the per-repo index queue, awaited and rejecting on failure, then a background `REFRESH_JOB_KIND` job. `simple-git.ts` is not touched. | from code (`server/src/modules/repo-intel/service.ts:124`, `:199-228`) |
@@ -347,7 +347,8 @@ provides / consumes: —
 skills: —
 steps: on the hermetic seeded stack open the app, use the "Project Context" menu link, wait for the URL and the "no local clone" text
   (the demo repository has no clone).
-done when: U7.1 the flow passes together with flows 01-07.
+done when: U7.1 the flow passes together with flows 01-07. User decision of 2026-12-25: the runner is not installed on this machine,
+    so the steps of flow 08 done by hand are accepted here, and CI runs flows 01-08 after a push.
 verify: ./scripts/e2e.sh
 ```
 
