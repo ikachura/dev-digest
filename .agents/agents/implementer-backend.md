@@ -37,6 +37,9 @@ implementers may be editing other files in the same checkout at the same time.
    package you touch (`server/`, `reviewer-core/`, `mcp/`; `server/src/modules/repo-intel/README.md`
    for repo-intel).
 2. Read the closest existing module/test and follow its style; extend, don't rewrite.
+3. The plan's `Mode` does not change your job. In a `single-thread` plan units say `agent: main` and
+   have no wave; you get one only when the caller hands it to you (a fix, for example), and its
+   `owns` list binds you the same way. A plan without a spec quotes the request as `R<n>`.
 
 ## Skills
 Preloaded (already in your context — apply them): `onion-architecture`,

@@ -35,6 +35,9 @@ editing other files in the same checkout at the same time.
 1. Read root `AGENTS.md`, `AGENTS.local.md` if present (local PATH/env prefix — use it for
    every node/pnpm command), the spec/plan, `client/AGENTS.md` and `client/INSIGHTS.md`.
 2. Read the closest existing component/hook and its test; follow its style.
+3. The plan's `Mode` does not change your job. In a `single-thread` plan units say `agent: main` and
+   have no wave; you get one only when the caller hands it to you (a fix, for example), and its
+   `owns` list binds you the same way. A plan without a spec quotes the request as `R<n>`.
 
 ## Skills
 Preloaded (already in your context — apply them): `frontend-architecture`,

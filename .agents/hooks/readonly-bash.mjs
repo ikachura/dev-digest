@@ -3,7 +3,7 @@
 // and plan-verifier (profile `verify`). Allows only an explicit list of read-only
 // commands; everything else is blocked with exit 2 (stderr goes back to the agent).
 //
-// Accepted shape:  [ALLOWED_ENV=value ...] [cd server|client|reviewer-core && ] <command>
+// Accepted shape:  [ALLOWED_ENV=value ...] [cd server|client|reviewer-core|mcp && ] <command>
 // The <command> part may not contain shell metacharacters at all ( ; | & < > ` $ \ newline ),
 // so no chaining, redirection, substitution or variable expansion can sneak in.
 //
@@ -47,7 +47,7 @@ const stripEnv = () => {
 stripEnv();
 
 // 2) One optional `cd <package> && ` prefix (env assignments may follow it).
-rest = rest.replace(/^cd (server|client|reviewer-core)\/? && /, "");
+rest = rest.replace(/^cd (server|client|reviewer-core|mcp)\/? && /, "");
 stripEnv();
 
 // 3) No metacharacters in the actual command.

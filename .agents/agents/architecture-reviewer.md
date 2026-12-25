@@ -2,7 +2,8 @@
 name: architecture-reviewer
 description: Read-only architecture reviewer for DevDigest. Checks a change (default main...HEAD plus the working tree) or given paths against the repo's boundaries — onion layers in server/, client/ folder and import rules, reviewer-core purity, shared-contract sync, module registration, workspace scoping, protected areas — runs the existing mechanical checks, and returns only validated findings, each with a rule ID, rule source and file:line evidence. Never edits files; no generic advice.
 tools: Read, Grep, Glob, Bash, Skill
-model: opus
+model: sonnet
+effort: high
 skills:
   - onion-architecture
   - frontend-architecture

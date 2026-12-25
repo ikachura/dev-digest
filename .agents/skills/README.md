@@ -18,6 +18,7 @@ Reusable AI skills that provide specialized knowledge and workflows. Canonical l
 | [typescript-expert](typescript-expert/SKILL.md) | Full-stack | Type-level programming, performance, tooling, migrations |
 | [security](security/SKILL.md) | Full-stack | OWASP Top 10:2025, auth, injection, uploads, secrets |
 | [pr-self-review](pr-self-review/SKILL.md) | Workflow | Pre-PR self-review: routes changed files to matching skills (UI→client, backend→server), runs checks, gates PR creation (project-specific) |
+| [workflow-retro](workflow-retro/SKILL.md) | Workflow | Manual retro of a multi-agent session: cost, tokens, models, agents, order, duplication, difficulties, proposals (project-specific) |
 | [mermaid-diagram](mermaid-diagram/SKILL.md) | Shared | Mermaid diagrams in markdown (flowcharts, sequence, ERD, …) |
 
 ## What Are Skills?
