@@ -391,7 +391,7 @@ Fixture and demo data are not deleted. Each generation is one cheap paid call; t
 | L9 | Only if `GET /settings/secrets-status` shows a provider without a key: choose it for Risk Brief, press Regenerate, restore the choice | reason, Retry, link to the keys, the old brief stays | 10, 28 |
 | L10 | Keyboard only on R: Generate, open a risk, follow a file | all of it works; focus lands on the target | 21, 22, Accessibility |
 | L11 | If the log of the running stack can be read: the records of L1 and L4 | one record each, `modelCalls: 1`, `inputTokens` ≤ 8,000, no texts | 9, 13, 29 |
-| L12 | On R with Overview open: `update pull_requests set head_sha = 'old'` for this PR, wait for the next poll of the list (it stores the real head again), look at the network list | one more `GET /pulls/:id`, no POST; Generate waits during that read | 8, 32 |
+| L12 | On D with Overview open: `update pull_requests set head_sha = 'feedc0de0001'` for this PR, wait for the next poll of the list, look at the network list, then set the old value back. (On R the poll stores the real head again before the page sees the change.) | the new head brings one more `GET /pulls/:id`, no POST and no intent request; Generate waits during that read and names the changed files | 8, 32 |
 
 ### Test plan
 - **Server unit:** `brief-rules.test.ts` [new]; `contracts.test.ts` changed.
