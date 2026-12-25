@@ -68,7 +68,7 @@ export function buildTourMessage(facts: TourFacts, systemChars: number): string 
       ...(fact ? [describeFact(fact)] : []),
       ...(declared ? [`declares ${[...new Set(declared)].join(', ')}`] : []),
     ].join(' | ');
-    return `- ${oneLine(text).slice(0, FILE_LINE_MAX_CHARS)}`;
+    return `- ${cut(oneLine(text), FILE_LINE_MAX_CHARS)}`;
   };
   const files = (picked: PickedFile[]) => picked.map((f) => line(f.path, f.fact)).join('\n');
 
@@ -90,8 +90,13 @@ export function buildTourMessage(facts: TourFacts, systemChars: number): string 
 
 function block(label: string, content: string, maxChars: number): string {
   // The raw cut keeps the limit in characters of the source; the second one counts escapes.
-  const safe = content.slice(0, maxChars).replaceAll('</untrusted>', '<\\/untrusted>');
-  return safe.trim() ? wrapUntrusted(label, safe.slice(0, maxChars)) : '';
+  const safe = cut(content, maxChars).replaceAll('</untrusted>', '<\\/untrusted>');
+  return safe.trim() ? wrapUntrusted(label, cut(safe, maxChars)) : '';
+}
+
+/** A cut can split an emoji; half of one is not valid text for the model or the database. */
+function cut(text: string, maxChars: number): string {
+  return cleanText(text.slice(0, maxChars));
 }
 
 /** File names may hold line breaks; one file is one line. */
@@ -144,10 +149,12 @@ export function buildDiagram(diagram: Diagram | null): string | null {
   const lines: string[] = [];
   for (const node of diagram?.nodes ?? []) {
     if (ids.size >= DIAGRAM_MAX_NODES) break;
-    const label = node.label
+    const plain = node.label
       .replace(/[^\p{L}\p{N}._/\-:()@+,*]+/gu, ' ')
-      .trim()
-      .slice(0, DIAGRAM_LABEL_MAX_CHARS);
+      // Mermaid reads a label as Markdown and refuses to draw a list.
+      .replace(/^(?:\s*(?:[-+*]|\d+[.)])(?=\s|$))+/, '')
+      .trim();
+    const label = cut(plain, DIAGRAM_LABEL_MAX_CHARS).trim();
     if (!label || ids.has(node.id)) continue;
     const id = `n${ids.size}`;
     ids.set(node.id, id);

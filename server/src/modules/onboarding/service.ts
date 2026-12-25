@@ -14,7 +14,7 @@ import {
   type TourFacts,
   type UnsavedTour,
 } from './answer.domain.js';
-import { existsIn, readCloneFacts, sourceFileStats, type CloneFacts } from './clone-facts.js';
+import { existsIn, readCloneFacts, type CloneFacts } from './clone-facts.js';
 import {
   READING_PATH_LIMIT,
   TASK_SEARCH_LIMIT,
@@ -108,8 +108,8 @@ export class OnboardingService {
 
   private async unavailable(repo: RepoForOnboarding): Promise<Unavailable | null> {
     if (!repo.clonePath || (await readCloneHead(repo.clonePath)) === null) return 'no_clone';
-    const { totalCandidates } = await sourceFileStats(repo.clonePath);
-    return totalCandidates === 0 ? 'no_source_files' : null;
+    const sources = await this.container.repoIntel.getSourceFileStats(repo.id);
+    return !sources?.totalCandidates ? 'no_source_files' : null;
   }
 
   private async run(workspaceId: string, repo: RepoForOnboarding, log: PinoLike): Promise<void> {
@@ -186,7 +186,7 @@ export class OnboardingService {
 
     const [state, walk, index, chains, map] = await Promise.all([
       repoIntel.getIndexState(repoId),
-      sourceFileStats(root),
+      repoIntel.getSourceFileStats(repoId),
       repoIntel.getRepoFacts(repoId),
       repoIntel.getCriticalPaths(repoId),
       repoIntel.getRepoMap(repoId),
@@ -215,9 +215,9 @@ export class OnboardingService {
         commit: state.lastIndexedSha || null,
         index: indexSummary({
           files: index.files.length,
-          sourceFiles: walk.totalCandidates,
-          bounded: walk.bounded,
-          tooLarge: walk.skippedTooLarge,
+          sourceFiles: walk?.totalCandidates ?? 0,
+          bounded: walk?.bounded ?? 0,
+          tooLarge: walk?.skippedTooLarge ?? 0,
           partial: state.status === 'partial',
         }),
         overview: {

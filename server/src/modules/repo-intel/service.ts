@@ -42,6 +42,7 @@ import type {
   RepoIntel,
   RepoMapResult,
   SignatureRow,
+  SourceFileStats,
   SymbolRow,
 } from './types.js';
 import {
@@ -56,6 +57,7 @@ import {
 } from './constants.js';
 import { runFullIndex, type IndexPayload } from './pipeline/full.js';
 import { runIncremental } from './pipeline/incremental.js';
+import { walkClone } from './pipeline/walk.js';
 
 /**
  * GLOBALS allowlist — common JS/TS builtins + runtime that appear as bare
@@ -901,6 +903,11 @@ export class RepoIntelService implements RepoIntel {
       paths.push(chain);
     }
     return paths;
+  }
+
+  async getSourceFileStats(repoId: string): Promise<SourceFileStats | null> {
+    const repo = await this.repo.getRepoBasics(repoId);
+    return repo?.clonePath ? (await walkClone(repo.clonePath)).stats : null;
   }
 
   async getRepoFacts(repoId: string): Promise<RepoFacts> {

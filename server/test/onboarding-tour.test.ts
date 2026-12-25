@@ -264,6 +264,14 @@ describe('diagram', () => {
     }
   });
 
+  it('AC-16: a cut label is still valid text, and is not read as a Markdown list', () => {
+    const text = build([`${'a'.repeat(59)}\u{20000}`, '1. Client', '- API', '* 2) DB', 'v1.2 core'])!;
+    expect(text).toBe(cleanText(text)); // no lone surrogate, which jsonb rejects
+    expect([...text.matchAll(/\["(.*)"\]/g)].map((m) => m[1]).slice(1)).toEqual([
+      'Client', 'API', 'DB', 'v1.2 core',
+    ]);
+  });
+
   it('AC-15: keeps at most 12 nodes and only edges between them', () => {
     const labels = Array.from({ length: 14 }, (_, i) => `S${i}`);
     const text = build(labels, [
@@ -297,6 +305,15 @@ describe('model message (AC-27)', () => {
     const message = buildTourMessage({ ...base, readme: `${'a'.repeat(8000)}SECRET` }, 1000);
     expect(message).toContain('a'.repeat(8000));
     expect(message).not.toContain('SECRET');
+  });
+
+  it('sends valid text when a cut falls inside an emoji', () => {
+    const path = `${'p'.repeat(477)}😀.ts`; // the line starts with "- "
+    const message = buildTourMessage(
+      { ...base, readme: `${'a'.repeat(7999)}😀`, readingPath: [path, `p${path}`] },
+      1000,
+    );
+    expect(message).toBe(cleanText(message));
   });
 
   it('keeps every repository text inside closed blocks and within the input limit', () => {

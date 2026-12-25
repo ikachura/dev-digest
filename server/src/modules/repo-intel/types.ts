@@ -163,6 +163,15 @@ export interface RepoFacts {
   available: { facts: boolean; graph: boolean };
 }
 
+export interface SourceFileStats {
+  /** Files with a supported extension, of any size. */
+  totalCandidates: number;
+  /** Of them, over the size limit of the index. */
+  skippedTooLarge: number;
+  /** Of the rest, over the number limit of the index. */
+  bounded: number;
+}
+
 export interface CommentRow {
   file: string;
   /** 1-based line where the comment starts. */
@@ -219,6 +228,12 @@ export interface RepoIntel {
   getUnresolvedReferences(repoId: string, files: string[]): Promise<RefRow[]>;
   /** Top-N file paths by rank, filtered of tests/configs. */
   getConventionSamples(repoId: string, n: number): Promise<string[]>;
+
+  /**
+   * Source files of the clone, counted now, before the limits of the index. Works
+   * without an index and with indexing off; null without a clone.
+   */
+  getSourceFileStats(repoId: string): Promise<SourceFileStats | null>;
 
   // --- T3: onboarding reading-path + critical paths (graph required) ------
   getTopFilesByRank(

@@ -1,7 +1,6 @@
 import { readdir } from 'node:fs/promises';
 import { readContainedFileResult } from '../../platform/contained-read.js';
 import { EXCLUDED_DIRS } from '../repo-intel/constants.js';
-import { walkClone, type WalkStats } from '../repo-intel/pipeline/walk.js';
 import { COMPOSE_FILES, ENV_EXAMPLE_FILE, LOCK_FILES } from './constants.js';
 import { cleanText } from './tour.domain.js';
 
@@ -27,11 +26,6 @@ const COMMAND_FILES = [
   ENV_EXAMPLE_FILE,
   ...COMPOSE_FILES,
 ];
-
-/** Source files of the clone, counted before the size and number limits of the index. */
-export async function sourceFileStats(root: string): Promise<WalkStats> {
-  return (await walkClone(root)).stats;
-}
 
 /** Whether a repository-relative path is a file of the clone, of any size. */
 export function existsIn(root: string): (path: string) => Promise<boolean> {
