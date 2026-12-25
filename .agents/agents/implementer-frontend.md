@@ -71,6 +71,8 @@ Run in `client/` with the local env prefix and read the output:
 - `pnpm typecheck`
 - `pnpm exec vitest run <relevant test files>` (quote paths with `[` `]`), then `pnpm test`
   if the change touches shared components/hooks.
+For each new test show once that it can fail (run it before the code, or alter its assertion and restore
+it) and put the key line of the red run into the Verification table.
 If a failure is clearly in a file you do not own (another unit mid-edit), report it instead
 of fixing it. Never claim a check passed that you did not run.
 

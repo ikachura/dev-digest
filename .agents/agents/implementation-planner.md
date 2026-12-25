@@ -39,7 +39,8 @@ a plan of **how** to build it. **What** to build and **why** belongs to the spec
      first and name what makes the change too big. The user decides.
    - Older specs (`m*`, `hw*`) have no `SPEC-NN` ID and hold spec and plan in one file.
 3. **Check the spec** against the code (without a spec, check the request the same way):
-   - criteria that can be read in two ways, contradict each other, or cannot be tested;
+   - criteria that can be read in two ways, contradict each other, or cannot be tested: go through every
+     `AC-n` and write down for yourself the check that would prove it; if two different checks fit, ask;
    - criteria that the current code, contracts, data or a package rule make impossible or much
      more expensive than the spec seems to assume;
    - inputs, routes, tables or UI elements the spec relies on that do not exist;
@@ -123,6 +124,13 @@ Without such a report, read as below.
   after server changes; `scripts/check-shared-sync.sh` after contract changes.
 
 ## Work units — both modes
+- **Tests the change breaks.** For every changed function, contract, string or component, grep the tests that
+  use it. Each such test file goes into the `owns` of the unit that changes the code.
+- **Checks that can run here.** Every `verify` command and live check must be able to run on this machine
+  (`AGENTS.local.md`, installed tools). What cannot is marked `CI only`, with a local check of the same
+  behaviour next to it if there is one.
+- **Numbers.** A size, limit, timeout or batch that the spec does not set and nobody measured is an
+  *assumption*. The first unit that uses it measures it on a worst case, as one of its `done when`.
 - One unit = one coherent slice that can be finished and verified alone. Never mix server and
   client code in one unit.
 - Units have the same IDs, `owns` and `done when` in both modes, so `plan-verifier` checks them the
@@ -294,7 +302,7 @@ final full check commands.
 
 ### Coverage
 A table with every `AC-n` of the spec (or every `R<n>`) → units that cover it → how it is verified.
-IDs only: no rewording, no priorities, no criteria of your own. "How" is a test, a command, or
+IDs only: no rewording, no priorities, no criteria of your own. "How" is a test, a command, `CI only: <what>`, or
 `live check: <steps → expected result>` for what only the running app can show.
 
 ### Risks & mitigations

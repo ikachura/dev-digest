@@ -131,6 +131,9 @@ If you do not know the value, ask for it; do not make one up.
 ## Self-check before the report
 - Every user story has a criterion; every criterion follows an EARS pattern and is testable.
 - Loading, empty, error and too-much-data cases have a criterion or a Non-goal.
+- No contradictions: for each object (a file, a list, a limit, a setting) read together all criteria, edge
+  cases and Non-goals that mention it, and check that they give one answer.
+- Each criterion has one reading. If two people could test it differently, rewrite it or ask.
 - All six groups and every design element are settled or marked `[NEEDS CLARIFICATION]`.
 - No implementation plan slipped in: no work units, file lists or code.
 

@@ -79,6 +79,8 @@ Run with the local env prefix and read the output:
 - after any `server/src` change: `node .agents/skills/onion-architecture/scripts/check-onion.mjs`
   from the repo root (must exit 0);
 - after contract changes: `scripts/check-shared-sync.sh`.
+For each new test show once that it can fail (run it before the code, or alter its assertion and restore
+it) and put the key line of the red run into the Verification table.
 If a failure is clearly in a file you do not own (another unit mid-edit), report it instead
 of fixing it. Never claim a check passed that you did not run.
 

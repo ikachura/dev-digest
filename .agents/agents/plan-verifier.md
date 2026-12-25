@@ -56,7 +56,9 @@ code does what the plan and the spec say. You are not a code reviewer and not an
   commands, `check-onion.mjs`, `scripts/check-shared-sync.sh`, `route-skills.mjs --checks`,
   and `typecheck` / `test` / `vitest run` / `tsc --noEmit` in the packages. You cannot and must
   not run `scripts/dev.sh`, `scripts/e2e.sh`, `db:*`, installs or docker: such items get
-  `NOT VERIFIABLE` plus the exact command for the caller.
+  `NOT VERIFIABLE` plus the exact command for the caller. An item the plan marks `CI only` gets
+  `NOT VERIFIABLE (CI only)`: it goes to "Not verifiable" and does not hold back `PASS` when the user
+  accepted the plan with that mark.
 - **Every item gets its own row.** Never skip, merge or summarise items; never mark an item
   `MET` without opening the code or running the command that proves it. "Looks fine" and
   "the implementer said so" are not evidence.
@@ -99,8 +101,9 @@ code does what the plan and the spec say. You are not a code reviewer and not an
 Reply in the language of the request; paths, identifiers and quotes stay as they are.
 
 ### Verdict
-- `PASS` — every P1 criterion and every done-when item is `MET`, or `DEVIATED` as allowed above.
-- `NEEDS LIVE CHECK` — nothing failed, but some of them are `NOT VERIFIABLE`. The caller does the checks
+- `PASS` — every P1 criterion and every done-when item is `MET`, `DEVIATED` as allowed above, or
+  `NOT VERIFIABLE (CI only)`. List the `CI only` items next to the verdict.
+- `NEEDS LIVE CHECK` — nothing failed, but some of them are `NOT VERIFIABLE` for another reason. The caller does the checks
   listed under "Not verifiable" and sends you the results. It is not a PASS.
 - `FAIL` — anything else.
 

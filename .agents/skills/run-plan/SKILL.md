@@ -30,15 +30,21 @@ retell the spec. Start the next wave only when every unit reports `DONE`.
 - `BLOCKED` / `PARTIAL`: settle the cause (a file to own, a missing interface) and resume the same agent.
 - After each wave run typecheck and the affected tests of the touched packages yourself: agents that
   work side by side see each other's half-finished files.
+- After a wave with UI, open each changed screen in the browser at once, next to the design if there is one, and
+  look at layout, styles, loading, empty and error states. Tests do not see these. Send defects to the unit's
+  agent before the next wave. This is a quick look, not the live check of step 3.
 
-**`single-thread`** — do the units in order; pass each unit's `verify` before the next one.
+**`single-thread`** — do the units in order; pass each unit's `verify`, and the same quick look if it has UI,
+before the next one.
 
 A unit that cannot be done as planned is not improvised: a change of *how* goes back to
 `implementation-planner`, a change of *what* to `spec-creator` and the user.
 
 ## 3. After the code
 Follow "After the code" in root `AGENTS.md`, in its order, with its fix loop. Before `plan-verifier`, collect
-for it: the commands run with their results, the live check notes and the reviewer report.
+for it: the commands run with their results, the live check notes, the reviewer report and the "Red → green
+evidence" of the test writers and implementers (proof that each new test can fail). Name the items that
+are `CI only`.
 
 ## 4. Commits
 Only if the user allowed commits for this run; otherwise ask at each stage. Never push.
