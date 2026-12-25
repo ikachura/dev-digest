@@ -51,7 +51,7 @@ delimiter-wrapped (`assemblePrompt` in `reviewer-core/src/prompt.ts`):
 ## Skills / rules        (linked skill bodies)
 ## Relevant memory       (curated memory items)
 ## Repo skeleton         (untrusted, repo-derived)
-## Project context       (untrusted spec chunks)
+## Project context       (attached documents, then PR-linked sources; untrusted)
 ## Callers of changed symbols  (untrusted, repo-derived)
 ## Diff to review        (untrusted)
 ```
@@ -66,6 +66,23 @@ guessed from code) and confidence (capped in code when sources are missing or
 failed), in/out of scope, risk areas, and changed files the intent does not explain.
 It is context for the reviewer, never a reason to skip a finding — the injection
 guard already covers "derived intent/scope".
+
+`## Project context` holds two kinds of documents, in this order:
+
+1. **Attached documents** — markdown files the user attached to the agent, then those
+   attached to its usable skills, read from the default branch in the local clone. Each
+   is one `<untrusted source="project-doc-N">` block whose first line is
+   `Document: <path>`. Together they may take 20,000 tokens: the document that does not
+   fit is cut and ends with `[truncated]`, and the ones after it are skipped.
+2. **PR-linked sources** — issues and docs linked from the PR description, in `spec-N`
+   blocks. One whose path is already included as an attached document is left out.
+
+When there is at least one attached document, the section starts with a fixed trusted
+explanation (`ATTACHED_DOCS_EXPLANATION` in `prompt.ts`): the user chose the
+`project-doc-*` documents as rules of the project, so violations are findings that name
+the document's path. It covers attached documents only and never contains repository
+text. Without attached documents there is no explanation. You do not need to repeat any
+of this in your prompt. (See `specs/SPEC-01-project-context-folder.md`.)
 
 ## The output schema is NOT in the prompt
 

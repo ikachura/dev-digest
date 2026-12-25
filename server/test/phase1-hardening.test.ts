@@ -138,7 +138,7 @@ describe('S2 — RunBus evicts completed runs', () => {
 
 describe('S2 — cancel keeps a live run intact until its executor finishes', () => {
   function cancelService(bus: RunBus) {
-    const container = { db: {}, agentsRepo: {}, runBus: bus } as unknown as Container;
+    const container = { db: {}, agentsRepo: {}, runBus: bus, config: { contextFolders: ['specs'] } } as unknown as Container;
     const service = new ReviewService(container);
     const repo = {
       getRunStatus: async () => 'running',
@@ -192,7 +192,7 @@ describe('S2 — cancel keeps a live run intact until its executor finishes', ()
 
 describe('S2 — ReviewService.runStreamState', () => {
   function serviceWith(status: string | null | undefined, bus = new RunBus()) {
-    const container = { db: {}, agentsRepo: {}, runBus: bus } as unknown as Container;
+    const container = { db: {}, agentsRepo: {}, runBus: bus, config: { contextFolders: ['specs'] } } as unknown as Container;
     const service = new ReviewService(container);
     const repo = { getRunStatus: async () => status } as unknown as ReviewRepository;
     (service as unknown as { repo: ReviewRepository }).repo = repo;

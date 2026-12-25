@@ -89,6 +89,7 @@ async function run(intent?: IntentProvider) {
     runBus,
     git: new MockGitClient({ diff: DIFF }),
     llm: async () => llm,
+    tokenizer: { count: (text: string) => text.length },
   } as unknown as Container;
   const traces: RunTrace[] = [];
   const completed: { status: string }[] = [];
@@ -136,6 +137,10 @@ describe('ReviewRunExecutor — intent pre-work', () => {
     expect(trace.prompt_assembly.intent).toContain('Add per-endpoint rate limiting');
     expect(trace.prompt_assembly.specs).toContain('Limit every endpoint to 100 req/min.');
     expect(trace.specs_read).toEqual(['specs/rate-limit.md']);
+    expect(trace.context_documents).toEqual({
+      read: [{ ref: 'specs/rate-limit.md', tokens: SPEC.length, cut: false }],
+      skipped: [],
+    });
 
     expect(log).toContain('Deriving PR intent…');
     expect(log.some((m) => /^Deriving PR intent done \(\d+ms\)$/.test(m))).toBe(true);

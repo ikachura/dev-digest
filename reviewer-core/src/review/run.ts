@@ -8,7 +8,7 @@ import type {
   UnifiedDiff,
 } from '@devdigest/shared';
 import { Review as ReviewSchema } from '@devdigest/shared';
-import { assemblePrompt } from '../prompt.js';
+import { assemblePrompt, type AttachedDoc } from '../prompt.js';
 import { groundFindings, groundingSummary } from '../grounding.js';
 import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
 import { isOffLanguage, translateReviewProse } from './language.js';
@@ -61,6 +61,11 @@ export interface ReviewInput {
   memory?: string[];
   /** Project-context spec chunks (untrusted; delimiter-wrapped downstream). */
   specs?: string[];
+  /**
+   * Project documents the user attached (untrusted; each is delimiter-wrapped with
+   * its path). Sent with every chunk. Empty/undefined → no behavior change.
+   */
+  attachedDocs?: AttachedDoc[];
   /**
    * Optional callers-of-changed-symbols digest (T1.3). Untrusted; rendered
    * before the diff section. Empty/undefined → section omitted.
@@ -148,6 +153,7 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     skills: input.skills,
     memory: input.memory,
     specs: input.specs,
+    attachedDocs: input.attachedDocs,
     callers: input.callers,
     repoMap: input.repoMap,
     prDescription: input.prDescription,
