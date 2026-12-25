@@ -8,8 +8,9 @@ argument-hint: "[session-id ...] [--since ISO] [--until ISO]"
 # Workflow retro
 
 Manual only: the user starts it with `/workflow-retro` after a multi-agent session. It reads the
-local transcripts of Claude Code, writes one report into `retros/` (git-ignored: it quotes the
-user's messages and this repo is public) and changes nothing else.
+local transcripts of Claude Code, nested subagents included, writes one report into `retros/`
+(git-ignored: it quotes the user's messages and this repo is public), adds one row to
+`docs/retros/ledger.md` and changes nothing else.
 
 Arguments: `$ARGUMENTS`
 
@@ -86,6 +87,9 @@ Separate **fact** (from the script or a report) from **interpretation**. One ses
 ## Try next time    at most 5: change → evidence → expected effect → how the next retro will show it
 ## Gaps in the data
 ```
+
+Then append one row to `docs/retros/ledger.md` (in English, committed with the repo): numbers from the
+script and the main lesson in one sentence. No quotes, names of people or session ids.
 
 Do not paste the script's full output; link the `.json` next to it. No secrets or personal data.
 

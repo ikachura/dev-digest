@@ -186,6 +186,7 @@ say(`# Workflow facts`, "", `Sessions: ${mains.map((m) => `${m.session}${m.descr
     ["Model requests", total.requests],
     ["Input tokens", `${k(total.in + total.w5 + total.w1 + total.read)}: uncached ${k(total.in)}, cache write ${k(total.w5 + total.w1)}, cache read ${k(total.read)}`],
     ["Output tokens", `${k(total.out)}, of them thinking ${k(total.think)}`],
+    ["Tool calls", `${sum(runs, (r) => sum(Object.values(r.tools), (x) => x))}: main ${sum(mains, (r) => sum(Object.values(r.tools), (x) => x))}, agents ${sum(agents, (r) => sum(Object.values(r.tools), (x) => x))}`],
     ["Agents", `${agents.length}, at most ${maxParallel} at the same time`],
     ["Agent work", `${dur(agentTime)} in ${dur(busy)} of clock time (${busy ? (agentTime / busy).toFixed(1) : "—"}x)`],
     ["Main session active time", dur(sum(mains, (r) => r.active))],

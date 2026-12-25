@@ -11,7 +11,7 @@ Starter template: roadmap milestones M1–M8 add features back (see README.md).
 - Start agents from the repo root. Started inside a package, Claude Code treats root
   files as external imports and may skip `AGENTS.md` / `AGENTS.local.md` (headless
   `claude -p` always does); Codex only loads AGENTS.md files from root down to its cwd.
-- Subagents: `.agents/agents/<name>.md` (canonical); `.claude/agents` is a symlink to it
+- Subagents: `.agents/agents/<name>.md` (canonical; overview in its `README.md`); `.claude/agents` is a symlink to it
   for Claude Code. Model/effort sit in each frontmatter: Opus for `implementation-planner`,
   `spec-creator` (high), `brainstorm`, `implementer-*` (medium);
   Sonnet for `architecture-reviewer` (high), `researcher`, `plan-verifier` (medium), `test-writer-*`, `doc-writer` (low). The plan gives each unit a
@@ -47,7 +47,8 @@ Starter template: roadmap milestones M1–M8 add features back (see README.md).
     read-only checks by `.agents/hooks/readonly-bash.sh` (frontmatter `PreToolUse` hook).
   - `doc-writer` — Markdown docs only, via its doc map, with Mermaid diagrams; runs last.
   - Flow: (`researcher` / `brainstorm` →) `spec-creator` ⇄ user → user approves →
-    `implementation-planner` ⇄ user (spec check, execution mode) → save the plan → implementers
+    `implementation-planner` ⇄ user (spec check, execution mode) → save the plan → user approves →
+    `run-plan` skill: implementers
     wave by wave, or the main session unit by unit → "After the code" → user runs `/pr-self-review`.
     Afterwards the user may run `/workflow-retro` (manual-only skill): cost, agents and lessons of the session.
   - After the code (both modes), in this order:

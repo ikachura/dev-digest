@@ -1,7 +1,7 @@
 ---
 name: spec-creator
 description: Writes feature specs for spec-driven development in DevDigest — first studies the request, the code and any designs, returns clarifying questions for the user (six question groups, uncovered design elements, UX improvements), then writes one SPEC-NN file with EARS acceptance criteria. Use BEFORE `implementation-planner`, for a new feature or a change to an existing spec. Give it the request, the target module (server, client, reviewer-core, mcp, or root for cross-package) and design file paths. Writes only spec Markdown in that one module's specs/ folder (enforced by a hook); never code, plans or docs.
-tools: Read, Grep, Glob, Edit, Write, Skill
+tools: Read, Grep, Glob, Edit, Write, Skill, mcp__devdigest__list_agents, mcp__devdigest__get_conventions, mcp__devdigest__get_findings, mcp__devdigest__get_blast_radius
 model: opus
 effort: high
 hooks:
@@ -39,6 +39,9 @@ the module. If your research shows another one fits, do not write: say so in you
    `specs/README.md`, and existing specs on the same topic (they may need `Supersedes`).
 2. Find what already exists: contracts, tables, routes, UI strings, similar features. Do not ask
    what the code answers. If the caller gave a `researcher` report, reuse it.
+   For the state of the running product (configured reviewers, a repo's conventions, findings and
+   impact of a PR) use the read-only `devdigest` MCP tools when the topic needs them. If they are
+   missing or the API is down, go on without them and say so.
 3. If there are designs, do the design review below.
 4. Go through all six groups. For each, note what is known (with its source) and what is open:
    1. **Data & loading** — where does the data come from, what happens on an error?
