@@ -51,12 +51,12 @@ This feature lets the user attach markdown documents of a repository to agents a
 - **AC-4** (US-1): The system SHALL never list or read a file whose real path is outside the clone.
 - **AC-5** (US-1): The system SHALL give each document a type equal to the search folder nearest to the file (`docs/specs/a.md` → `specs`).
 - **AC-6** (US-1): IF a repository has more than 500 documents, THEN the system SHALL list the first 500 by path and show how many are hidden.
-- **AC-7** (US-1): IF a file is larger than 256 KB, THEN the system SHALL list it as too large, with attaching disabled.
+- **AC-7** (US-1): IF a file is larger than 256 KB, THEN the system SHALL show it in every list with a "too large" mark, with attaching disabled, and never show its content.
 - **AC-8** (US-1): The system SHALL list and read documents only of repositories in the user's workspace, and answer "not found" for any other repository.
 
 ### Context tab of the agent
 - **AC-9** (US-2): The agent editor SHALL have a Context tab that shows the documents and attachments of the active repository.
-- **AC-10** (US-2): The tab SHALL show for each document a checkbox, the file name, its folder, a type badge and a Preview button.
+- **AC-10** (US-2): The tab SHALL show for each document a checkbox, the file name, its folder, a type badge and, unless the file is too large (AC-7), a Preview button.
 - **AC-11** (US-2): The tab SHALL list the agent's own attached documents first in their saved order, then inherited documents, then the rest by path.
 - **AC-12** (US-2): The tab SHALL show the counter "N of M attached", where N is the number of the agent's own attachments in this repository and M is the number of documents found, plus own attachments whose file is not found.
 - **AC-13** (US-2): WHEN the user ticks a document, the system SHALL attach it as the last of the agent's own documents.
@@ -114,7 +114,7 @@ This feature lets the user attach markdown documents of a repository to agents a
 ### Project Context page and refresh
 - **AC-56** (US-6): The menu SHALL have a "Project Context" entry in the WORKSPACE section that opens the page of the active repository.
 - **AC-57** (US-6): The page SHALL list the repository's documents by path, with their type, and open the first one.
-- **AC-58** (US-6): WHEN the user selects a document, the page SHALL show it rendered as markdown, read-only, without loading its images.
+- **AC-58** (US-6): WHEN a document is opened, by the user or as the first one (AC-57), the page SHALL show it rendered as markdown, read-only, without loading its images; for a file that is too large (AC-7) it SHALL show a message that the file is too large instead of the text.
 - **AC-59** (US-6): The page SHALL show "Used by N agents" for the selected document: agents that have it attached or inherit it from a usable skill, each counted once, whether the agent is enabled or not.
 - **AC-60** (US-6): The page and both Context tabs SHALL show the short commit SHA and commit date of the version they list.
 - **AC-61** (US-6): WHEN the user presses Refresh on the page or in a Context tab, the system SHALL bring the local clone to the latest commit of the default branch, then reload the list and the version.
@@ -138,6 +138,7 @@ This feature lets the user attach markdown documents of a repository to agents a
 | The first document alone is above the limit | AC-43 |
 | The documents fill the limit exactly and one more follows: it is skipped, not cut to zero | AC-43, AC-51 |
 | A file grows above 256 KB after it was attached | AC-32, AC-45, AC-51 |
+| The first document on the page is above 256 KB: it is opened, with the message instead of the text | AC-57, AC-58 |
 | The search folders change after a document was attached | AC-32, AC-45 |
 | An attached document is beyond the first 500 by path: its row is still shown | AC-6, AC-11 |
 | A hidden document beyond the first 500 cannot be found with the filter | AC-6 |
@@ -215,7 +216,7 @@ Designs: `demo-video/l05/design/context-1…4*.jpg` (git-ignored).
 | 4 Trace | Model, Memory pulled, Stats, other prompt blocks, "Copy raw output" | exist today, no change |
 | 1–4 | Other menu entries that do not exist yet | Non-goal |
 | Not drawn | Loading, error, no repository, no clone, no documents, no matches | AC-29 to AC-31, AC-64 |
-| Not drawn | Missing or too large file, suspicious text | AC-7, AC-32, AC-33 |
+| Not drawn | Missing or too large file, suspicious text | AC-7, AC-10, AC-32, AC-33, AC-58 |
 | Not drawn | Inherited rows, over the limit | AC-21, AC-22, AC-24 |
 | Not drawn | More than 500 documents | AC-6 |
 | Not drawn | Save and refresh failures | AC-20, AC-63 |
