@@ -1,4 +1,4 @@
-# Spec: Project Context Folder | Spec ID: SPEC-01 | Status: approved
+# Spec: Project Context Folder | Spec ID: SPEC-01 | Status: implemented
 Supersedes: [m3-intent-layer.md](./m3-intent-layer.md), decision D15, only in part: the `specs` prompt slot and the trace's `specs_read` no longer hold PR-linked sources alone. How M3 finds, reads and limits those sources does not change.
 
 ## Problem and why

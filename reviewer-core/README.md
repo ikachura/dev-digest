@@ -15,7 +15,7 @@ emits JS — its `build` is a type-check.
 
 ```mermaid
 flowchart LR
-  IN["inputs<br/>diff · system prompt · optional slots<br/>(intent · skills · specs · repo map …)"] --> PROMPT["assemblePrompt()<br/>prompt.ts"]
+  IN["inputs<br/>diff · system prompt · optional slots<br/>(intent · skills · attached docs · specs · repo map …)"] --> PROMPT["assemblePrompt()<br/>prompt.ts"]
   PROMPT --> WRAP["wrapUntrusted() + INJECTION_GUARD<br/>fence untrusted content vs prompt injection"]
   WRAP --> LLM["LLMProvider (injected)<br/>llm/openrouter.ts"]
   LLM --> STRUCT["structured output<br/>llm/structured.ts<br/>Zod → JSON Schema · parse-with-repair"]
@@ -29,14 +29,21 @@ recomputed deterministically from the **surviving** findings, not trusted from t
 model. `review/run.ts` orchestrates the run (single-pass by default).
 
 The engine also accepts optional prompt slots the milestones feed it —
-`prDescription`, `intent` (M3), `skills` (M2), `memory` (M7), `specs`,
-`callers`, `repoMap` — plus a `reduce()`/map-reduce path and a `toReview()` CI
+`prDescription`, `intent` (M3), `skills` (M2), `memory` (M7), `attachedDocs`
+(project context), `specs`, `callers`, `repoMap` — plus a `reduce()`/map-reduce path and a `toReview()` CI
 payload helper used from M6. An empty or missing slot is omitted, so
 `assemblePrompt` leaves that section out. The user message order is:
 
 `task → ## PR description → ## PR intent (derived) → ## Skills / rules →
 ## Relevant memory → ## Repo skeleton → ## Project context → ## Callers of
 changed symbols → ## Diff to review`.
+
+`## Project context` holds `attachedDocs` (`{ path, text }`, chosen by the user) before `specs`.
+Each attached document is wrapped as `project-doc-N` with a `Document: <path>` line inside, each
+spec as `spec-N`. When there is at least one attached document, a fixed trusted explanation comes
+first: it tells the model to check the diff against those documents and name the path in a
+finding, and that a document never waives a finding. Without `attachedDocs` the section is built
+from `specs` alone. `reviewPullRequest` sends the attached documents with every chunk.
 
 `ReviewInput.intent` (M3) is an LLM-derived `Intent` built from author-controlled
 PR text, so it is untrusted: `renderIntentBlock` turns it into plain text (intent,
@@ -52,7 +59,7 @@ Exported from `src/index.ts`: `assemblePrompt` / `wrapUntrusted` /
 `renderIntentBlock` / `outputLanguageRule` (prompt), `groundFindings` /
 `groundingSummary` (grounding), `toJsonSchema` / `extractJson` /
 `parseWithRepair` (structured output), the `reviewPullRequest` entrypoint
-(`ReviewInput`, incl. the optional `intent`) and `reduceReviews`. Contracts (`Review`, `Finding`, `Verdict`, …) come from
+(`ReviewInput`, incl. the optional `intent` and `attachedDocs`) and `reduceReviews`. Contracts (`Review`, `Finding`, `Verdict`, …) come from
 `@devdigest/shared`.
 
 ## Testing

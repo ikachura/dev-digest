@@ -34,14 +34,28 @@ see `types.ts` for what each method returns).
 
 - **One run per repo at a time**, across the whole process (`runExclusive` in `service.ts`).
   A request queues behind a run that has started, and joins a run of the same kind (full,
-  refresh, resync) that is still waiting.
-- **Resync** fetches the default branch, then runs a full index if the stored state is not
+  refresh, resync, sync) that is still waiting.
+- **Resync** fetches the clone's branch, then runs a full index if the stored state is not
   `full`, otherwise an incremental one. An incremental pass over an unchanged commit could not
   repair a partial index.
 - **A full index marks a `full` state row `partial` before it deletes the old rows**, leaving
   `updated_at` unchanged, so an interrupted run stays visible and repairable.
 - **A failed job** is logged and stored in the `jobs` row; it no longer ends up as an unhandled
   rejection (`platform/jobs.ts`).
+
+### Moving the clone
+
+`syncClone(repoId)` only moves the clone to the latest commit of its branch and returns
+`{ head }`; it rejects when there is no usable clone or the fetch fails. It takes a place in the
+same per-repo queue, because it changes files an index run could be reading. Project context's
+Refresh uses it; Resync moves the clone the same way.
+
+- The branch comes from the clone's `.git/HEAD`, with `repos.default_branch` as the fallback
+  (detached HEAD, or a name git could read as an option or a refspec).
+- A sync never runs git in a folder without a valid `.git` (`readCloneHead`: `HEAD` holds a ref
+  or a commit, `objects` and `refs` are folders). Git would silently use the repository around
+  it, and the sync would reset that one. Check with `readCloneHead` before adding a git call
+  that writes.
 
 ## Facade (`repoIntel.*`)
 
@@ -59,7 +73,8 @@ touch the pipeline internals:
 `getRepoMap` / `getFileRank` / `getCallerSignatures` feed `modules/reviews/run-executor.ts`,
 which adds the repo map and a high-blast-radius note to the prompt (toggled by
 `REPO_INTEL_ENABLED` globally and a per-agent `repo_intel` flag). `getConventionSamples` is used
-by `modules/conventions`, `getBlastRadius` by `modules/blast`.
+by `modules/conventions`, `getBlastRadius` by `modules/blast`, `syncClone` by
+[`modules/project-context`](../project-context/README.md).
 
 ### `getBlastRadius`
 

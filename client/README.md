@@ -27,7 +27,9 @@ flowchart TD
   ONB["/onboarding<br/>add repo"] -->|"POST /repos"| API[("Fastify API")]
   PULLS --> PR["/pulls/:number<br/>review detail<br/>(overview · diff · findings)"]
 
-  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config)"]
+  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills · context)"]
+  CTX["/repos/:repoId/context<br/>Project Context"] -->|"GET /repos/:id/context · /context/document<br/>POST /repos/:id/context/refresh"| API
+  AGENT -->|"context tab: GET · PUT /agents/:id/documents"| API
   SETTINGS["/settings/:section<br/>API keys · models"]
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
@@ -81,6 +83,16 @@ comments + the not-in-patch block ("Hide findings (N)"); each appears only when 
 something to hide, and the bar, label and dot always stay. `smartDiffKeys.detail(prId)` is invalidated with the reviews on run done,
 accept/dismiss and run/review deletion (`hooks/reviews.ts`, `page.tsx`). Server side:
 [`../server/src/modules/smart-diff/README.md`](../server/src/modules/smart-diff/README.md).
+
+**Project context** (SPEC-01). The WORKSPACE menu entry opens `/repos/:repoId/context`, a
+read-only list of the repository's documents with a rendered view and "Used by N agents". The
+agent editor and the skill editor each have a **Context** tab, both built on
+`src/components/project-context/ContextDocumentsPanel`: tick to attach, drag or arrow keys to
+reorder, saved at once (`/agents/:id/documents`, `/skills/:id/documents`) for the active
+repository. The page and both tabs show the listed commit and a Refresh button. Hooks:
+`src/lib/hooks/project-context.ts` (keys `contextKeys`). The run trace's "Specs read" shows
+token sizes, cuts and skipped documents. Server side:
+[`../server/src/modules/project-context/README.md`](../server/src/modules/project-context/README.md).
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated
