@@ -4,6 +4,7 @@ import { errorCode, knownErrorKey, parseSkillTab, skillNameProblem, validateSkil
 
 describe("skills helpers", () => {
   it("parseSkillTab falls back to config", () => {
+    expect(parseSkillTab("context")).toBe("context");
     expect(parseSkillTab("preview")).toBe("preview");
     expect(parseSkillTab("versions")).toBe("versions");
     expect(parseSkillTab("bogus")).toBe("config");

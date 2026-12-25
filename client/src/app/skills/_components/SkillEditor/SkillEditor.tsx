@@ -1,5 +1,5 @@
 /* SkillEditor — right side of the Skills page: header (icon, mono name, type
-   badge, vN) + Config · Preview · Versions. Owns the draft so Preview renders
+   badge, vN) + Config · Context · Preview · Versions. Owns the draft so Preview renders
    unsaved edits too. New skills are added in AddSkillModal, not here.
    Keyed by skill id in the parent, so switching skills resets the draft —
    the parent asks first through `handleRef` (dirty? save? discard?). */
@@ -17,6 +17,7 @@ import { SKILL_TABS, type SkillTab } from "../../constants";
 import { errorCode, validateSkillInput } from "../../helpers";
 import { useSkillErrorMessage } from "../../useSkillErrorMessage";
 import { ConfigTab } from "./_components/ConfigTab";
+import { ContextTab } from "./_components/ContextTab";
 import { InjectionBanner } from "../InjectionBanner";
 import { PreviewTab } from "./_components/PreviewTab";
 import { VersionsTab } from "./_components/VersionsTab";
@@ -152,7 +153,9 @@ export function SkillEditor({
   }));
 
   let body: React.ReactNode;
-  if (tab === "preview") body = <PreviewTab body={draft.body} />;
+  // Context saves on its own and never touches the skill, so the Config draft stays.
+  if (tab === "context") body = <ContextTab skillId={skill.id} />;
+  else if (tab === "preview") body = <PreviewTab body={draft.body} />;
   else if (tab === "versions") body = (
       <VersionsTab
         skillId={skill.id}

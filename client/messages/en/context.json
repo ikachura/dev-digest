@@ -1,5 +1,8 @@
 {
   "title": "Project Context",
+  "page": {
+    "usedBy": "Used by {count, plural, one {# agent} other {# agents}}"
+  },
   "panel": {
     "filterPlaceholder": "Filter documents…",
     "filterHint": "Clear the filter to reorder documents. Checkboxes still work.",

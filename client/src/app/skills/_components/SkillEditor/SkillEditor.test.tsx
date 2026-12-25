@@ -7,12 +7,17 @@ import { NextIntlClientProvider } from "next-intl";
 import type { Skill, SkillVersion } from "@devdigest/shared";
 import messages from "../../../../../messages/en/skills.json";
 import common from "../../../../../messages/en/common.json";
+import context from "../../../../../messages/en/context.json";
+import { RepoProvider } from "../../../../lib/repo-context";
 import { ToastProvider } from "../../../../lib/toast";
 import { useSkill } from "../../../../lib/hooks/skills";
 import type { SkillTab } from "../../constants";
 import { SkillEditor } from "./SkillEditor";
 
+vi.mock("next/navigation", () => ({ usePathname: () => "/skills" }));
+
 afterEach(() => {
+  localStorage.clear();
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -35,6 +40,23 @@ const VERSIONS: SkillVersion[] = [
   { version: 1, body: "# Old", created_at: "2026-12-07T09:00:00.000Z" },
 ];
 
+const docOf = (path: string) => ({
+  path,
+  type: path.split("/")[0]!,
+  size: 100,
+  status: "ok" as const,
+  suspicious: false,
+});
+const contextList = {
+  repo_id: "r1",
+  has_clone: true,
+  version: { sha: "aaaaaaa1111", committed_at: "2026-12-20T10:00:00Z" },
+  folders: ["specs"],
+  documents: [docOf("docs/arch.md"), docOf("specs/api.md")],
+  total: 2,
+  hidden: 0,
+};
+
 interface Call {
   method: string;
   url: string;
@@ -48,6 +70,7 @@ function setup({
   skill = SKILL,
 }: { putStatus?: number; startTab?: SkillTab; versions?: SkillVersion[]; skill?: Skill } = {}) {
   let current = { ...skill };
+  let attached: string[] = [];
   const calls: Call[] = [];
   const json = (body: unknown, status = 200) =>
     status === 204 ? new Response(null, { status }) : new Response(JSON.stringify(body), { status });
@@ -57,6 +80,19 @@ function setup({
       const method = init?.method ?? "GET";
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       calls.push({ method, url, body });
+      if (url.endsWith("/repos")) return json([{ id: "r1", name: "app", full_name: "acme/app" }]);
+      if (url.endsWith("/context")) return json(contextList);
+      if (url.includes("/documents")) {
+        if (method === "PUT") attached = (body as { paths: string[] }).paths;
+        return json({
+          repo_id: "r1",
+          attached: attached.map((path) => ({ ...docOf(path), tokens: 40 })),
+          inherited: [],
+          total_tokens: attached.length * 40,
+          token_limit: 20000,
+          over_limit: [],
+        });
+      }
       if (method === "PUT") {
         if (putStatus === 409)
           return json({ error: { code: "skill_name_taken", message: "Skill name already exists" } }, 409);
@@ -94,9 +130,11 @@ function setup({
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <NextIntlClientProvider locale="en" messages={{ skills: messages, common }}>
+      <NextIntlClientProvider locale="en" messages={{ skills: messages, common, context }}>
         <ToastProvider>
-          <Harness />
+          <RepoProvider>
+            <Harness />
+          </RepoProvider>
         </ToastProvider>
       </NextIntlClientProvider>
     </QueryClientProvider>,
@@ -304,5 +342,43 @@ describe("SkillEditor", () => {
     await waitFor(() => expect(onDeleted).toHaveBeenCalled());
     expect(confirm).not.toHaveBeenCalled();
     expect(calls.find((c) => c.method === "DELETE")?.url).toMatch(/\/skills\/s1$/);
+  });
+
+  it("Context tab: attached documents, counter and how they serialize, in order", async () => {
+    const { calls } = setup({ startTab: "context" });
+    expect(await screen.findByText("0 attached")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Project context to use" })).toBeInTheDocument();
+    expect(screen.getByText("Any agent using this skill inherits these documents.")).toBeInTheDocument();
+    const block = () => within(screen.getByRole("region", { name: "Serializes as" }));
+    const serialized = () => screen.getByRole("region", { name: "Serializes as" }).querySelector("pre")!.textContent;
+    expect(serialized()).toBe("## Project context");
+    expect(block().getByText("The text of the files is added at run time.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "api.md specs/" }));
+    await screen.findByText("1 attached");
+    fireEvent.click(screen.getByRole("checkbox", { name: "arch.md docs/" }));
+    await screen.findByText("2 attached");
+    expect(serialized()).toBe("## Project context\n- specs/api.md\n- docs/arch.md");
+    fireEvent.keyDown(screen.getByRole("button", { name: "Reorder specs/api.md" }), { key: "ArrowDown" });
+    expect(serialized()).toBe("## Project context\n- docs/arch.md\n- specs/api.md");
+    expect(screen.queryByText(/via skill/)).toBeNull();
+    await waitFor(() => expect(calls.filter((c) => c.method === "PUT")).toHaveLength(3));
+    expect(calls.filter((c) => c.method === "PUT").every((c) => c.url.endsWith("/skills/s1/documents"))).toBe(true);
+  });
+
+  it("attaching a document keeps the unsaved Config draft and does not save the skill", async () => {
+    const { calls } = setup();
+    await screen.findByText("Configuration");
+    fireEvent.change(bodyBox(), { target: { value: "# Unsaved draft" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Context" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "api.md specs/" }));
+    await screen.findByText("1 attached");
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+
+    fireEvent.click(screen.getByRole("button", { name: "Config" }));
+    expect(bodyBox()).toHaveValue("# Unsaved draft");
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "PUT" && c.url.endsWith("/skills/s1"))).toBe(false);
   });
 });

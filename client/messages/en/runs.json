@@ -36,6 +36,19 @@
       "items": "{count, plural, one {# item} other {# items}}",
       "none": "none"
     },
+    "specs": {
+      "tokens": "≈ {count, plural, one {# token} other {# tokens}}",
+      "cut": "cut",
+      "skipped": "Skipped",
+      "reasons": {
+        "not_found": "not found",
+        "empty": "empty",
+        "too_large": "too large",
+        "unreadable": "unreadable",
+        "no_clone": "no local clone",
+        "over_limit": "over the limit"
+      }
+    },
     "guard": {
       "title": "{count, plural, one {Output guard removed # item from this review} other {Output guard removed # items from this review}}",
       "kinds": {
@@ -58,7 +71,7 @@
       "skills": "Skills (dynamic)",
       "memory": "Memory (dynamic)",
       "repoMap": "Repo skeleton — repo-intel (dynamic)",
-      "specs": "Project context (dynamic)",
+      "specs": "Project context — attached and linked documents (untrusted)",
       "callers": "Callers of changed symbols — repo-intel (dynamic)",
       "user": "User / diff (dynamic)",
       "copy": "Copy",
