@@ -233,10 +233,10 @@ describe('RepoIntelService.syncClone', () => {
   ])('HEAD %j → syncs %s', async (head, branch) => {
     await withClone(head, async (clonePath) => {
       const git = new MockGitClient({ syncedHead: 'sha-2' });
-      const { service, touched, upserts } = makeService({ basics: { ...basics, clonePath }, git });
+      const { service } = makeService({ basics: { ...basics, clonePath }, git });
       expect(await service.syncClone('r1')).toEqual({ head: 'sha-2' });
       expect(git.syncs.map((s) => s.branch)).toEqual([branch]);
-      expect([touched.n, upserts.length]).toEqual([0, 0]); // no indexing
+      await service.readStable('r1', async () => undefined); // the index run is done with the folder
     });
   });
 
@@ -288,6 +288,48 @@ describe('RepoIntelService.syncClone', () => {
     await expect(service.syncClone('r1')).rejects.toThrow('network down');
     git.sync = sync;
     expect(await service.syncClone('r1')).toEqual({ head: 'sha-2' });
+  });
+
+  it.each([
+    ['full', { touched: 1, fullRuns: 0 }], // same commit: the incremental run only touches the row
+    ['partial', { touched: 0, fullRuns: 1 }],
+  ] as const)('a %s index is updated before anything queued after the sync', async (status, expected) => {
+    const git = new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1' });
+    const { service, touched, upserts } = makeService({
+      basics: { ...basics, clonePath: checkout },
+      state: stateAt('sha-1', status),
+      git,
+    });
+    const syncing = service.syncClone('r1');
+    const seen = await service.readStable('r1', async () => ({
+      touched: touched.n,
+      fullRuns: upserts.length,
+    }));
+    expect(seen).toEqual(expected);
+    await syncing;
+  });
+
+  it('reports a failed index run, and starts none after a failed fetch', async () => {
+    const git = new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1' });
+    const { service } = makeService({ basics: { ...basics, clonePath: checkout }, git });
+    const stored = (service as unknown as { repo: { tryGetIndexState: () => Promise<unknown> } }).repo;
+    let asked = 0;
+    stored.tryGetIndexState = async () => {
+      asked += 1;
+      throw new Error('db down');
+    };
+    const errors: unknown[] = [];
+    await service.syncClone('r1', (err) => errors.push(err));
+    await service.readStable('r1', async () => undefined);
+    expect(errors.map(String)).toEqual(['Error: db down']);
+
+    asked = 0;
+    git.sync = async () => {
+      throw new Error('network down');
+    };
+    await expect(service.syncClone('r1')).rejects.toThrow('network down');
+    await service.readStable('r1', async () => undefined);
+    expect(asked).toBe(0);
   });
 
   it('waits for a running run of the same repo; two waiting syncs share one fetch', async () => {

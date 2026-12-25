@@ -199,10 +199,11 @@ export interface RepoIntel {
   /** Incremental update against the last indexed SHA. */
   refreshIndex(repoId: string): Promise<IndexResult>;
   /**
-   * Move the clone to the latest commit of its default branch, without indexing.
-   * Unlike the index runs this one rejects: no clone, or a failed fetch.
+   * Move the clone to the latest commit of its default branch. Unlike the index runs
+   * this one rejects: no clone, or a failed fetch. An index run follows on its own;
+   * the promise does not wait for it, and `onIndexError` gets its failure.
    */
-  syncClone(repoId: string): Promise<{ head: string }>;
+  syncClone(repoId: string, onIndexError?: (err: unknown) => void): Promise<{ head: string }>;
   /** Current index state — ALWAYS works, even degraded. */
   getIndexState(repoId: string): Promise<IndexState>;
 

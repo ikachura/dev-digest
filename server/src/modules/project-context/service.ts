@@ -12,7 +12,6 @@ import type { Container } from '../../platform/container.js';
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import { withTimeout } from '../../platform/resilience.js';
 import { AgentsService } from '../agents/service.js';
-import { REFRESH_JOB_KIND } from '../repo-intel/constants.js';
 import { scanSkillBody } from '../skills/injection.domain.js';
 import { SkillsService } from '../skills/service.js';
 import {
@@ -166,7 +165,9 @@ export class ProjectContextService {
       throw new AppError(ContextErrorCode.noClone, 'This repository has no local clone yet', 409);
     }
     try {
-      await withTimeout(this.container.repoIntel.syncClone(repoId), REFRESH_TIMEOUT_MS);
+      // After a sync the documents are fresh; a failed index run only leaves the code index behind.
+      const syncing = this.container.repoIntel.syncClone(repoId, (err) => reportError('reindex', err));
+      await withTimeout(syncing, REFRESH_TIMEOUT_MS);
     } catch (err) {
       reportError('refresh', err);
       throw new AppError(
@@ -174,11 +175,6 @@ export class ProjectContextService {
         'The latest version could not be loaded from the remote repository',
         502,
       );
-    }
-    try {
-      await this.container.jobs.enqueue(workspaceId, REFRESH_JOB_KIND, { repoId });
-    } catch (err) {
-      reportError('reindex', err); // the documents are fresh, only the code index is behind
     }
     return this.listOf(repo);
   }

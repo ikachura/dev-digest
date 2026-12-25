@@ -18,7 +18,7 @@ A new server module `project-context` finds the documents in the local clone, st
 | D6 | A path beyond the first 500 counts as a document for AC-66, because the 500 limit is about the list. | from spec (AC-6 and its edge cases); reading of AC-66 confirmed by the user on 2026-12-25 |
 | D7 | The folder variable is `PROJECT_CONTEXT_DIRS`. Matching is case-sensitive. Entries that are not a single folder name are dropped; an empty result means the default. | assumption |
 | D8 | Symlinks are never listed; every read goes through the contained read. | from spec (AC-4), from code (`server/src/modules/repo-intel/pipeline/walk.ts:89`) |
-| D9 | Refresh = new `repoIntel.syncClone(repoId)` inside the per-repo index queue, awaited and rejecting on failure, then a background `REFRESH_JOB_KIND` job. `simple-git.ts` is not touched. | from code (`server/src/modules/repo-intel/service.ts:124`, `:199-228`) |
+| D9 | Refresh = new `repoIntel.syncClone(repoId)` inside the per-repo index queue, awaited and rejecting on failure, then an index run in the background. First a separate `REFRESH_JOB_KIND` job; since the PR self-review `syncClone` itself queues the run right behind the sync, so nothing reads a new clone with an old index. `simple-git.ts` is not touched. | from code (`server/src/modules/repo-intel/service.ts:124`, `:199-228`) |
 | D10 | The branch to sync comes from the clone's `.git/HEAD`; fallback `repos.default_branch`. Nothing fills that column from GitHub, it is always `main`. The existing resync uses the same branch. | from code (`server/src/db/schema/repos.ts:15`) |
 | D11 | Token counter fix: special tokens such as `<\|endoftext\|>` are counted as plain text. Runs of more than 100 characters without a break are counted in pieces of at most 100 characters, and identical pieces are counted once per call. Ordinary text keeps its exact count. Long unbroken runs may differ slightly from the exact count (measured by U1: about 0.2% for random letters, about 3% for one repeated letter, none for CJK and emoji). Today one document with a special token switches the counter to "characters / 4" until restart, and a very long run can block the event loop. | from code (`server/src/adapters/tokenizer/index.ts:29`), measured in U1 |
 | D12 | New prompt input `attachedDocs`; each document becomes `<untrusted source="project-doc-N">` with `Document: <path>` as its first line. PR-linked sources keep the `spec-N` labels. | from spec (AC-38, AC-40) |
@@ -178,7 +178,7 @@ done when:
   U2.5 PUT with an unknown or too large new path → 422 and the stored list is unchanged; a list that keeps a missing attached
        path is accepted; a repository of another workspace → 404.
   U2.6 Refresh: the branch comes from .git/HEAD ("trunk") and falls back to default_branch; success returns the new version and
-       enqueues REFRESH_JOB_KIND; a failed fetch → 502; no clone → 409. Existing resync tests pass.
+       the index run follows (D9); a failed fetch → 502; no clone → 409. Existing resync tests pass.
   U2.7 No agent or skill version changes after a PUT (no call that writes agents, skills or their versions).
   U2.8 The onion check reports no new violations.
 verify: SRV typecheck; SRV exec vitest run --exclude '**/*.it.test.ts'; ONION
@@ -369,7 +369,7 @@ done when: U8.1 every route, variable and file named in the docs exists; U8.2 th
 verify: doc-writer's "Facts verified" table
 ```
 
-Command names used above, run from `/Users/ihorka/Projects/_test-apps/dev-digest`:
+Command names used above, run from the repo root:
 ```bash
 export PATH=/tmp/pnpm-bin:$HOME/.nvm/versions/node/v24.22.2/bin:$PATH pnpm_config_verify_deps_before_run=false
 SRV   = (cd server && /opt/homebrew/bin/pnpm …)
@@ -410,7 +410,7 @@ After U5 the caller follows "After the code" in root `AGENTS.md`. `architecture-
 
 **1. Create the fixture** (files only under `server/clones/`, which git ignores)
 ```bash
-ROOT=/Users/ihorka/Projects/_test-apps/dev-digest/server/clones
+ROOT=$(git rev-parse --show-toplevel)/server/clones
 ORIGIN=$ROOT/_local-origin/project-context-fixture
 CLONE=$ROOT/_local/project-context-fixture
 g() { git -C "$ORIGIN" -c user.name=Fixture -c user.email=fixture@localhost -c commit.gpgsign=false "$@"; }
@@ -487,7 +487,8 @@ delete from jobs where payload->>'repoId' in (select id::text from repos where f
 delete from repos where full_name = '_local/project-context-fixture';
 commit;
 SQL
-rm -rf /Users/ihorka/Projects/_test-apps/dev-digest/server/clones/_local /Users/ihorka/Projects/_test-apps/dev-digest/server/clones/_local-origin
+ROOT=$(git rev-parse --show-toplevel)/server/clones
+rm -rf "${ROOT:?}/_local" "${ROOT:?}/_local-origin"
 ```
 Runs go first because `agent_runs.pr_id` becomes null when a PR is deleted. The PR, files, commits, reviews, findings, intent, index and attachments go with the repository by cascade.
 

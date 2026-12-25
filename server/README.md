@@ -142,7 +142,7 @@ Project context (SPEC-01) routes, all workspace scoped
 |---|---|---|
 | `GET /repos/:id/context` | the documents and the clone's commit; `has_clone: false` without a clone | — |
 | `GET /repos/:id/context/document?path=` | one document with its text (`content: null` above 256 KB), injection flags, `used_by_agents` | 422 `document_unreadable` |
-| `POST /repos/:id/context/refresh` (10/min) | moves the clone to the latest commit of its branch, queues an index refresh, returns the new list | 409 `context_no_clone` · 502 `context_refresh_failed` |
+| `POST /repos/:id/context/refresh` (10/min) | moves the clone to the latest commit of its branch, returns the new list; an index run follows in the background | 409 `context_no_clone` · 502 `context_refresh_failed` |
 | `GET /agents/:id/documents?repo_id=` · `GET /skills/:id/documents?repo_id=` | attached (and, for an agent, inherited) documents, tokens, what a run would cut or skip | — |
 | `PUT /agents/:id/documents` · `PUT /skills/:id/documents` | body `{ repo_id, paths }`: replaces the ordered list | 422 `document_not_attachable` |
 

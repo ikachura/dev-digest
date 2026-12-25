@@ -273,14 +273,30 @@ export class RepoIntelService implements RepoIntel {
     return runExclusive(repoId, 'resync', () => this.syncAndIndex(repoId));
   }
 
-  /** Move the clone to the latest commit of its default branch; rejects on failure. */
-  async syncClone(repoId: string): Promise<{ head: string }> {
-    return runExclusive(repoId, 'sync', async () => {
+  /**
+   * Move the clone to the latest commit of its default branch; rejects on failure.
+   * Resolves without waiting for the index run that follows a successful sync.
+   *
+   * That run takes the place right behind the sync, in the same call. Nothing can
+   * then read a new clone next to an old index, and the index catches up even when
+   * the caller has stopped waiting for a slow sync.
+   */
+  async syncClone(repoId: string, onIndexError?: (err: unknown) => void): Promise<{ head: string }> {
+    const queue = queueOf(repoId);
+    const joined = queue.waiting.has('sync'); // its index run is already queued behind it
+    const synced = runExclusive(repoId, 'sync', async () => {
       const repo = await this.repo.getRepoBasics(repoId);
-      const synced = repo && (await this.syncToDefaultBranch(repo));
-      if (!synced) throw new NotFoundError('The repository has no local clone');
-      return synced;
+      const result = repo && (await this.syncToDefaultBranch(repo));
+      if (!result) throw new NotFoundError('The repository has no local clone');
+      return result;
     });
+    if (!joined) {
+      append(repoId, queue, async () => {
+        const ok = await synced.then(() => true, () => false);
+        if (ok) await this.indexSyncedClone(repoId);
+      }).catch((err: unknown) => onIndexError?.(err));
+    }
+    return synced;
   }
 
   /** Null, without calling git, when there is no usable clone; rejects when the fetch fails. */
@@ -307,6 +323,11 @@ export class RepoIntelService implements RepoIntel {
         reason: `sync_failed:${err instanceof Error ? err.message : String(err)}`,
       };
     }
+    return this.indexSyncedClone(repoId);
+  }
+
+  /** Full when the stored index is not: an incremental pass can't fill what an earlier run left out. */
+  private async indexSyncedClone(repoId: string): Promise<IndexResult> {
     const state = await this.repo.tryGetIndexState(repoId);
     if (state && state.status !== 'full') {
       return runFullIndex(this.container, this.repo, { repoId });

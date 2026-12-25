@@ -9,7 +9,6 @@ import { buildApp } from '../src/app.js';
 import { AgentsRepository } from '../src/modules/agents/repository.js';
 import { ProjectContextRepository } from '../src/modules/project-context/repository.js';
 import { ProjectContextService } from '../src/modules/project-context/service.js';
-import { REFRESH_JOB_KIND } from '../src/modules/repo-intel/constants.js';
 import type { RepoIntel } from '../src/modules/repo-intel/types.js';
 import { SkillsRepository } from '../src/modules/skills/repository.js';
 import { loadConfig } from '../src/platform/config.js';
@@ -342,8 +341,7 @@ describe('attachments', () => {
 describe('POST /repos/:id/context/refresh', () => {
   const refresh = () => app.inject({ method: 'POST', url: `/repos/${REPO}/context/refresh` });
 
-  it('syncs the clone, queues the index refresh and returns the new version', async () => {
-    const enqueue = vi.spyOn(app.container.jobs, 'enqueue').mockResolvedValue({ id: 'j', done: Promise.resolve() });
+  it('syncs the clone and returns the new version', async () => {
     syncClone.mockImplementation(async () => {
       await put('docs/new.md');
       git.log = async () => [{ sha: 'sha-2', message: '', author: '', date: '2026-12-25T10:00:00+02:00' }];
@@ -355,18 +353,15 @@ describe('POST /repos/:id/context/refresh', () => {
       version: { sha: 'sha-2', committed_at: '2026-12-25T10:00:00+02:00' },
       documents: [{ path: 'docs/new.md' }],
     });
-    expect(syncClone).toHaveBeenCalledWith(REPO);
-    expect(enqueue).toHaveBeenCalledWith(WS, REFRESH_JOB_KIND, { repoId: REPO });
+    expect(syncClone).toHaveBeenCalledWith(REPO, expect.any(Function));
   });
 
-  it('a failed fetch → 502 with a fixed message and no job', async () => {
-    const enqueue = vi.spyOn(app.container.jobs, 'enqueue');
+  it('a failed fetch → 502 with a fixed message', async () => {
     syncClone.mockRejectedValue(new Error('fatal: https://token@github.com refused'));
     const res = await refresh();
     expect(res.statusCode).toBe(502);
     expect(res.json().error.code).toBe('context_refresh_failed');
     expect(res.body).not.toContain('token');
-    expect(enqueue).not.toHaveBeenCalled();
   });
 
   it('no clone → 409', async () => {
@@ -377,8 +372,11 @@ describe('POST /repos/:id/context/refresh', () => {
     expect(syncClone).not.toHaveBeenCalled();
   });
 
-  it('a job that cannot be queued does not fail the refresh', async () => {
-    vi.spyOn(app.container.jobs, 'enqueue').mockRejectedValue(new Error('db down'));
+  it('a failed index run after the sync does not fail the refresh', async () => {
+    syncClone.mockImplementation(async (_repoId: string, onIndexError: (err: unknown) => void) => {
+      onIndexError(new Error('db down'));
+      return { head: 'sha-2' };
+    });
     expect((await refresh()).statusCode).toBe(200);
   });
 });
