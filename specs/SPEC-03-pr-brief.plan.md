@@ -391,6 +391,7 @@ Fixture and demo data are not deleted. Each generation is one cheap paid call; t
 | L9 | Only if `GET /settings/secrets-status` shows a provider without a key: choose it for Risk Brief, press Regenerate, restore the choice | reason, Retry, link to the keys, the old brief stays | 10, 28 |
 | L10 | Keyboard only on R: Generate, open a risk, follow a file | all of it works; focus lands on the target | 21, 22, Accessibility |
 | L11 | If the log of the running stack can be read: the records of L1 and L4 | one record each, `modelCalls: 1`, `inputTokens` ≤ 8,000, no texts | 9, 13, 29 |
+| L12 | On R with Overview open: `update pull_requests set head_sha = 'old'` for this PR, wait for the next poll of the list (it stores the real head again), look at the network list | one more `GET /pulls/:id`, no POST; Generate waits during that read | 8, 32 |
 
 ### Test plan
 - **Server unit:** `brief-rules.test.ts` [new]; `contracts.test.ts` changed.
@@ -417,6 +418,11 @@ Codex CLI 0.180.0, model `gpt-6.3-astra`, read-only and static, 2026-12-25. Verd
 | X9 | minor | Reading issues can reuse more | Accepted as a clarification | `resolveIssue` returns the whole text (`source-resolver.ts:101-127`); the cut is in `applyBudget`. The step did not name this. | D22, U3 step 2 |
 | X10 | minor | L3 reads a brief that nobody generated | Accepted | The seed has no brief (Non-goal), and no earlier step makes one for F. | L3, number of calls |
 
+### Changes after the approval
+| Date | Why | Change |
+|---|---|---|
+| 2026-12-25 | The bug review of cf069fe: after a push the open page kept the old files, and a new brief carried the new commit. The spec was changed first (AC-8, AC-32). | **U4.12** When `head_sha` of the PR in the list changes, or differs from the head of a loaded detail that is older, the page reads the PR detail again, once per head. That read sends no POST and no intent request (AC-32). **U4.13** While the PR detail is being read, every Generate button is disabled, and the text names what it waits for: the intent, the changed files, or both (AC-8). Owner: U4, files `page.tsx`, `page.test.tsx`, `OverviewTab.tsx`, `OverviewTab.test.tsx`, `BriefCard.tsx`, `brief.json`. `DiffTarget` is exported from the `diff-viewer` folder (architecture review, nit). |
+
 ### Coverage
 | AC | Units | How it is verified |
 |---|---|---|
@@ -427,7 +433,7 @@ Codex CLI 0.180.0, model `gpt-6.3-astra`, read-only and static, 2026-12-25. Verd
 | AC-5 | U4 | U4.4 |
 | AC-6 | U3, U4 | U3.3, U4.1; live check: L1 |
 | AC-7 | U3, U4 | U3.5, U4.5; live check: L1, L7 |
-| AC-8 | U4 | U4.6; live check: L1 |
+| AC-8 | U4 | U4.6, U4.13; live check: L1 |
 | AC-9 | U1, U3 | U3.3, U3.7, U3.8; live check: L11 |
 | AC-10 | U1, U2, U3 | U1.2, U2.8, U3.3; live check: L9 |
 | AC-11 | U1, U3 | U1.7, U3.9, U3.10 |
@@ -451,6 +457,7 @@ Codex CLI 0.180.0, model `gpt-6.3-astra`, read-only and static, 2026-12-25. Verd
 | AC-29 | U3 | U3.7, U3.11; live check: L11 |
 | AC-30 | U3 | U3.1 |
 | AC-31 | U2, U4 | U4.11 and a search of the changed components |
+| AC-32 | U4 | U4.12; live check: L12 |
 | Non-functional | U1–U4 | cost and network: U3.3, U3.9; contract copies: U1.1; keyboard: L10; plain text: U4.10. Rate: 429 cannot appear in vitest (`app.ts:109`), so the route config is checked in review |
 
 ### Risks & mitigations

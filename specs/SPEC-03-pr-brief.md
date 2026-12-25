@@ -50,7 +50,8 @@ The PR Brief does: a short summary, risk areas with files, and a list of places 
 ### Generation
 - **AC-6** (US-4): The system SHALL start a generation only when the user presses Generate, never by opening a page or after a new commit.
 - **AC-7** (US-4): WHILE a generation runs, the page SHALL disable Generate and show a skeleton if no brief is saved, or the saved brief with a progress note if one is; another request for the same PR SHALL get the result of the running one, without a second model call.
-- **AC-8** (US-4): WHILE the Intent card is loading or regenerating, Generate SHALL be disabled with a text that says it waits for the intent.
+- **AC-8** (US-4): WHILE the Intent card is loading or regenerating, or the page is reading the PR details, Generate SHALL be disabled with a text that names each thing it waits for: the intent, the changed files, or both.
+- **AC-32** (US-3): WHEN the PR's stored head commit, as the open PR page knows it, changes, the page SHALL read the PR details again, which stores the current list of changed files. This read SHALL start no generation and no derivation of the intent.
 - **AC-9** (US-4): The system SHALL request exactly one structured model answer per generation. It SHALL never ask for a second one: not to repair or complete an answer it has received, and not to derive the intent. When no answer was received (a connection error, a timeout, or a temporary HTTP error such as 429 or 5xx), the provider client may send the identical request again, as it does today; this is still the same call, and the number in the log (AC-29) does not include it.
 - **AC-10** (US-4): The system SHALL use the model chosen in Settings for `risk_brief`; without a choice it SHALL use `openrouter` / `deepseek/deepseek-v4-flash`.
 - **AC-11** (US-3): The system SHALL give the model only these facts: the PR title and description; linked issues, found by the M3 rules (at most 3); the saved intent; the blast radius map; the PR files, each with its path, numbers of added and removed lines and known lines; the attached documents (AC-12). It SHALL send no text from a patch, including the code after `@@` in a hunk header, and SHALL put every fact inside an `<untrusted>` block.
@@ -96,7 +97,7 @@ The PR Brief does: a short summary, risk areas with files, and a list of places 
 | P2.5 | Input within the budget, no diff hunks | no | AC-11, AC-13 |
 | P2.6 | Answer checked by the contract, in both copies | no | AC-27, AC-28, Non-functional |
 | P2.7 | Model from the `risk_brief` setting | no | AC-10 |
-| P2.8 | Cache tied to the commit | no | AC-27 |
+| P2.8 | Cache tied to the commit | no | AC-27, AC-32 |
 | P2.9 | The click scrolls to the line | no | AC-22, AC-25 |
 | P3.1 | Banner with verdict and score of the latest review | no | AC-4 |
 | P3.2 | A risk expands to its explanation | no | AC-21 |
@@ -124,6 +125,9 @@ Outside the criteria, because they are about the process and the pull request: P
 | The repository has no clone: attached documents could not be read | AC-14 |
 | The page is reloaded during a first generation: the button is back; pressing it joins the running generation | AC-1, AC-7 |
 | A commit arrives while a generation runs, or the list of files is newer than the stored head commit: the brief is marked as out of date once the new commit is stored | AC-27 |
+| A new head commit is stored while the page is open, and the list of files is still the old one: the page reads the files again, and Generate waits for that | AC-8, AC-32 |
+| That read cannot reach GitHub: the server answers with the stored files and Generate is active again. A brief made then can have the new commit with older files, and is not marked | AC-27, AC-32 (known limit) |
+| Something else, such as another tab, has stored the new head commit and this page has not read the PR list since: until it does, a brief made here can have the new commit with older files, and is not marked | AC-27, AC-32 (known limit) |
 | The description, intent, index or documents change without a commit: the brief is not marked | AC-27 |
 | The answer has characters that the database refuses (NUL, half of an emoji): they are removed before saving | AC-27 |
 | A saved record does not match the contract: treated as no saved brief | AC-1 |
@@ -132,7 +136,7 @@ Outside the criteria, because they are about the process and the pull request: P
 
 ## Non-functional
 - **LLM cost:** 0 or 1 model answer per generation, input at most 8,000 tokens by the server's counter; the provider's own count may differ, and the answer schema sent next to the messages is not counted. After a timeout the provider may also bill the answer that was lost.
-- **Network:** opening a saved brief makes 0 model calls and 0 GitHub requests of its own. A generation reads at most 3 issues from GitHub.
+- **Network:** opening a saved brief makes 0 model calls and 0 GitHub requests of its own. A generation reads at most 3 issues from GitHub. A new head commit on the open page causes one more read of the PR details (AC-32), which contacts GitHub as it does on opening the page.
 - **Rate:** at most 5 generations per minute, like the other routes that call a model.
 - **Security:** `INJECTION_GUARD`, the `<untrusted>` wrapping, the git hardening and the Host check are not changed.
 - **Accessibility:** Generate, Retry, expanding a risk and all file links work with the keyboard; severity and "default branch" are text, not only colour; after a click the keyboard focus is on the target file or on the message.
@@ -142,7 +146,7 @@ Outside the criteria, because they are about the process and the pull request: P
 ## Inputs (provenance)
 | Input | Provenance | Source |
 |---|---|---|
-| Title, description, stored head commit | `[deterministic: DB]` | `pull_requests`. `GET /pulls/:id` refreshes files and description but not the stored head commit; the PR list does |
+| Title, description, stored head commit | `[deterministic: DB]` | `pull_requests`. `GET /pulls/:id` refreshes files and description but not the stored head commit; the PR list, which the open page polls, stores the head commit but not the files. So either one can be newer than the other (AC-8, AC-32) |
 | PR files, numbers of lines, known lines | `[deterministic: DB]` | `pr_files`; known lines are computed from `patch` (**new**) |
 | Linked issues | `[deterministic: GitHub API]` | link rules of `server/src/modules/intent/links.domain.ts`; the text is not stored |
 | Intent, and whether it fits the PR now | `[reused: m3-intent-layer]` | `pr_intent`, `input_hash` |
@@ -178,7 +182,7 @@ Five mockups of the course task, which are not in this repository; the elements 
 | Files changed: "What this does", "summary" badge | Non-goal |
 | Page header with Compose review, menu, search, bell | exist today or belong to other features; no change |
 | Not drawn: no brief, loading, load error, generating, failed generation | AC-1, AC-5, AC-7, AC-28 |
-| Not drawn: waiting for the intent, missing data, no stored files, out of date | AC-8, AC-14, AC-15, AC-27 |
+| Not drawn: waiting for the intent or the changed files, missing data, no stored files, out of date | AC-8, AC-14, AC-15, AC-27 |
 | Not drawn: empty list, too many items | AC-18, AC-20 |
 | Not drawn: file or line not in the diff, line of the default branch | AC-23 to AC-25 |
 | Not drawn: keyboard | Non-functional (accessibility) |
