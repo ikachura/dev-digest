@@ -84,6 +84,7 @@ Each package has its own README with deeper diagrams:
 - **Blast radius** (M4) — the Overview tab shows which symbols the PR's files declare, who calls them (`file:line`) and which endpoints and crons depend on them, read from the ready `repo-intel` index without a model call ([`specs/hw04-blast-radius.md`](specs/hw04-blast-radius.md)).
 - **Project context** (M5) — attach markdown documents from a repository's `specs/`, `docs/` and `insights/` folders to agents and skills; reviews of that repository get them as untrusted project rules, and the run trace shows what was read, cut or skipped. A Project Context page browses and refreshes them ([`specs/SPEC-01-project-context-folder.md`](specs/SPEC-01-project-context-folder.md)).
 - **Onboarding tour** (M5) — a saved five-part tour of an unfamiliar repository: architecture overview, critical paths, how to run it, a reading order by import rank, and first tasks. Code picks every file and command; one model call explains them ([`specs/SPEC-02-onboarding-generator.md`](specs/SPEC-02-onboarding-generator.md)).
+- **PR Brief** (M5) — on request, the Overview tab gets a summary, risk areas and places to read first, with links into Files changed. One model call writes it from saved facts without seeing the diff's code; code checks every file and line, and the brief names what it was made without ([`specs/SPEC-03-pr-brief.md`](specs/SPEC-03-pr-brief.md)).
 - **MCP server** (M4) — an MCP client can list reviewers, run one on a PR, read findings and conventions, and get a PR's blast radius ([`mcp/README.md`](mcp/README.md)). `scripts/dev.sh` does not start it; the client does, and the API must be running.
 
 ## Roadmap
@@ -96,7 +97,7 @@ These are intentionally **not** in the starter — each milestone adds one back:
 | M2 | Skills in the product · Conventions extractor |
 | M3 | Intent layer (done: Intent card + `## PR intent (derived)` prompt slot, [`specs/m3-intent-layer.md`](specs/m3-intent-layer.md)) · Smart Diff (done: [`specs/hw03-smart-diff.md`](specs/hw03-smart-diff.md)) |
 | M4 | `devdigest-mcp` server (done: [`mcp/README.md`](mcp/README.md), [`specs/m4-mcp-server.md`](specs/m4-mcp-server.md)) · Blast Radius, reads `repo-intel` (done: [`specs/hw04-blast-radius.md`](specs/hw04-blast-radius.md)) |
-| M5 | Project Context Folder (done: [`specs/SPEC-01-project-context-folder.md`](specs/SPEC-01-project-context-folder.md)) · Onboarding generator (done: [`specs/SPEC-02-onboarding-generator.md`](specs/SPEC-02-onboarding-generator.md)) · PR Brief card |
+| M5 | Project Context Folder (done: [`specs/SPEC-01-project-context-folder.md`](specs/SPEC-01-project-context-folder.md)) · Onboarding generator (done: [`specs/SPEC-02-onboarding-generator.md`](specs/SPEC-02-onboarding-generator.md)) · PR Brief card (done: [`specs/SPEC-03-pr-brief.md`](specs/SPEC-03-pr-brief.md)) |
 | M6 | Eval pipeline · Secret/Phantom gates · Plan Verifier · Export to CI |
 | M7 | Multi-agent review · Run Trace / Live Log · Persistent memory · per-agent stats |
 | M8 | Plugin export/import · Agent performance dashboard · weekly digest |

@@ -5,6 +5,7 @@ Entry format: `- YYYY-MM-DD — <insight> (<file:line>)`. Written via /engineeri
 
 ## What Works
 - 2026-12-08 — Store the evidence snippet as the REAL file lines located by `locateSnippet` (whitespace-collapsed, blank-line-insensitive match), not the model's copy: the match tolerates re-indented snippets and yields the start/end lines used for the GitHub link, so the model never has to produce line numbers (src/modules/conventions/helpers.ts:55)
+- 2026-12-25 — To get `file:line` from a model without showing it any code: compute the changed new-side line numbers from the stored patches, send only the numbers, and move an unknown line of the answer to the nearest known one (src/modules/brief/known-lines.domain.ts, src/modules/brief/answer.domain.ts)
 
 ## What Doesn't Work
 - 2026-12-10 — Assuming an IT that runs reviews is hermetic: since M3 the run pre-work derives the PR intent, and the container reads `~/.devdigest/secrets.json`, so with real keys `reviews.it` called real GitHub (issue `#471` on a fake repo) and OpenRouter and timed out at 10 s. Any IT that starts a review on its own PR must override `secrets: new MockSecretsProvider()` + `github: new MockGitHubClient()` (test/reviews.it.test.ts)
@@ -15,6 +16,8 @@ Entry format: `- YYYY-MM-DD — <insight> (<file:line>)`. Written via /engineeri
 - 2026-12-25 — Sending repository text to a run without checking for a NUL character (a UTF-16 `.md` has one per letter): Postgres `jsonb` rejects `\u0000`, so `saveRunTrace` throws AFTER the review was saved and paid for, and the run is overwritten as failed. `DocumentStore.read` refuses such text; PR-linked docs (`modules/intent/source-resolver.ts`) still do not check (src/modules/project-context/document-store.ts)
 - 2026-12-25 — Cutting text with `slice(0, n)` just before saving it or sending it to a model: the cut can split an emoji, and Postgres `jsonb` rejects the lone surrogate AFTER the model call was paid for. Clean after the last cut, not before it (src/modules/onboarding/answer.domain.ts, `cut`)
 - 2026-12-25 — Checking tenancy inside a `SingleFlight` call: a second request joins the running promise and never reaches the check, so another workspace would get the result. Check first, then `run` (src/modules/onboarding/service.ts, `generate`)
+- 2026-12-25 — Treating `pull_requests.head_sha` and `pr_files` as one snapshot: `GET /repos/:id/pulls` stores a new head without files, `GET /pulls/:id` stores the files without the head, so either can be newer. Whatever is made from the files and saved with the head can look current while it is old (still open in `reviews/diff-loader.ts`, which falls back to the stored files) (src/modules/pulls/routes.ts)
+- 2026-12-25 — Reading a row again after `SingleFlight` ends: a later generation may have replaced it, so joined requests get different answers. Return the whole answer from the shared call (src/modules/brief/service.ts, `run`)
 
 ## Codebase Patterns
 - 2026-11-22 — Any field added to `RunStats` must be `.nullish()`, not required: `run_traces.trace` is one jsonb document per run, so traces written before the field existed lack it and the drawer would fail to parse them (src/vendor/shared/contracts/trace.ts:61)
@@ -22,6 +25,7 @@ Entry format: `- YYYY-MM-DD — <insight> (<file:line>)`. Written via /engineeri
 - 2026-12-08 — Conventions re-scan dedupe must also match on evidence location (same file + overlapping lines), not only the normalized rule: once the user edits an accepted rule, the model re-proposes its original wording and a text-only dedupe brings it back as a pending duplicate (src/modules/conventions/helpers.ts:163)
 - 2026-12-08 — Supersedes 2026-12-08 (conventions re-scan dedupe by evidence location): that dedupe was dropped — every scan now deletes ALL candidates of the repo, accepted ones included, and inserts the new list (`replaceAll`), so there is nothing to dedupe against; the helpers.ts:163 reference is stale (src/modules/conventions/service.ts:106)
 - 2026-12-10 — The latest-review-per-agent rule now lives in THREE places: `pulls/routes.ts` (inline), `smart-diff.domain.ts` `latestReviewIds` (pure, sorts its own input) and client `components/findings/summary.ts`; change all three together, or refactor `pulls/routes.ts` onto `latestReviewIds` (src/modules/smart-diff/smart-diff.domain.ts:38)
+- 2026-12-25 — Compare a file path from a model exactly as it was written, and clean only the prose: removing invisible characters from a path first can turn an invented path into a real one (src/modules/brief/answer.domain.ts)
 
 ## Tool & Library Notes
 - 2026-12-10 — `@fastify/rate-limit` is not registered when `NODE_ENV=test`, so per-route `config.rateLimit` caps (e.g. intent regenerate 5/min) can't produce a 429 in vitest; verify them manually against the running stack (src/app.ts)
@@ -47,5 +51,6 @@ Entry format: `- YYYY-MM-DD — <insight> (<file:line>)`. Written via /engineeri
 - 2026-12-24 — HW04 Blast Radius: `modules/blast` (pure mapper over the repo-intel index, `GET /pulls/:id/blast`) (specs/hw04-blast-radius.md)
 - 2026-12-25 — SPEC-01 Project Context Folder: `modules/project-context`, `agent_documents` and `skill_documents` (migration 0016), attached documents in the run and `context_documents` in the trace (specs/SPEC-01-project-context-folder.md)
 - 2026-12-25 — SPEC-02 Onboarding tour: `modules/onboarding` (pure picking rules, one unrepaired structured call, saved in the existing `onboarding` table) (specs/SPEC-02-onboarding-generator.md)
+- 2026-12-25 — SPEC-03 PR Brief: `modules/brief` (facts only, 8,000-token input, one unrepaired structured call, files and lines checked in code, saved in the existing `pr_brief` table) (specs/SPEC-03-pr-brief.md)
 
 ## Open Questions

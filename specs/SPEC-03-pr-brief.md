@@ -1,4 +1,4 @@
-# Spec: PR Brief | Spec ID: SPEC-03 | Status: approved
+# Spec: PR Brief | Spec ID: SPEC-03 | Status: implemented
 Supersedes: [m3-intent-layer.md](./m3-intent-layer.md), AC1, only in part: the Intent card does not show its own risk areas while a brief is saved (AC-3). The stored intent and the review prompts do not change.
 
 ## Problem and why

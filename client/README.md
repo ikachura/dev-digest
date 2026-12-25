@@ -3,7 +3,7 @@
 The DevDigest UI: import repos, browse pull requests, run and read AI reviews,
 and author agents. App Router + React Server/Client components, data via
 **TanStack Query** hooks over the Fastify API. (This is the starter surface;
-later milestones add the Skills, Memory, Eval, Brief, multi-agent, CI, and
+later milestones add the Skills, Memory, Eval, multi-agent, CI, and
 dashboard screens.)
 
 - **Stack:** Next.js 15 (App Router), React 19, TanStack Query, `next-intl`
@@ -36,6 +36,7 @@ flowchart TD
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
   PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
   PR -->|"Files changed: GET /pulls/:id/smart-diff · /pulls/:id/reviews"| API
+  PR -->|"Overview PR Brief: GET · POST /pulls/:id/brief"| API
   PR -->|"Overview IntentCard: GET /pulls/:id/intent<br/>POST /pulls/:id/intent/regenerate"| API
   PR -->|"Overview BlastCard: GET /pulls/:id/blast · /pulls/:id/history<br/>Rebuild: GET /repos/:id/index-state · POST /repos/:id/resync"| API
   AGENTS -->|"/agents · /agents/:id"| API
@@ -64,6 +65,25 @@ clone, and for `flag_off` / `repo_too_large`) posts a resync, polls until the in
 `updatedAt` changes (up to 150 s) and refetches every map. "Prior PRs touching these files" at the bottom (`PriorPulls`, `usePrHistory`)
 loads from GitHub by its own request, so the map does not wait for it. Server side:
 [`../server/src/modules/blast/README.md`](../server/src/modules/blast/README.md).
+
+**PR Brief** (SPEC-03). `BriefCard` sits on top of Overview, `BriefRisks` under the Intent card
+(which then hides its own risk areas, also while the brief loads) and `ReviewFocus` above the
+description. `useBrief` / `useGenerateBrief` (`src/lib/hooks/brief.ts`, keys `briefKeys`) read the
+saved brief and generate only on a button press; the running state and the failure reason survive a
+tab switch, not a reload. Generate is disabled while the intent loads or regenerates and while the PR
+detail is read. The verdict banner shows the newest review's numbers with the brief's summary, and
+model texts are plain text. Strings: `messages/en/brief.json`. Server side:
+[`../server/src/modules/brief/README.md`](../server/src/modules/brief/README.md).
+
+**A new head commit on the open page.** The polled PR list stores a new head but no files, so
+`useFilesOfStoredHead` (`src/lib/hooks/pull-files.ts`) reads `GET /pulls/:id` again, once per head;
+`useBrief` re-reads the brief, and `useGroupsFollowFiles` re-reads the Smart Diff groups after each
+read of the detail. None of this starts a generation.
+
+**Target in the address.** `?tab=diff&file=<path>&line=<n>` (`diffTargetHref` / `readDiffTarget` in
+`pulls/[number]/helpers.ts`) opens Files changed at a file: its group and card are expanded, the card
+is outlined, scrolled to and focused. A file that is not in the diff, or a line that is not in the
+patch, gets a note instead. A reload keeps the target; switching tabs by hand drops it.
 
 The **Files changed** tab (`DiffTab/`, M3 Smart Diff) defaults to **Smart order**:
 `useSmartDiff` (`src/lib/hooks/smart-diff.ts`, keys `smartDiffKeys`) gives the groups
