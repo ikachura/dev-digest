@@ -132,7 +132,8 @@ function DiffTabContent({ prId, filesCount, files, canComment, target, filesSett
 
   // The target is judged against the list on screen, but not before that list is up
   // to date. Once judged, later refreshes neither hide the answer nor jump again.
-  const upToDate = filesSettled && !smart.isFetching && (showsFlatList || !!smart.data);
+  const listShown = showsFlatList || !!smart.data; // false again while failed groups are retried
+  const upToDate = filesSettled && !smart.isFetching && listShown;
   const [judged, setJudged] = React.useState(upToDate);
   if (upToDate && !judged) setJudged(true);
   const targetSettled = upToDate || judged;
@@ -213,7 +214,7 @@ function DiffTabContent({ prId, filesCount, files, canComment, target, filesSett
 
   return (
     <section>
-      {target && targetSettled && !targetListed && (
+      {target && targetSettled && listShown && !targetListed && (
         <FileNotInDiff path={target.file} claimReveal={claimReveal} />
       )}
       <SectionLabel

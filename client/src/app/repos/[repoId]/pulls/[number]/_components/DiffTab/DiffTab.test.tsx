@@ -297,6 +297,18 @@ describe("DiffTab opened at a target", () => {
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
 
+  it("AC-24: no false message while failed groups are loaded again", () => {
+    mocks.smart = flat;
+    const target = { file: "src/big.ts", line: 11 };
+    const { rerender } = renderTab({ target });
+    expect(screen.queryByText(NOT_IN_DIFF)).toBeNull();
+    // Without data the query goes back to pending when it is retried.
+    mocks.smart = { data: undefined, isError: false, isFetching: true, refetch: vi.fn() };
+    rerender(tabUi({ target }));
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(screen.queryByText(NOT_IN_DIFF)).toBeNull();
+  });
+
   it.each([["grouped"], ["flat"]])("AC-24: a file that is not in the diff gives a message, no jump (%s)", (mode) => {
     if (mode === "flat") mocks.smart = flat;
     const path = "src/<img src=x onerror=alert(1)>.ts";
