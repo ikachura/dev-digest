@@ -133,7 +133,9 @@ describe("SkillsTab", () => {
 
     expect(rowNames().slice(0, 2)).toEqual(["api-conventions", "readability"]);
     expect(within(screen.getByTestId("skill-row-s3")).getByText("#2")).toBeInTheDocument();
-    expect(screen.getByText("Moved readability to position 2 of 2")).toBeInTheDocument();
+    const announcement = screen.getByText("Moved readability to position 2 of 2");
+    // absolutely positioned: without a positioned panel around it, it makes the whole page scroll
+    expect(announcement.parentElement).toHaveStyle({ position: "relative" });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Reorder readability" }));
     expect(posts).toEqual([]); // debounced
     await waitFor(() => expect(posts).toEqual([["s1", "s3"]]));

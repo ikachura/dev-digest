@@ -16,28 +16,33 @@ import type { Container } from '../../platform/container.js';
 import { NotFoundError } from '../../platform/errors.js';
 import { extractEndpoints } from '../../adapters/codeindex/extract.js';
 import {
+  parseComments,
   parseImports,
   parseInvocationHeads,
   parseSymbols,
   langForFile,
 } from '../../adapters/astgrep/index.js';
 import { readContainedFile } from '../../platform/contained-read.js';
-import { extname } from 'node:path';
-import { RepoIntelRepository, type FullSymbolRow } from './repository.js';
+import { stat } from 'node:fs/promises';
+import { extname, join } from 'node:path';
+import { RepoIntelRepository, type FullSymbolRow, type RepoBasics } from './repository.js';
 import type {
   BlastCallerRow,
   BlastChangedSymbol,
   BlastOptions,
   BlastResult,
   BlastSymbolStats,
+  CommentRow,
   DegradedReason,
   FileRankRow,
   IndexResult,
   IndexState,
   RefRow,
+  RepoFacts,
   RepoIntel,
   RepoMapResult,
   SignatureRow,
+  SourceFileStats,
   SymbolRow,
 } from './types.js';
 import {
@@ -52,6 +57,7 @@ import {
 } from './constants.js';
 import { runFullIndex, type IndexPayload } from './pipeline/full.js';
 import { runIncremental } from './pipeline/incremental.js';
+import { walkClone } from './pipeline/walk.js';
 
 /**
  * GLOBALS allowlist — common JS/TS builtins + runtime that appear as bare
@@ -96,13 +102,13 @@ const PHANTOM_GLOBALS_ALLOWLIST: ReadonlySet<string> = new Set([
   'afterAll', 'afterEach', 'vi', 'jest',
 ]);
 
-type IndexRunKind = 'full' | 'refresh' | 'resync';
+type IndexRunKind = 'full' | 'refresh' | 'resync' | 'sync';
 
 interface IndexRunQueue {
   /** Settles (never rejects) when the last queued run has really ended. */
   tail: Promise<unknown>;
   /** Queued runs that have not started yet, at most one per kind. */
-  waiting: Map<IndexRunKind, Promise<IndexResult>>;
+  waiting: Map<IndexRunKind, Promise<unknown>>;
 }
 
 /**
@@ -111,9 +117,13 @@ interface IndexRunQueue {
  */
 const indexRuns = new Map<string, IndexRunQueue>();
 
+/** What a run of each kind gives; joining a waiting run relies on it. */
+type RunResult<K extends IndexRunKind> = K extends 'sync' ? { head: string } : IndexResult;
+
 /**
  * At most one index run per repo at a time: overlapping runs delete each other's
- * rows while one of them stamps the index `full`.
+ * rows while one of them stamps the index `full`. A sync-only run takes a place
+ * too, because it moves files that an index run could be reading.
  *
  * A request QUEUES behind a started run instead of joining it: that run may have
  * read the clone before the newest commit was fetched. It does join a run of the
@@ -121,24 +131,32 @@ const indexRuns = new Map<string, IndexRunQueue>();
  * request. The queue follows the run itself, so a job whose `withTimeout` gave up
  * keeps its place until its abandoned run ends.
  */
-function runExclusive(
+function runExclusive<K extends IndexRunKind>(
   repoId: string,
-  kind: IndexRunKind,
-  run: () => Promise<IndexResult>,
-): Promise<IndexResult> {
-  const queue: IndexRunQueue = indexRuns.get(repoId) ?? {
-    tail: Promise.resolve(),
-    waiting: new Map(),
-  };
-  indexRuns.set(repoId, queue);
+  kind: K,
+  run: () => Promise<RunResult<K>>,
+): Promise<RunResult<K>> {
+  const queue = queueOf(repoId);
   const joined = queue.waiting.get(kind);
-  if (joined) return joined;
+  if (joined) return joined as Promise<RunResult<K>>;
 
-  const result = queue.tail.then(() => {
+  const result = append(repoId, queue, () => {
     queue.waiting.delete(kind);
     return run();
   });
   queue.waiting.set(kind, result);
+  return result;
+}
+
+function queueOf(repoId: string): IndexRunQueue {
+  const queue = indexRuns.get(repoId) ?? { tail: Promise.resolve(), waiting: new Map() };
+  indexRuns.set(repoId, queue);
+  return queue;
+}
+
+/** Start `run` when everything queued before it has ended. */
+function append<T>(repoId: string, queue: IndexRunQueue, run: () => Promise<T>): Promise<T> {
+  const result = queue.tail.then(run);
   const tail = result
     .catch(() => undefined) // the caller sees the error; the next run must still start
     .then(() => {
@@ -146,6 +164,59 @@ function runExclusive(
     });
   queue.tail = tail;
   return result;
+}
+
+/** After this time the job runner has given up an index run (platform/jobs.ts). */
+const STABLE_READ_WAIT_MS = 120_000;
+
+/** `read` in its own place of the queue, or without one after `waitMs`. */
+function readInQueue<T>(repoId: string, read: () => Promise<T>, waitMs: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let started = false;
+    const start = () => {
+      started = true;
+      const reading = Promise.resolve().then(read);
+      reading.then(resolve, reject);
+      return reading;
+    };
+    const timer = setTimeout(() => void start().catch(() => undefined), waitMs);
+    // A place that was given up does nothing when its turn comes.
+    append(repoId, queueOf(repoId), async () => {
+      if (started) return;
+      clearTimeout(timer);
+      await start();
+    }).catch(() => undefined); // the caller already has the error
+  });
+}
+
+/**
+ * The text of the clone's `.git/HEAD`, or null when git would not accept the folder
+ * as a repository. Git then silently uses the repository AROUND the folder, which
+ * for the default clone folder is this project itself, so git must never run in such
+ * a folder. The conditions are the ones git checks: HEAD holds a ref or a commit,
+ * and `objects` and `refs` are folders.
+ */
+export async function readCloneHead(clonePath: string): Promise<string | null> {
+  const head = await readContainedFile(clonePath, '.git/HEAD', { maxBytes: 4096 });
+  if (!head || !/^(ref:\s*refs\/|[0-9a-f]{40})/.test(head)) return null;
+  try {
+    const folders = await Promise.all(
+      ['objects', 'refs'].map((name) => stat(join(clonePath, '.git', name))),
+    );
+    return folders.every((folder) => folder.isDirectory()) ? head : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The branch the clone is on. `git clone` checks out the remote's default branch
+ * and nothing switches it later, while `repos.default_branch` is never filled from
+ * GitHub. Null for a detached HEAD, and for a name git could read as an option or
+ * a refspec: the clone is untrusted and the name becomes a git argument.
+ */
+function branchOf(head: string): string | null {
+  return head.match(/^ref: refs\/heads\/([^\s:~^?*[\\+-][^\s:~^?*[\\]*)\s*$/)?.[1] ?? null;
 }
 
 export class RepoIntelService implements RepoIntel {
@@ -187,7 +258,7 @@ export class RepoIntelService implements RepoIntel {
   }
 
   /**
-   * Manual "re-analyze": advance the clone to `origin/<defaultBranch>` (so the
+   * Manual "re-analyze": advance the clone to its default branch at origin (so the
    * index reflects the latest code), then run an incremental refresh — or a full
    * index when the stored one is not `full`: an incremental pass over an unchanged
    * SHA only touches the row, so it could never repair a partial index. The
@@ -202,15 +273,51 @@ export class RepoIntelService implements RepoIntel {
     return runExclusive(repoId, 'resync', () => this.syncAndIndex(repoId));
   }
 
+  /**
+   * Move the clone to the latest commit of its default branch; rejects on failure.
+   * Resolves without waiting for the index run that follows a successful sync.
+   *
+   * That run takes the place right behind the sync, in the same call. Nothing can
+   * then read a new clone next to an old index, and the index catches up even when
+   * the caller has stopped waiting for a slow sync.
+   */
+  async syncClone(repoId: string, onIndexError?: (err: unknown) => void): Promise<{ head: string }> {
+    const queue = queueOf(repoId);
+    const joined = queue.waiting.has('sync'); // its index run is already queued behind it
+    const synced = runExclusive(repoId, 'sync', async () => {
+      const repo = await this.repo.getRepoBasics(repoId);
+      const result = repo && (await this.syncToDefaultBranch(repo));
+      if (!result) throw new NotFoundError('The repository has no local clone');
+      return result;
+    });
+    if (!joined) {
+      append(repoId, queue, async () => {
+        const head = await synced.then((result) => result.head, () => null);
+        if (head === null) return;
+        // On an unchanged commit a repository that can never reach `full` would be rebuilt every time.
+        const state = await this.repo.tryGetIndexState(repoId);
+        if (state?.lastIndexedSha === head) await runIncremental(this.container, this.repo, { repoId });
+        else await this.indexSyncedClone(repoId);
+      }).catch((err: unknown) => onIndexError?.(err));
+    }
+    return synced;
+  }
+
+  /** Null, without calling git, when there is no usable clone; rejects when the fetch fails. */
+  private async syncToDefaultBranch(repo: RepoBasics): Promise<{ head: string } | null> {
+    const head = repo.clonePath ? await readCloneHead(repo.clonePath) : null;
+    if (head === null) return null;
+    const branch = branchOf(head) ?? repo.defaultBranch;
+    return this.container.git.sync({ owner: repo.owner, name: repo.name }, branch);
+  }
+
   private async syncAndIndex(repoId: string): Promise<IndexResult> {
     const startedAt = Date.now();
     const repo = await this.repo.getRepoBasics(repoId);
-    if (!repo || !repo.clonePath) {
-      return { status: 'degraded', filesIndexed: 0, filesSkipped: 0, durationMs: Date.now() - startedAt, reason: 'no_clone' };
-    }
-    const ref: RepoRef = { owner: repo.owner, name: repo.name };
     try {
-      await this.container.git.sync(ref, repo.defaultBranch);
+      if (!repo || !(await this.syncToDefaultBranch(repo))) {
+        return { status: 'degraded', filesIndexed: 0, filesSkipped: 0, durationMs: Date.now() - startedAt, reason: 'no_clone' };
+      }
     } catch (err) {
       return {
         status: 'degraded',
@@ -220,6 +327,11 @@ export class RepoIntelService implements RepoIntel {
         reason: `sync_failed:${err instanceof Error ? err.message : String(err)}`,
       };
     }
+    return this.indexSyncedClone(repoId);
+  }
+
+  /** Full when the stored index is not: an incremental pass can't fill what an earlier run left out. */
+  private async indexSyncedClone(repoId: string): Promise<IndexResult> {
     const state = await this.repo.tryGetIndexState(repoId);
     if (state && state.status !== 'full') {
       return runFullIndex(this.container, this.repo, { repoId });
@@ -803,7 +915,7 @@ export class RepoIntelService implements RepoIntel {
       for (let depth = 0; depth < BFS_DEPTH; depth += 1) {
         const next = (adj.get(cur) ?? [])
           .filter((t) => !inChain.has(t))
-          .sort((a, b) => (rankOf.get(b) ?? 0) - (rankOf.get(a) ?? 0))[0];
+          .sort((a, b) => (rankOf.get(b) ?? 0) - (rankOf.get(a) ?? 0) || compareText(a, b))[0];
         if (!next) break;
         chain.push(next);
         inChain.add(next);
@@ -816,6 +928,58 @@ export class RepoIntelService implements RepoIntel {
       paths.push(chain);
     }
     return paths;
+  }
+
+  async getSourceFileStats(repoId: string): Promise<SourceFileStats | null> {
+    const repo = await this.repo.getRepoBasics(repoId);
+    return repo?.clonePath ? (await walkClone(repo.clonePath)).stats : null;
+  }
+
+  async getRepoFacts(repoId: string): Promise<RepoFacts> {
+    if (!this.container.config.repoIntelEnabled) {
+      return { files: [], facts: [], imports: [], available: { facts: false, graph: false } };
+    }
+    const [ranked, facts, edges, stats] = await Promise.all([
+      this.repo.getRankedPaths(repoId, 100_000),
+      this.repo.getFileFacts(repoId),
+      this.repo.getEdges(repoId),
+      this.repo.getIndexStats(repoId),
+    ]);
+    const stoppedEarly = stats.softBudgetReached === true;
+    return {
+      files: ranked.map((r) => r.path),
+      facts: facts.map(({ filePath, endpoints, crons }) => ({ file: filePath, endpoints, crons })),
+      imports: edges.map((e) => ({ from: e.fromFile, to: e.toFile })),
+      available: {
+        facts: !stoppedEarly || facts.length > 0,
+        graph: !stoppedEarly && !stats.graphFailed,
+      },
+    };
+  }
+
+  async getComments(repoId: string, paths: string[]): Promise<CommentRow[]> {
+    if (!this.container.config.repoIntelEnabled || paths.length === 0) return [];
+    const repo = await this.repo.getRepoBasics(repoId);
+    if (!repo?.clonePath) return [];
+    const out: CommentRow[] = [];
+    for (const file of paths) {
+      const source = await readClone(repo.clonePath, file);
+      if (source === null) continue;
+      try {
+        for (const comment of parseComments(file, source)) out.push({ file, ...comment });
+      } catch {
+        // A file the parser refuses has no comments for us.
+      }
+    }
+    return out;
+  }
+
+  readStable<T>(
+    repoId: string,
+    read: () => Promise<T>,
+    opts: { waitMs?: number } = {},
+  ): Promise<T> {
+    return readInQueue(repoId, read, opts.waitMs ?? STABLE_READ_WAIT_MS);
   }
 }
 

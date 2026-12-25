@@ -6,7 +6,8 @@ makes **one** structured call to the cheap `review_intent` feature model, caps t
 answer with a code gate and caches it in `pr_intent`. The result is shown on the
 PR **Overview** tab (`IntentCard`) and goes into every review prompt as
 `## PR intent (derived)`; the text of the linked docs goes into the prompt's
-`## Project context` slot.
+`## Project context` section, after the documents attached to the agent and its skills
+([`project-context`](../project-context/README.md)).
 
 Rationale and decisions: [`specs/m3-intent-layer.md`](../../../../specs/m3-intent-layer.md).
 
@@ -71,13 +72,13 @@ flowchart TD
   DIFF["Loading PR diff"] --> STEP["Deriving PR intent<br/>IntentService.getForReview"]
   STEP --> RES["resolve sources once<br/>(needed for specs even on a cache hit)"]
   RES --> HIT{"cached input_hash<br/>matches?"}
-  HIT -->|"yes"| CTX["IntentForReview<br/>intent · specs · specsRead · logLines"]
+  HIT -->|"yes"| CTX["IntentForReview<br/>intent · specs · specsRead · specPaths · logLines"]
   HIT -->|"no"| COMP["compute with these sources<br/>(1 LLM call, upsert)"]
   COMP --> CTX
   CTX -->|"per agent"| ASM["assemblePrompt (reviewer-core)"]
   subgraph ORDER["user message order"]
     direction TB
-    T["task"] --> D["## PR description"] --> I["## PR intent (derived)"] --> S["## Skills / rules"] --> M["## Relevant memory"] --> RM["## Repo skeleton"] --> PC["## Project context (specs)"] --> CA["## Callers of changed symbols"] --> DF["## Diff to review"]
+    T["task"] --> D["## PR description"] --> I["## PR intent (derived)"] --> S["## Skills / rules"] --> M["## Relevant memory"] --> RM["## Repo skeleton"] --> PC["## Project context<br/>attached docs, then PR-linked specs"] --> CA["## Callers of changed symbols"] --> DF["## Diff to review"]
   end
   ASM --> ORDER
   ORDER --> AG["agent LLM call → grounded findings<br/>trace: prompt_assembly.intent · specs_read"]
@@ -87,6 +88,9 @@ flowchart TD
   `intent unavailable — <reason>; continuing without it` line, and the run goes
   on with the pre-M3 prompt. Without an intent provider (e.g. tests that build
   the executor with 4 arguments) there is no step at all.
+- `specPaths` runs parallel to `specsRead`: the repository path of a `repo_doc` source, `null`
+  for any other. The executor uses it to leave out a PR-linked version of an attached document
+  that was included; `specs_read` lists attached paths first, then PR-linked refs.
 - The intent block and every resolved doc are wrapped with `wrapUntrusted`
   (`pr-intent`, `spec-<i>`); `INJECTION_GUARD` already names "derived intent/scope".
 - The intent's own LLM cost is shown on the card and logged; it is not added to

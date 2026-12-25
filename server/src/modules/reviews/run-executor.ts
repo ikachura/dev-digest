@@ -5,7 +5,10 @@ import { RunLogger } from '../../platform/run-logger.js';
 import * as schema from '../../db/schema.js';
 import type { AgentRow } from '../../db/rows.js';
 import type { AgentsService } from '../agents/service.js';
+import { TRUNCATED_MARKER } from '../intent/constants.js';
 import type { IntentForReview, IntentService } from '../intent/service.js';
+import type { ProjectContextService } from '../project-context/service.js';
+import type { ReviewDocuments } from '../project-context/types.js';
 import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './repository.js';
 import { REVIEW_STRATEGY } from './constants.js';
 import { taskLine } from './helpers.js';
@@ -37,6 +40,15 @@ export type AgentSkillsSource = Pick<AgentsService, 'promptSkills'>;
  */
 export type IntentProvider = Pick<IntentService, 'getForReview'>;
 
+/** What the executor needs from the project-context module: the attached documents. */
+export type ProjectDocumentsProvider = Pick<ProjectContextService, 'forReview'>;
+
+/** A PR-linked source as sent (M3), with its trace ref. */
+interface LinkedSpec {
+  ref: string;
+  text: string;
+}
+
 const noopLogger: Logger = {
   info: () => undefined,
   warn: () => undefined,
@@ -67,6 +79,8 @@ export class ReviewRunExecutor {
     private agentSkills: AgentSkillsSource,
     // Optional so callers/tests without the intent layer keep the pre-M3 prompt.
     private intent?: IntentProvider,
+    // Optional for the same reason: without it no attached documents are sent.
+    private projectDocuments?: ProjectDocumentsProvider,
   ) {}
 
   /**
@@ -223,6 +237,12 @@ export class ReviewRunExecutor {
         runLog.info(`skills: ${skills.length} skill(s) attached`);
       }
 
+      // SPEC-01 — the documents attached to the agent and its skills. Independent of
+      // the repo-intel switch: the user chose them.
+      const documents = await this.prepareDocuments(workspaceId, agent.id, pull.repoId, runLog);
+      const attachedDocs = documents?.docs ?? [];
+      const linkedSpecs = this.linkedSpecs(intentCtx, attachedDocs);
+
       // ---- Engine: assemble → single-pass → grounding -----------------------
       // The pure review pipeline lives in @devdigest/reviewer-core (shared with
       // the CI runner). The service owns only I/O: repo-intel context resolution
@@ -246,9 +266,13 @@ export class ReviewRunExecutor {
         ...(pull.body ? { prDescription: pull.body } : {}),
         // M3 — derived intent (reviewer-core wraps it as untrusted) and the
         // resolved linked docs/issues for the Project context slot. Both omitted
-        // when unavailable so the prompt keeps the pre-M3 shape.
+        // when unavailable so the prompt keeps the pre-M3 shape. Attached documents
+        // go before the linked ones, same omit-when-empty contract.
         ...(intentCtx?.intent ? { intent: intentCtx.intent } : {}),
-        ...(intentCtx && intentCtx.specs.length > 0 ? { specs: intentCtx.specs } : {}),
+        ...(attachedDocs.length > 0
+          ? { attachedDocs: attachedDocs.map(({ path, text }) => ({ path, text })) }
+          : {}),
+        ...(linkedSpecs.length > 0 ? { specs: linkedSpecs.map((s) => s.text) } : {}),
         task,
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
         onEvent: (e) => runLog.event(e.kind, e.msg, e.data),
@@ -328,7 +352,18 @@ export class ReviewRunExecutor {
         })),
         raw_output: outcome.raw,
         memory_pulled: [],
-        specs_read: intentCtx?.specsRead ?? [],
+        specs_read: [...attachedDocs.map((d) => d.path), ...linkedSpecs.map((s) => s.ref)],
+        context_documents: {
+          read: [
+            ...attachedDocs.map(({ path, tokens, cut }) => ({ ref: path, tokens, cut })),
+            ...linkedSpecs.map(({ ref, text }) => ({
+              ref,
+              tokens: this.container.tokenizer.count(text),
+              cut: text.endsWith(TRUNCATED_MARKER),
+            })),
+          ],
+          skipped: documents?.skipped ?? [],
+        },
         // Persisted log = the run's FULL event buffer (incl. shared pre-work:
         // diff load + intent), not just events recorded inside this method.
         log: runLog.logFor(runId),
@@ -393,6 +428,42 @@ export class ReviewRunExecutor {
       runLog.info(`intent unavailable — ${(err as Error).message}; continuing without it`);
       return undefined;
     }
+  }
+
+  /**
+   * SPEC-01 — read the attached documents and log how many, how large and what was
+   * cut or skipped (never their text). Best-effort like the intent step: an
+   * unexpected error becomes an info line and the review continues.
+   */
+  private async prepareDocuments(
+    workspaceId: string,
+    agentId: string,
+    repoId: string,
+    runLog: RunLogger,
+  ): Promise<ReviewDocuments | undefined> {
+    if (!this.projectDocuments) return undefined;
+    try {
+      const documents = await this.projectDocuments.forReview({ workspaceId, agentId, repoId });
+      for (const line of documents.logLines) runLog.info(line);
+      return documents;
+    } catch (err) {
+      runLog.info(`project context unavailable — ${(err as Error).message}; continuing without it`);
+      return undefined;
+    }
+  }
+
+  /** The PR-linked sources to send: a version of a document that is already included is left out. */
+  private linkedSpecs(
+    intentCtx: IntentForReview | undefined,
+    included: ReviewDocuments['docs'],
+  ): LinkedSpec[] {
+    if (!intentCtx) return [];
+    const { specs, specsRead, specPaths } = intentCtx;
+    const paths = new Set(included.map((d) => d.path));
+    return specs.flatMap((text, i) => {
+      const path = specPaths?.[i];
+      return path && paths.has(path) ? [] : [{ ref: specsRead[i] ?? '', text }];
+    });
   }
 
   /**

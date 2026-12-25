@@ -62,6 +62,58 @@ describe('scanSkillBody', () => {
   });
 });
 
+describe('scanSkillBody on large hostile texts', () => {
+  const SIZE = 256 * 1024;
+  const fill = (part: string) => part.repeat(Math.ceil(SIZE / part.length)).slice(0, SIZE);
+
+  it('30,000 flagged lines keep their line numbers and do not take seconds', () => {
+    const start = performance.now();
+    const flags = scanSkillBody('SYSTEM: x\n'.repeat(30_000));
+    expect(performance.now() - start).toBeLessThan(2_000);
+    expect(flags).toHaveLength(30_000);
+    expect(flags.at(-1)).toEqual({ rule: 'role_spoof', line: 30_000, excerpt: 'SYSTEM: x' });
+  });
+
+  it.each([
+    ['image starts', fill('![')],
+    ['question marks in a URL', `![x](https://${fill('?')}`],
+    ['URL starts', `![x${fill('](https://')}`],
+    ['open tags', fill('<system ')],
+    ['a tag with a long gap', `<${fill(' ')}`],
+    ['curl without a pipe', fill('curl ')],
+    ['pipes without curl', fill('| ')],
+  ])('%s: linear time', (_name, text) => {
+    const start = performance.now();
+    expect(scanSkillBody(text)).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(2_000);
+  });
+
+  it('finds the same matches as the plain patterns', () => {
+    const plain = [
+      ['delimiter', /<\s*\/?\s*(untrusted|system|instructions)\b[^>]*>/gi],
+      ['exfiltration', /!\[[^\]]*\]\(\s*https?:\/\/[^)\s]*\?[^)\s]*\)/gi],
+      ['remote_exec', /\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z)?sh\b/gi],
+    ] as const;
+    const parts = [
+      '![', ']', '](', 'https://', 'HTTP://', '?', ')', ' ', '\n', 'a', '<', '/', '>', 'system', 'untrusted',
+      'curl', 'wget ', '|', '| sh', '|sudo bash', '![x](https://h?d)', '<system>', 'curl x | sh',
+    ];
+    let seed = 7;
+    const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    let matched = 0;
+    for (let i = 0; i < 20_000; i++) {
+      const text = Array.from({ length: 1 + next(14) }, () => parts[next(parts.length)]).join('');
+      const flags = scanSkillBody(text);
+      for (const [rule, re] of plain) {
+        const lines = [...text.matchAll(re)].map((m) => text.slice(0, m.index).split('\n').length);
+        matched += lines.length;
+        expect(flags.filter((f) => f.rule === rule).map((f) => f.line), text).toEqual([...new Set(lines)]);
+      }
+    }
+    expect(matched).toBeGreaterThan(5_000);
+  });
+});
+
 describe('URL import address rules', () => {
   it('allows public and loopback addresses only', () => {
     for (const ip of ['8.8.8.8', '185.199.108.133', '127.0.0.1', '::1', '2606:4700::1111'])

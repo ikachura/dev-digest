@@ -1,31 +1,49 @@
 # Feature specs
 
-One file per feature, written before implementation: `specs/<milestone>-<feature>.md`
-(e.g. `m1-run-cost-badge.md`). Specs live here, not in packages, because most
-features span server + shared contracts + client.
+One spec per feature, written by the `spec-creator` agent and approved by the user before
+planning. A spec says what and why; the plan says how, and never changes the requirements.
+
+## Where a spec goes
+
+| The feature changes | Folder |
+|---|---|
+| one package (`server`, `client`, `reviewer-core`, `mcp`) | `<package>/specs/` |
+| several packages, a shared contract, or only `e2e` | `specs/` (here) |
+
+`e2e/specs/` holds test flows, not feature specs.
+
+## Files
+
+- `SPEC-NN-<slug>.md` — the spec. `NN` is unique across all folders.
+- `SPEC-NN-<slug>.plan.md` — the `implementation-planner`'s plan, next to its spec; refers to the
+  spec's `AC-n`.
+- `<slug>.plan.md` — a plan for a small change that the user agreed to make without a spec; it quotes
+  the user's request as `R1`, `R2`, … instead.
+- `m*-*.md`, `hw*-*.md` — features before SPEC-01; spec and plan in one file, not renamed.
+
+## Status
+
+`draft` → `approved` (only after the user's explicit yes) → `implemented` (after `plan-verifier`
+passes). Changing an approved or implemented spec returns it to `draft`. A spec that replaces an older decision
+names it in `Supersedes`.
 
 ## Template
 
+The section rules and the EARS patterns are in
+[`.agents/agents/spec-creator.md`](../.agents/agents/spec-creator.md).
+
 ```markdown
-# <Feature name> (<milestone>)
+# Spec: <feature> | Spec ID: SPEC-NN | Status: draft
+Supersedes: <link, or —>
 
-## Goal
-What the user gets and why — 2–3 sentences.
-
-## Scope
-- In: …
-- Out (explicitly not doing): …
-
-## Design
-- Packages touched: server / client / reviewer-core / shared contracts
-- Data: new tables/columns, migrations
-- API: routes, request/response contracts
-- UI: screens, states (loading / empty / error)
-
-## Acceptance criteria
-- [ ] Observable behaviour 1
-- [ ] Tests: which suite covers what
-
-## Open questions
-- …
+## Problem and why
+## Goals / Non-goals
+## User stories
+## Acceptance criteria (EARS)
+## Edge cases
+## Non-functional
+## Inputs (provenance)
+## Untrusted inputs
+## Design coverage
+## [NEEDS CLARIFICATION]
 ```

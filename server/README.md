@@ -84,6 +84,8 @@ flowchart TB
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
     blast["blast<br/>/pulls/:id/blast · /pulls/:id/history"]
+    projectContext["project-context<br/>/repos/:id/context(/document|/refresh)<br/>/(agents|skills)/:id/documents"]
+    onboarding["onboarding<br/>/repos/:id/onboarding"]
   end
   subgraph Platform["Platform"]
     settings["settings<br/>/settings · /providers"]
@@ -105,6 +107,7 @@ flowchart TB
 | `EMBEDDINGS_ENABLED` | `false` | memory/RAG embeddings (OpenAI); off → **zero** OpenAI calls |
 | `REPO_INTEL_ENABLED` | `true` | repo skeleton + callers in the prompt; `false` → ripgrep-only, and blast radius reports `flag_off` (impact unknown) |
 | `DEVDIGEST_CLONE_DIR` | `./clones` | imported-repo checkouts (git-ignored) |
+| `PROJECT_CONTEXT_DIRS` | `specs,docs,insights` | comma-separated folder names searched for project documents in a clone; entries that are not a single folder name are dropped, and an empty result means the default |
 | `LOG_LEVEL` | `info` (`silent` in test) | pino level |
 | `NODE_ENV` | `development` | `test` → silent logs + global rate-limit disabled |
 
@@ -132,6 +135,49 @@ returns the merged pull requests that touched the same files, read from GitHub; 
 when GitHub fails it answers 200 with `unavailable`
 ([`src/modules/blast/README.md`](src/modules/blast/README.md)).
 
+Project context (SPEC-01) routes, all workspace scoped
+([`src/modules/project-context/README.md`](src/modules/project-context/README.md)):
+
+| Route | Answer | Errors (besides 404 and 422 validation) |
+|---|---|---|
+| `GET /repos/:id/context` | the documents and the clone's commit; `has_clone: false` without a clone | — |
+| `GET /repos/:id/context/document?path=` | one document with its text (`content: null` above 256 KB), injection flags, `used_by_agents` | 422 `document_unreadable` |
+| `POST /repos/:id/context/refresh` (10/min) | moves the clone to the latest commit of its branch, returns the new list; an index run follows in the background | 409 `context_no_clone` · 502 `context_refresh_failed` |
+| `GET /agents/:id/documents?repo_id=` · `GET /skills/:id/documents?repo_id=` | attached (and, for an agent, inherited) documents, tokens, what a run would cut or skip | — |
+| `PUT /agents/:id/documents` · `PUT /skills/:id/documents` | body `{ repo_id, paths }`: replaces the ordered list | 422 `document_not_attachable` |
+
+Onboarding tour (SPEC-02) routes, workspace scoped (404 otherwise). Both answer with
+`OnboardingState`: the saved tour, whether a generation is running, whether the tour is out of
+date, and why the last attempt changed nothing.
+
+| Route | What it does |
+|---|---|
+| `GET /repos/:id/onboarding` | reads the saved tour; no model call, no GitHub request |
+| `POST /repos/:id/onboarding` (5/min) | generates the tour and answers when it has ended; a parallel request joins the running generation |
+
+```mermaid
+flowchart TD
+  P["POST /repos/:id/onboarding"] --> C{"clone with JS/TS files?"}
+  C -->|no| R["nothing saved, the reason is returned"]
+  C -->|yes| I{"index full or partial?"}
+  I -->|no| K["skeleton from the clone, 0 model calls"]
+  I -->|yes| F["repoIntel.readStable: files, routes, imports, comments"]
+  F --> M["one model call (feature model onboarding)"]
+  M -->|valid answer| T["full tour"]
+  M -->|"no key, error, timeout, invalid"| S["skeleton with the reason"]
+```
+
+- `modules/onboarding/tour.domain.ts` picks the files, tasks and commands by fixed rules. Commands
+  are constants; the repository only decides which of them apply.
+- An invalid answer is not repaired (`maxRetries: 0`), so a generation costs at most one answer. A
+  saved full tour is never replaced by a skeleton: the reason is kept in memory until the next
+  attempt or an API restart.
+- Each generation writes one log record, `onboarding generation ended`, with the result, the number
+  of model calls, the model, tokens and cost.
+- **Known limitation.** Routes come from the text search of the index. A client file that calls
+  `api.get('/users')` can appear in Critical paths as a file with a route, and a route is missed when
+  its path is on the next line or the framework uses decorators or route files (NestJS, Next.js).
+
 ## Review context (non-obvious)
 
 What the reviewer actually sends to the model is assembled in
@@ -148,11 +194,19 @@ What the reviewer actually sends to the model is assembled in
   cached intent from `pr_intent`, or one call to the cheap `review_intent` feature
   model when the PR's title/body/branch/head/links changed. It lands in the prompt
   as `## PR intent (derived)` (wrapped untrusted, after `## PR description`), and
-  the text of issues/plans/specs linked from the PR body fills the
-  `## Project context` slot (refs in the trace's `specs_read`). It is
-  best-effort: on failure the Live Log says `intent unavailable — …; continuing
+  the text of issues/plans/specs linked from the PR body goes into
+  `## Project context`, after any attached documents (refs in the trace's
+  `specs_read`). It is best-effort: on failure the Live Log says `intent unavailable — …; continuing
   without it` and the prompt keeps its pre-M3 shape. Details, source statuses and
   limits: [`src/modules/intent/README.md`](src/modules/intent/README.md).
+- **Attached project documents come first in `## Project context` (SPEC-01).** The
+  section holds, in order: a fixed trusted explanation (only when a document is
+  attached), the agent's own documents and then those of its usable skills (each in
+  its own `<untrusted>` block with its path), then the PR-linked sources. A PR-linked
+  version of an included document is left out. Attached documents are read from the
+  local clone, limited to 20,000 tokens, sent with every map-reduce part, and
+  included even with `repo_intel` off. The trace records sizes, cuts and skips in
+  `context_documents`. Rules: [`src/modules/project-context/README.md`](src/modules/project-context/README.md).
 - **Links in a PR body are fetched behind an SSRF fence.** External plan/spec
   URLs go through `platform/safe-fetch.ts` (`fetchPublicText`) with
   `allowLoopbackUrls: false`: https only, public addresses on every redirect hop,

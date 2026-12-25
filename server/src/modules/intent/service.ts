@@ -15,7 +15,7 @@ import {
   summarizeSources,
   type ResolvedSource,
 } from './helpers.js';
-import { linkRefs, parseDocLinks, parseIssueLinks, type DocLink, type IssueLink } from './links.domain.js';
+import { docLinkRef, linkRefs, parseDocLinks, parseIssueLinks, type DocLink, type IssueLink } from './links.domain.js';
 import {
   IntentRepository,
   type CachedIntent,
@@ -50,6 +50,8 @@ export type IntentForReview = {
   intent: PrIntentRecord | null;
   specs: string[];
   specsRead: string[];
+  /** Parallel to `specsRead`: the repository path of a repo doc, null for other sources. */
+  specPaths?: (string | null)[];
   cache: 'hit' | 'miss' | 'none';
   logLines: string[];
   error: { code: string; message: string } | null;
@@ -142,6 +144,10 @@ export class IntentService {
     }
 
     const { specs, specsRead } = specsForReview(sources);
+    const pathByRef = new Map(
+      ctx.docs.flatMap((d) => (d.kind === 'repo_doc' ? [[docLinkRef(d), d.path] as const] : [])),
+    );
+    const specPaths = specsRead.map((ref) => pathByRef.get(ref) ?? null);
     const logLines = [summarizeSources(toSourceRecords(sources))];
 
     if (ctx.cached && ctx.cached.input_hash === ctx.hash) {
@@ -149,7 +155,7 @@ export class IntentService {
       const rec = publicRecord(ctx.cached);
       logLines.push(`cached (generated ${rec.generated_at ?? 'earlier'})`);
       if (rec.basis && rec.confidence) logLines.push(`${rec.basis} · ${rec.confidence}`);
-      return { intent: rec, specs, specsRead, cache: 'hit', logLines, error: null };
+      return { intent: rec, specs, specsRead, specPaths, cache: 'hit', logLines, error: null };
     }
 
     const started = Date.now();
@@ -157,7 +163,7 @@ export class IntentService {
     if (res.error || !res.intent) {
       const error = res.error ?? { code: IntentErrorCode.llmFailed, message: 'no intent' };
       logLines.push(`intent unavailable — ${error.message}; continuing without it`);
-      return { intent: null, specs, specsRead, cache: 'miss', logLines, error };
+      return { intent: null, specs, specsRead, specPaths, cache: 'miss', logLines, error };
     }
     const rec = res.intent;
     logLines.push(
@@ -165,7 +171,7 @@ export class IntentService {
         `${formatCost(rec.cost_usd, rec.cost_estimated)} · ${Date.now() - started}ms`,
     );
     if (rec.basis && rec.confidence) logLines.push(`${rec.basis} · ${rec.confidence}`);
-    return { intent: rec, specs, specsRead, cache: 'miss', logLines, error: null };
+    return { intent: rec, specs, specsRead, specPaths, cache: 'miss', logLines, error: null };
   }
 
   // ---- internals -----------------------------------------------------------

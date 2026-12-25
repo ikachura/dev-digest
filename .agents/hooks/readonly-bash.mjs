@@ -3,8 +3,8 @@
 // and plan-verifier (profile `verify`). Allows only an explicit list of read-only
 // commands; everything else is blocked with exit 2 (stderr goes back to the agent).
 //
-// Accepted shape:  [ALLOWED_ENV=value ...] [cd server|client|reviewer-core && ] <command>
-// The <command> part may not contain shell metacharacters at all ( ; | & < > ` $ \ newline ),
+// Accepted shape:  [ALLOWED_ENV=value ...] [cd server|client|reviewer-core|mcp && ] <command>
+// The <command> part may not contain shell metacharacters at all ( ; | & < > ` $ \ { } newline ),
 // so no chaining, redirection, substitution or variable expansion can sneak in.
 //
 // Caveat: frontmatter hooks run only after the workspace trust dialog was accepted; the
@@ -47,16 +47,23 @@ const stripEnv = () => {
 stripEnv();
 
 // 2) One optional `cd <package> && ` prefix (env assignments may follow it).
-rest = rest.replace(/^cd (server|client|reviewer-core)\/? && /, "");
+rest = rest.replace(/^cd (server|client|reviewer-core|mcp)\/? && /, "");
 stripEnv();
 
 // 3) No metacharacters in the actual command.
-if (/[;|&<>`$\\]/.test(rest)) block("shell metacharacters (; | & < > ` $ \\) are not allowed");
+if (/[;|&<>`$\\{}]/.test(rest)) block("shell metacharacters (; | & < > ` $ \\ { }) are not allowed");
 rest = rest.replace(/\s+/g, " ").trim();
 
-// 4) Flags that write files, update snapshots/baselines or keep running.
-const ALWAYS_BLOCKED = /(^| )(--update-baseline|--stamp|-u|--update|--watch|-w|--outputFile\S*|--coverage\S*|--output(=\S*)?|-o)( |$)/;
-if (ALWAYS_BLOCKED.test(rest)) block("flag that writes files or keeps running");
+// 4) Flags. Package commands may use only the flags listed here: the tools know too many that write
+//    files, update snapshots or keep running. The allowed git commands only write through --output.
+const flags = rest.replace(/["']/g, "").split(" "); // the shell passes "-u" on as -u
+const PACKAGE_FLAG = /^(--|--run|--noEmit|--pretty|-t|--testNamePattern|-p|--project|--root|--exclude|--no-file-parallelism|--(testNamePattern|project|root|exclude|testTimeout|hookTimeout|bail|pool)=\S*|--reporter=(verbose|dot|default|basic|json))$/;
+if (/^(\S*\/)?(pnpm|npm|npx)$/.test(flags[0])) {
+  const other = flags.find((word) => word.startsWith("-") && !PACKAGE_FLAG.test(word));
+  if (other) block(`flag ${other} is not on the list of read-only flags`);
+  if (flags.includes("tsc") && flags.includes("false")) block("tsc must run with --noEmit");
+}
+if (flags.some((word) => /^--(output|update-baseline|stamp)(=|$)/.test(word))) block("flag that writes files");
 
 const NODE = String.raw`(\S*/)?node`;
 const COMMON = [

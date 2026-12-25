@@ -1,8 +1,10 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import type { Agent } from "@devdigest/shared";
 import messages from "../../../../../../messages/en/agents.json";
+import contextMessages from "../../../../../../messages/en/context.json";
 import { ToastProvider } from "../../../../../lib/toast";
 
 // Mock the data hooks so the editor renders without a network/query client.
@@ -19,7 +21,10 @@ vi.mock("../../../../../lib/hooks/skills", () => ({
 
 import { AgentEditor } from "./AgentEditor";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const AGENT: Agent = {
   id: "ag1",
@@ -58,6 +63,24 @@ describe("A2 Agent Editor (smoke)", () => {
     expect(screen.getByRole("heading", { name: "Skills" })).toBeInTheDocument();
     expect(screen.getByText("No skills yet")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Open the Skills library/ })).toHaveAttribute("href", "/skills");
+    expect(screen.queryByText("Save agent")).toBeNull();
+  });
+
+  it("registers the Context tab and renders it for tab=context", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("[]"))); // GET /repos
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <NextIntlClientProvider locale="en" messages={{ agents: messages, context: contextMessages }}>
+          <ToastProvider>
+            <AgentEditor agent={AGENT} tab="context" onTab={() => {}} />
+          </ToastProvider>
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("Context")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Project context" })).toBeInTheDocument();
+    expect(screen.getByText(/Order matters/)).toHaveTextContent("## Project context");
+    expect(await screen.findByText("No active repository")).toBeInTheDocument();
     expect(screen.queryByText("Save agent")).toBeNull();
   });
 });

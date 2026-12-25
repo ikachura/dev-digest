@@ -246,6 +246,23 @@ export class AgentsRepository {
     return new Map(rows.map((r) => [r.id, r.body]));
   }
 
+  /** Agents of the workspace linked to any of the skills, enabled or not, one row per link. */
+  async linksToSkills(
+    workspaceId: string,
+    skillIds: string[],
+  ): Promise<{ agentId: string; skill: { enabled: boolean; body: string } }[]> {
+    if (skillIds.length === 0) return [];
+    return this.db
+      .select({
+        agentId: t.agents.id,
+        skill: { enabled: t.skills.enabled, body: t.skills.body },
+      })
+      .from(t.agentSkills)
+      .innerJoin(t.agents, eq(t.agents.id, t.agentSkills.agentId))
+      .innerJoin(t.skills, eq(t.skills.id, t.agentSkills.skillId))
+      .where(and(eq(t.agents.workspaceId, workspaceId), inArray(t.agentSkills.skillId, skillIds)));
+  }
+
   /** Link a skill to an agent at a given order (idempotent: upserts order). */
   async linkSkill(agentId: string, skillId: string, order: number): Promise<void> {
     await this.db

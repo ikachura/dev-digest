@@ -26,6 +26,9 @@ const EnvSchema = z.object({
   // Note: even when on, sections only populate once the repo is indexed; an
   // unindexed repo degrades gracefully. Per-agent override: agents.repo_intel.
   REPO_INTEL_ENABLED: z.string().optional(),
+  // Project context (SPEC-01): comma-separated folder names searched for
+  // markdown documents in a clone. Default: specs,docs,insights.
+  PROJECT_CONTEXT_DIRS: z.string().optional(),
   API_PORT: z.coerce.number().int().default(3001),
   // S2 (security hardening) — the API has no authentication, so it
   // binds to loopback by default. Binding anything wider (e.g. 0.0.0.0 inside
@@ -75,7 +78,23 @@ export type AppConfig = {
    * EXACTLY like the ripgrep-only baseline.
    */
   repoIntelEnabled: boolean;
+  /**
+   * Names of the folders searched for project documents, at any depth of a
+   * clone. Case-sensitive, unique, never empty.
+   */
+  contextFolders: string[];
 };
+
+const DEFAULT_CONTEXT_FOLDERS = ['specs', 'docs', 'insights'];
+
+/** Entries that are not a single folder name are dropped; nothing left → the default. */
+function parseContextFolders(raw: string | undefined): string[] {
+  const names = (raw ?? '')
+    .split(',')
+    .map((name) => name.trim())
+    .filter((name) => name !== '' && name !== '.' && name !== '..' && !/[/\\\0]/.test(name));
+  return names.length > 0 ? [...new Set(names)] : [...DEFAULT_CONTEXT_FOLDERS];
+}
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = EnvSchema.parse(env);
@@ -104,5 +123,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     webOrigin: `http://localhost:${parsed.WEB_PORT}`,
     embeddingsEnabled: parsed.EMBEDDINGS_ENABLED === 'true',
     repoIntelEnabled: parsed.REPO_INTEL_ENABLED !== 'false',
+    contextFolders: parseContextFolders(parsed.PROJECT_CONTEXT_DIRS),
   };
 }

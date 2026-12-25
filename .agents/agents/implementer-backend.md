@@ -37,6 +37,9 @@ implementers may be editing other files in the same checkout at the same time.
    package you touch (`server/`, `reviewer-core/`, `mcp/`; `server/src/modules/repo-intel/README.md`
    for repo-intel).
 2. Read the closest existing module/test and follow its style; extend, don't rewrite.
+3. The plan's `Mode` does not change your job. In a `single-thread` plan units say `agent: main` and
+   have no wave; you get one only when the caller hands it to you (a fix, for example), and its
+   `owns` list binds you the same way. A plan without a spec quotes the request as `R<n>`.
 
 ## Skills
 Preloaded (already in your context — apply them): `onion-architecture`,
@@ -76,6 +79,8 @@ Run with the local env prefix and read the output:
 - after any `server/src` change: `node .agents/skills/onion-architecture/scripts/check-onion.mjs`
   from the repo root (must exit 0);
 - after contract changes: `scripts/check-shared-sync.sh`.
+For each new test show once that it can fail (run it before the code, or alter its assertion and restore
+it) and put the key line of the red run into the Verification table.
 If a failure is clearly in a file you do not own (another unit mid-edit), report it instead
 of fixing it. Never claim a check passed that you did not run.
 

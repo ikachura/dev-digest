@@ -8,6 +8,11 @@
 export class SingleFlight<K, V> {
   private readonly inFlight = new Map<K, Promise<V>>();
 
+  /** Whether a call for `key` is running now. */
+  has(key: K): boolean {
+    return this.inFlight.has(key);
+  }
+
   run(key: K, fn: () => Promise<V>): Promise<V> {
     const pending = this.inFlight.get(key);
     if (pending) return pending;

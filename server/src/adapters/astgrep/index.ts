@@ -163,6 +163,20 @@ function getField(n: SgNode, name: string): SgNode | null {
 }
 
 // ---------------------------------------------------------------------------
+// parseComments
+// ---------------------------------------------------------------------------
+
+/** All comments of a file in source order, with the line where each starts. */
+export function parseComments(file: string, source: string): { line: number; text: string }[] {
+  const lang = langForFile(file);
+  if (!lang) return [];
+  return parse(lang, source)
+    .root()
+    .findAll({ rule: { kind: 'comment' } })
+    .map((n) => ({ line: lineOf(n), text: n.text() }));
+}
+
+// ---------------------------------------------------------------------------
 // parseSymbols
 // ---------------------------------------------------------------------------
 

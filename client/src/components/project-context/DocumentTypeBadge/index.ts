@@ -1,0 +1,1 @@
+export { DocumentTypeBadge } from "./DocumentTypeBadge";

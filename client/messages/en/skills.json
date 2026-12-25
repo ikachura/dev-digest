@@ -46,9 +46,17 @@
     "version": "v{version}",
     "tabs": {
       "config": "Config",
+      "context": "Context",
       "preview": "Preview",
       "versions": "Versions"
     }
+  },
+  "context": {
+    "title": "Project context to use",
+    "counter": "{attached} attached",
+    "hint": "Any agent using this skill inherits these documents.",
+    "serializesAs": "Serializes as",
+    "serializesNote": "The text of the files is added at run time."
   },
   "config": {
     "title": "Configuration",

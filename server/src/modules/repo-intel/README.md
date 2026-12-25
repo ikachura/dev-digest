@@ -34,14 +34,30 @@ see `types.ts` for what each method returns).
 
 - **One run per repo at a time**, across the whole process (`runExclusive` in `service.ts`).
   A request queues behind a run that has started, and joins a run of the same kind (full,
-  refresh, resync) that is still waiting.
-- **Resync** fetches the default branch, then runs a full index if the stored state is not
+  refresh, resync, sync) that is still waiting.
+- **Resync** fetches the clone's branch, then runs a full index if the stored state is not
   `full`, otherwise an incremental one. An incremental pass over an unchanged commit could not
   repair a partial index.
 - **A full index marks a `full` state row `partial` before it deletes the old rows**, leaving
   `updated_at` unchanged, so an interrupted run stays visible and repairable.
 - **A failed job** is logged and stored in the `jobs` row; it no longer ends up as an unhandled
   rejection (`platform/jobs.ts`).
+
+### Moving the clone
+
+`syncClone(repoId)` moves the clone to the latest commit of its branch and returns
+`{ head }`; it rejects when there is no usable clone or the fetch fails. It takes a place in the
+same per-repo queue, because it changes files an index run could be reading. The place right behind
+it goes to an index run (full when the stored index is not `full` and the commit moved), so no read finds a new clone
+next to an old index; the caller does not wait for that run. Project context's
+Refresh uses it; Resync moves the clone the same way.
+
+- The branch comes from the clone's `.git/HEAD`, with `repos.default_branch` as the fallback
+  (detached HEAD, or a name git could read as an option or a refspec).
+- A sync never runs git in a folder without a valid `.git` (`readCloneHead`: `HEAD` holds a ref
+  or a commit, `objects` and `refs` are folders). Git would silently use the repository around
+  it, and the sync would reset that one. Check with `readCloneHead` before adding a git call
+  that writes.
 
 ## Facade (`repoIntel.*`)
 
@@ -55,11 +71,21 @@ touch the pipeline internals:
   (used by [`modules/blast`](../blast/README.md), see below).
 - `getUnresolvedReferences(repoId, …)` → phantom-symbol detection (used by L06).
 - `getConventionSamples(repoId, n)` → top-ranked files for convention extraction (L02).
+- `getCriticalPaths(repoId)` → import chains from the top-ranked files.
+- `getRepoFacts(repoId)` → all files in rank order, file facts, import edges, and `available`: whether
+  the last run could produce the facts and the graph (old edges can stay stored after a failed graph).
+- `getComments(repoId, paths)` → comments of the given files, parsed from the clone.
+- `getSourceFileStats(repoId)` → source files of the clone before the limits of the index; works
+  without an index and with indexing off.
+- `readStable(repoId, read, opts?)` → runs `read` in a place of its own in the per-repo queue, so no
+  index run or sync mixes two commits in it. After `waitMs` (120 s) of waiting it reads anyway. Do not
+  call an index run or `syncClone` inside `read`: it would wait for itself.
 
 `getRepoMap` / `getFileRank` / `getCallerSignatures` feed `modules/reviews/run-executor.ts`,
 which adds the repo map and a high-blast-radius note to the prompt (toggled by
 `REPO_INTEL_ENABLED` globally and a per-agent `repo_intel` flag). `getConventionSamples` is used
-by `modules/conventions`, `getBlastRadius` by `modules/blast`.
+by `modules/conventions`, `getBlastRadius` by `modules/blast`, the five methods after it by `modules/onboarding`, `syncClone` by
+[`modules/project-context`](../project-context/README.md).
 
 ### `getBlastRadius`
 

@@ -148,6 +148,37 @@ export interface FileRankRow {
   percentile: number;
 }
 
+/** Everything the index knows about the files of a repository (onboarding tour). */
+export interface RepoFacts {
+  /** All ranked files in rank order, equal ranks by path. */
+  files: string[];
+  /** Files with extracted endpoints or crons; raw, as in `file_facts`. */
+  facts: { file: string; endpoints: string[]; crons: string[] }[];
+  /** Import edges, importer → imported. */
+  imports: { from: string; to: string }[];
+  /**
+   * Whether the last run could produce the data. An empty list with `true` means
+   * "there is none"; `graph: false` can come with edges of an older run.
+   */
+  available: { facts: boolean; graph: boolean };
+}
+
+export interface SourceFileStats {
+  /** Files with a supported extension, of any size. */
+  totalCandidates: number;
+  /** Of them, over the size limit of the index. */
+  skippedTooLarge: number;
+  /** Of the rest, over the number limit of the index. */
+  bounded: number;
+}
+
+export interface CommentRow {
+  file: string;
+  /** 1-based line where the comment starts. */
+  line: number;
+  text: string;
+}
+
 export interface RepoMapResult {
   text: string;
   tokens: number;
@@ -167,6 +198,12 @@ export interface RepoIntel {
   indexRepo(repoId: string): Promise<IndexResult>;
   /** Incremental update against the last indexed SHA. */
   refreshIndex(repoId: string): Promise<IndexResult>;
+  /**
+   * Move the clone to the latest commit of its default branch. Unlike the index runs
+   * this one rejects: no clone, or a failed fetch. An index run follows on its own;
+   * the promise does not wait for it, and `onIndexError` gets its failure.
+   */
+  syncClone(repoId: string, onIndexError?: (err: unknown) => void): Promise<{ head: string }>;
   /** Current index state — ALWAYS works, even degraded. */
   getIndexState(repoId: string): Promise<IndexState>;
 
@@ -193,6 +230,12 @@ export interface RepoIntel {
   /** Top-N file paths by rank, filtered of tests/configs. */
   getConventionSamples(repoId: string, n: number): Promise<string[]>;
 
+  /**
+   * Source files of the clone, counted now, before the limits of the index. Works
+   * without an index and with indexing off; null without a clone.
+   */
+  getSourceFileStats(repoId: string): Promise<SourceFileStats | null>;
+
   // --- T3: onboarding reading-path + critical paths (graph required) ------
   getTopFilesByRank(
     repoId: string,
@@ -200,4 +243,12 @@ export interface RepoIntel {
     opts?: { exclude?: string[] },
   ): Promise<string[]>;
   getCriticalPaths(repoId: string): Promise<string[][]>;
+  getRepoFacts(repoId: string): Promise<RepoFacts>;
+  /** Comments of the given files, parsed from the clone; unreadable files are skipped. */
+  getComments(repoId: string, paths: string[]): Promise<CommentRow[]>;
+  /**
+   * Run `read` while no index run or clone sync changes the repository. After
+   * `waitMs` of waiting for its turn it runs anyway; the read itself has no limit.
+   */
+  readStable<T>(repoId: string, read: () => Promise<T>, opts?: { waitMs?: number }): Promise<T>;
 }

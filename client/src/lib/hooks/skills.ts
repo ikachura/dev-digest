@@ -5,6 +5,7 @@
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api } from "../api";
+import { invalidateInheritedDocuments } from "./project-context";
 import type {
   CreateSkillBody,
   Skill,
@@ -50,11 +51,13 @@ export function useSkillVersions(id: string | null | undefined) {
   });
 }
 
-/** Refresh everything that shows a skill: the library, agent Skills tabs, agent cards (skill_count). */
+/** Refresh everything that shows a skill: the library, agent Skills tabs, agent cards
+    (skill_count), and the documents agents inherit from it. */
 function invalidateSkillViews(qc: QueryClient, id?: string) {
   qc.invalidateQueries({ queryKey: skillKeys.all });
   qc.invalidateQueries({ queryKey: ["agent-skills"] });
   qc.invalidateQueries({ queryKey: ["agents"] });
+  invalidateInheritedDocuments(qc);
   if (id) qc.invalidateQueries({ queryKey: skillKeys.versions(id) });
 }
 

@@ -56,15 +56,20 @@ export function unsafeNewLinks(
 }
 
 /**
+ * True when a linked skill takes part in a review. A globally disabled skill never
+ * does, nor does one whose body trips the prompt-injection check (it may have been
+ * linked before an edit made it malicious). Its attached documents follow it.
+ */
+export function isUsableSkill(skill: Pick<PromptSkill, 'enabled' | 'body'>): boolean {
+  return skill.enabled && !isUnsafeSkillBody(skill.body);
+}
+
+/**
  * The skill texts sent to the reviewer, from an agent's linked skills (already
- * ordered). A globally disabled skill (`enabled = false`) is never sent, even
- * when linked — nor is one whose body trips the prompt-injection check (it may
- * have been linked before an edit made it malicious).
+ * ordered). Only usable skills are sent.
  */
 export function toPromptSkills(linked: { skill: PromptSkill }[]): string[] {
-  return linked
-    .filter((l) => l.skill.enabled && !isUnsafeSkillBody(l.skill.body))
-    .map((l) => formatSkill(l.skill));
+  return linked.filter((l) => isUsableSkill(l.skill)).map((l) => formatSkill(l.skill));
 }
 
 /**

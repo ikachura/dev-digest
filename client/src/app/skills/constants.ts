@@ -1,10 +1,11 @@
 import type { IconName } from "@devdigest/ui";
 
-export type SkillTab = "config" | "preview" | "versions";
+export type SkillTab = "config" | "context" | "preview" | "versions";
 
 /** Editor tabs; `labelKey` resolves under the `skills` namespace. */
 export const SKILL_TABS: readonly { key: SkillTab; labelKey: string; icon: IconName }[] = [
   { key: "config", labelKey: "editor.tabs.config", icon: "Settings" },
+  { key: "context", labelKey: "editor.tabs.context", icon: "Folder" },
   { key: "preview", labelKey: "editor.tabs.preview", icon: "Eye" },
   { key: "versions", labelKey: "editor.tabs.versions", icon: "History" },
 ];

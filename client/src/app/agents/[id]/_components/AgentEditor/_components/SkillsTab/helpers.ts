@@ -2,6 +2,8 @@
    Model: `enabledIds` = ids of the skills linked to the agent, in prompt order. */
 import type { AgentSkillLink, Skill } from "@devdigest/shared";
 
+export { moveItem, toggleId as toggleSkill } from "../../../../../../../lib/ordered-list";
+
 /** Linked skill ids in prompt order (links sorted by `order`). */
 export function linkedIds(links: readonly AgentSkillLink[]): string[] {
   return [...links].sort((a, b) => a.order - b.order).map((l) => l.skill_id);
@@ -37,20 +39,4 @@ export function filterSkills<T extends Pick<Skill, "name" | "description">>(
   return skills.filter(
     (sk) => sk.name.toLowerCase().includes(q) || sk.description.toLowerCase().includes(q),
   );
-}
-
-/** Move the item at `from` to `to` (clamped); returns a new array. */
-export function moveItem<T>(items: readonly T[], from: number, to: number): T[] {
-  const next = [...items];
-  if (from < 0 || from >= next.length) return next;
-  const target = Math.max(0, Math.min(next.length - 1, to));
-  const [item] = next.splice(from, 1);
-  next.splice(target, 0, item as T);
-  return next;
-}
-
-/** Check → append to the end of the enabled list; uncheck → remove it. */
-export function toggleSkill(enabledIds: readonly string[], skillId: string, checked: boolean): string[] {
-  const without = enabledIds.filter((id) => id !== skillId);
-  return checked ? [...without, skillId] : without;
 }

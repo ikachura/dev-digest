@@ -4,6 +4,7 @@
 import React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../api";
+import { invalidateInheritedDocuments, invalidateOpenedDocuments } from "./project-context";
 import type { Agent, AgentSkillLink, ModelInfo, Provider, ReviewStrategy } from "@devdigest/shared";
 
 export function useAgents() {
@@ -83,6 +84,7 @@ export function useDeleteAgent() {
     onSuccess: (_d, id) => {
       qc.invalidateQueries({ queryKey: ["agents"] });
       qc.removeQueries({ queryKey: ["agent", id] });
+      invalidateOpenedDocuments(qc); // "Used by N agents"
     },
   });
 }
@@ -152,6 +154,8 @@ export function useSetAgentSkills(id: string, opts: { onError?: (err: Error) => 
       // skill_count on the agent list/card and the agent itself.
       qc.invalidateQueries({ queryKey: ["agents"] });
       qc.invalidateQueries({ queryKey: ["agent", id] });
+      // The Context tab may have read its documents before this save reached the server.
+      invalidateInheritedDocuments(qc, id);
     },
   });
 }

@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { RepoIntelService } from '../src/modules/repo-intel/service.js';
 import type { RepoBasics } from '../src/modules/repo-intel/repository.js';
@@ -96,6 +99,17 @@ describe('RepoIntel facade — degraded contract (flag off)', () => {
     await expect(svc.getCriticalPaths('r1')).resolves.toEqual([]);
   });
 
+  it('AC-7 (SPEC-02): getRepoFacts / getComments → nothing, and nothing is available', async () => {
+    const svc = buildDegradedService({ flag: false });
+    await expect(svc.getRepoFacts('r1')).resolves.toEqual({
+      files: [],
+      facts: [],
+      imports: [],
+      available: { facts: false, graph: false },
+    });
+    await expect(svc.getComments('r1', ['a.ts'])).resolves.toEqual([]);
+  });
+
   it('indexRepo / refreshIndex → degraded T1 skeleton (never throws)', async () => {
     const svc = buildDegradedService({ flag: false });
     const a = await svc.indexRepo('r1');
@@ -121,5 +135,59 @@ describe('RepoIntel facade — degraded contract (flag on, but no data)', () => 
   it('getCallerSignatures with empty changedFiles → []', async () => {
     const svc = buildDegradedService({ flag: true, basics: { id: 'r1', owner: 'a', name: 'b', defaultBranch: 'main', clonePath: '/tmp' } });
     await expect(svc.getCallerSignatures('r1', [])).resolves.toEqual([]);
+  });
+});
+
+describe('getRepoFacts availability (SPEC-02)', () => {
+  const factsOf = (stats: Record<string, unknown>, edges: unknown[], facts: unknown[] = []) => {
+    const svc = buildDegradedService({ flag: true });
+    Object.assign((svc as unknown as { repo: Record<string, unknown> }).repo, {
+      getRankedPaths: async () => [{ path: 'a.ts', rank: 1 }],
+      getFileFacts: async () => facts,
+      getEdges: async () => edges,
+      getIndexStats: async () => stats,
+    });
+    return svc.getRepoFacts('r1');
+  };
+  const edge = { fromFile: 'a.ts', toFile: 'b.ts' };
+
+  it('AC-21, AC-24: a failed graph is not available, even with old edges still stored', async () => {
+    const result = await factsOf({ graphFailed: 'boom' }, [edge]);
+    expect(result.available).toEqual({ facts: true, graph: false });
+    expect(result.imports).toEqual([{ from: 'a.ts', to: 'b.ts' }]);
+  });
+
+  it('AC-21, AC-24: a graph without edges is available when only parsing had errors', async () => {
+    const result = await factsOf({ parseDegraded: [{ file: 'x.ts' }] }, []);
+    expect(result.available).toEqual({ facts: true, graph: true });
+  });
+
+  it('AC-24: a run that stopped early has no graph, and no facts unless some are stored', async () => {
+    expect((await factsOf({ softBudgetReached: true }, [])).available).toEqual({
+      facts: false,
+      graph: false,
+    });
+    const stored = [{ filePath: 'a.ts', endpoints: ['GET /a'], crons: [] }];
+    expect((await factsOf({ softBudgetReached: true }, [], stored)).available.facts).toBe(true);
+  });
+});
+
+describe('getComments (SPEC-02)', () => {
+  it('AC-21: skips files it cannot read and copes with one 400 KB line of slashes', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'comments-'));
+    try {
+      await writeFile(join(root, 'long.ts'), '/'.repeat(400 * 1024));
+      await writeFile(join(root, 'a.ts'), 'const a = 1; // TODO x\n');
+      const svc = buildDegradedService({
+        flag: true,
+        basics: { id: 'r1', owner: 'a', name: 'b', defaultBranch: 'main', clonePath: root },
+      });
+      const rows = await svc.getComments('r1', ['long.ts', 'gone.ts', '../a.ts', 'a.ts']);
+      expect(rows.filter((r) => r.file !== 'long.ts')).toEqual([
+        { file: 'a.ts', line: 1, text: '// TODO x' },
+      ]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });

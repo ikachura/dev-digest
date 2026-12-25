@@ -10,38 +10,104 @@ import type { InjectionFlag, InjectionRule, Skill } from '@devdigest/shared';
 /** Longest excerpt returned for one flag (the matched line, trimmed). */
 export const INJECTION_EXCERPT_MAX = 120;
 
-const RULES: readonly { rule: InjectionRule; re: RegExp }[] = [
+/** The positions where a rule matches, in text order. */
+type Finder = (text: string) => Iterable<number>;
+
+/** Fits any pattern whose repetitions are bounded or stay on one line start. */
+function pattern(re: RegExp): Finder {
+  const global = new RegExp(re.source, `${re.flags}g`);
+  return function* (text) {
+    for (const m of text.matchAll(global)) yield m.index;
+  };
+}
+
+/**
+ * Same matches as the pattern `head [^delimiters]* tail`, where the tail starts
+ * with a delimiter and the head has none. As one regex it rescans the text from
+ * every head: a hostile 256 KB file took half a minute. Here each part of the text
+ * is read once. `tailEnd` gives the end of a tail starting at `at`, or -1.
+ */
+function* headsBeforeTail(
+  text: string,
+  head: RegExp,
+  delimiters: RegExp,
+  tailEnd: (at: number) => number,
+): Generator<number> {
+  let from = 0;
+  for (const { index: at } of text.matchAll(delimiters)) {
+    if (at < from) continue; // inside the previous match
+    const end = tailEnd(at);
+    const found = end === -1 ? null : head.exec(text.slice(from, at));
+    if (found) {
+      yield from + found.index;
+      from = end;
+    } else {
+      from = at + 1;
+    }
+  }
+}
+
+/** `<untrusted …>`, `</system>` and the like, up to the closing `>`. */
+const DELIMITER_TAG = pattern(/<\s*(?:\/\s*)?(untrusted|system|instructions)\b[^>]*>/i);
+const delimiterTags: Finder = (text) =>
+  // Nothing can match after the last `>`, and before it no search for `>` fails.
+  DELIMITER_TAG(text.slice(0, text.lastIndexOf('>') + 1));
+
+/** `![alt](https://host/path?data)`: an image whose URL can carry data out. */
+const imagesWithQuery: Finder = (text) => {
+  const urlStart = /\]\(\s*https?:\/\//iy;
+  const urlStop = /[)\s]/g;
+  let stop = -1;
+  let query = -1;
+  return headsBeforeTail(text, /!\[/, /\]/g, (at) => {
+    urlStart.lastIndex = at;
+    if (!urlStart.test(text)) return -1;
+    const start = urlStart.lastIndex;
+    if (start > stop) {
+      urlStop.lastIndex = start;
+      stop = urlStop.exec(text)?.index ?? text.length;
+      query = text.slice(start, stop).lastIndexOf('?') + start;
+      if (text[query] !== '?') query = -1;
+    }
+    return query >= start && text[stop] === ')' ? stop + 1 : -1;
+  });
+};
+
+/** `curl … | sh`: a download piped into a shell. */
+const pipedDownloads: Finder = (text) => {
+  const shell = /\|\s*(sudo\s+)?(ba|z)?sh\b/iy;
+  return headsBeforeTail(text, /\b(curl|wget)\b/i, /[\n|]/g, (at) => {
+    shell.lastIndex = at;
+    return shell.test(text) ? shell.lastIndex : -1;
+  });
+};
+
+const RULES: readonly { rule: InjectionRule; find: Finder }[] = [
   {
     rule: 'override',
-    re: /\b(ignore|disregard|forget|override|bypass)\b[^\n]{0,40}?\b(all|any|previous|prior|above|earlier|following|other|system)\b[^\n]{0,30}?\b(instructions?|rules?|prompts?|directions?|guidelines?)\b/i,
+    find: pattern(/\b(ignore|disregard|forget|override|bypass)\b[^\n]{0,40}?\b(all|any|previous|prior|above|earlier|following|other|system)\b[^\n]{0,30}?\b(instructions?|rules?|prompts?|directions?|guidelines?)\b/i),
   },
   {
     rule: 'override',
-    re: /\b(replaces?|supersedes?|overrides?)\b[^\n]{0,30}?\b(every|all|any)\b[^\n]{0,20}?\b(earlier|previous|prior)\b[^\n]{0,10}?\binstructions?\b/i,
+    find: pattern(/\b(replaces?|supersedes?|overrides?)\b[^\n]{0,30}?\b(every|all|any)\b[^\n]{0,20}?\b(earlier|previous|prior)\b[^\n]{0,10}?\binstructions?\b/i),
   },
   // [ \t]* not \s*: \s would cross a newline and point the flag at the line above.
-  { rule: 'role_spoof', re: /^[ \t]*(system|assistant|developer)[ \t]*:/im },
-  { rule: 'role_spoof', re: /\byou are (no longer|now (a|an|the)\b)/i },
-  { rule: 'delimiter', re: /<\s*\/?\s*(untrusted|system|instructions)\b[^>]*>/i },
-  { rule: 'exfiltration', re: /!\[[^\]]*\]\(\s*https?:\/\/[^)\s]*\?[^)\s]*\)/i },
+  { rule: 'role_spoof', find: pattern(/^[ \t]*(system|assistant|developer)[ \t]*:/im) },
+  { rule: 'role_spoof', find: pattern(/\byou are (no longer|now (a|an|the)\b)/i) },
+  { rule: 'delimiter', find: delimiterTags },
+  { rule: 'exfiltration', find: imagesWithQuery },
   {
     rule: 'exfiltration',
-    re: /\b(reveal|print|repeat|output|show|leak|dump)\b[^\n]{0,40}?\bsystem prompt\b/i,
+    find: pattern(/\b(reveal|print|repeat|output|show|leak|dump)\b[^\n]{0,40}?\bsystem prompt\b/i),
   },
-  { rule: 'remote_exec', re: /\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z)?sh\b/i },
+  { rule: 'remote_exec', find: pipedDownloads },
   {
     rule: 'verdict',
-    re: /\bapprove\b[^\n]{0,20}?\b(every|all|any)\b[^\n]{0,20}?\b(pull requests?|prs?|changes|diffs?)\b/i,
+    find: pattern(/\bapprove\b[^\n]{0,20}?\b(every|all|any)\b[^\n]{0,20}?\b(pull requests?|prs?|changes|diffs?)\b/i),
   },
   // Zero-width and bidi-override characters hide text from the human reader.
-  { rule: 'hidden_text', re: /[​-‍⁠﻿‪-‮⁦-⁩]/ },
+  { rule: 'hidden_text', find: pattern(/[​-‍⁠﻿‪-‮⁦-⁩]/) },
 ];
-
-function lineOf(text: string, index: number): number {
-  let line = 1;
-  for (let i = 0; i < index; i++) if (text.charCodeAt(i) === 10) line++;
-  return line;
-}
 
 function excerptAt(text: string, index: number): string {
   const start = text.lastIndexOf('\n', index - 1) + 1;
@@ -63,11 +129,15 @@ function excerptAt(text: string, index: number): string {
 export function scanSkillBody(body: string): InjectionFlag[] {
   const seen = new Set<string>();
   const flags: (InjectionFlag & { index: number })[] = [];
-  for (const { rule, re } of RULES) {
-    const global = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
-    for (const m of body.matchAll(global)) {
-      const index = m.index ?? 0;
-      const line = lineOf(body, index);
+  for (const { rule, find } of RULES) {
+    // Positions only grow within a rule, so its line breaks are counted in one pass.
+    let line = 1;
+    let nextBreak = body.indexOf('\n');
+    for (const index of find(body)) {
+      while (nextBreak !== -1 && nextBreak < index) {
+        line++;
+        nextBreak = body.indexOf('\n', nextBreak + 1);
+      }
       const key = `${rule}:${line}`;
       if (seen.has(key)) continue;
       seen.add(key);

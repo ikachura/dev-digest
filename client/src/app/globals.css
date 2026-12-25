@@ -23,45 +23,46 @@
   }
 }
 
-/* Skill markdown preview (Skills page Preview tab + import modal): restore
-   block spacing / list markers that the base reset removes. */
-.dd-skill-md h1,
-.dd-skill-md h2,
-.dd-skill-md h3,
-.dd-skill-md h4 {
+/* A whole markdown document (skill preview, skill import, project documents):
+   restore heading sizes, block spacing and list markers that the base reset
+   removes. Put the class on the direct parent of <Markdown>. */
+.dd-doc-md h1,
+.dd-doc-md h2,
+.dd-doc-md h3,
+.dd-doc-md h4 {
   font-weight: 700;
   margin: 18px 0 8px;
   line-height: 1.3;
 }
-.dd-skill-md h1 { font-size: 1.45em; }
-.dd-skill-md h2 { font-size: 1.25em; }
-.dd-skill-md h3 { font-size: 1.1em; }
-.dd-skill-md > div > :first-child { margin-top: 0; }
-.dd-skill-md ul,
-.dd-skill-md ol {
+.dd-doc-md h1 { font-size: 1.45em; }
+.dd-doc-md h2 { font-size: 1.25em; }
+.dd-doc-md h3 { font-size: 1.1em; }
+.dd-doc-md > div > :first-child { margin-top: 0; }
+.dd-doc-md ul,
+.dd-doc-md ol {
   margin: 0 0 10px;
   padding-left: 22px;
 }
-.dd-skill-md ul { list-style: disc; }
-.dd-skill-md ol { list-style: decimal; }
-.dd-skill-md li { margin: 2px 0; }
-.dd-skill-md pre {
+.dd-doc-md ul { list-style: disc; }
+.dd-doc-md ol { list-style: decimal; }
+.dd-doc-md li { margin: 2px 0; }
+.dd-doc-md pre {
   margin: 0 0 10px;
   padding: 10px 12px;
   border-radius: 6px;
   background: var(--bg-hover);
   overflow-x: auto;
 }
-.dd-skill-md pre code { padding: 0; background: transparent; }
-.dd-skill-md blockquote {
+.dd-doc-md pre code { padding: 0; background: transparent; }
+.dd-doc-md blockquote {
   margin: 0 0 10px;
   padding-left: 12px;
   border-left: 3px solid var(--border-strong);
   color: var(--text-secondary);
 }
-.dd-skill-md table { border-collapse: collapse; margin: 0 0 10px; }
-.dd-skill-md th,
-.dd-skill-md td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; }
+.dd-doc-md table { border-collapse: collapse; margin: 0 0 10px; }
+.dd-doc-md th,
+.dd-doc-md td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; }
 
 /* Highlight ring for a list item revealed on page load (useRevealOnLoad).
    Inset: the lists have no top padding and clip their overflow, so an outer

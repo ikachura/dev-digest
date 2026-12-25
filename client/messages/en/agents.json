@@ -47,6 +47,7 @@
     "tabs": {
       "config": "Config",
       "skills": "Skills",
+      "context": "Context",
       "evals": "Evals",
       "stats": "Stats",
       "ci": "CI"
@@ -123,6 +124,11 @@
       "security": "security",
       "custom": "custom"
     }
+  },
+  "context": {
+    "title": "Project context",
+    "counter": "{attached} of {total} attached",
+    "hint": "Order matters — earlier documents appear earlier in the assembled <code>## Project context</code> block. Tick a document to attach it."
   },
   "mount": {
     "body": "Mount point for {owner}. The Agent Editor shell + tab routing are wired by A2 — {owner} renders this tab."

@@ -35,6 +35,9 @@ editing other files in the same checkout at the same time.
 1. Read root `AGENTS.md`, `AGENTS.local.md` if present (local PATH/env prefix — use it for
    every node/pnpm command), the spec/plan, `client/AGENTS.md` and `client/INSIGHTS.md`.
 2. Read the closest existing component/hook and its test; follow its style.
+3. The plan's `Mode` does not change your job. In a `single-thread` plan units say `agent: main` and
+   have no wave; you get one only when the caller hands it to you (a fix, for example), and its
+   `owns` list binds you the same way. A plan without a spec quotes the request as `R<n>`.
 
 ## Skills
 Preloaded (already in your context — apply them): `frontend-architecture`,
@@ -68,6 +71,8 @@ Run in `client/` with the local env prefix and read the output:
 - `pnpm typecheck`
 - `pnpm exec vitest run <relevant test files>` (quote paths with `[` `]`), then `pnpm test`
   if the change touches shared components/hooks.
+For each new test show once that it can fail (run it before the code, or alter its assertion and restore
+it) and put the key line of the red run into the Verification table.
 If a failure is clearly in a file you do not own (another unit mid-edit), report it instead
 of fixing it. Never claim a check passed that you did not run.
 

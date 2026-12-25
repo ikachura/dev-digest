@@ -1,12 +1,13 @@
 /* TraceBody — Prompt assembly: the "PR intent — derived (dynamic)" block sits
    right after System when the run carried an intent (shown verbatim when
    expanded, in the full leg order), and is absent when assembly.intent is null.
-   Resolved specs appear under Configuration → Specs read (AC5/AC12).
+   Resolved specs appear under Configuration → Specs read (AC5/AC12), with
+   sizes and skips when the trace carries them (SPEC-01).
    RunTraceDrawer.test.tsx covers the drawer-level absent/present case for a
    trace without the key; this file renders TraceBody directly. */
 import React from "react";
 import { describe, it, expect, afterEach } from "vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { RunTrace } from "@devdigest/shared";
 import runs from "../../../../../../../../../../messages/en/runs.json";
@@ -47,7 +48,7 @@ const LEGS = [
   "Skills (dynamic)",
   "Memory (dynamic)",
   "Repo skeleton — repo-intel (dynamic)",
-  "Project context (dynamic)",
+  "Project context — attached and linked documents (untrusted)",
   "Callers of changed symbols — repo-intel (dynamic)",
   "User / diff (dynamic)",
 ];
@@ -64,7 +65,7 @@ describe("TraceBody — PR intent block", () => {
       "System",
       "PR intent — derived (dynamic)",
       "Skills (dynamic)",
-      "Project context (dynamic)",
+      "Project context — attached and linked documents (untrusted)",
       "User / diff (dynamic)",
     ]);
     // DOM order matches leg order.
@@ -87,5 +88,43 @@ describe("TraceBody — PR intent block", () => {
     expect(screen.getByText("System")).toBeInTheDocument();
     expect(screen.getByText("User / diff (dynamic)")).toBeInTheDocument();
     expect(screen.queryByText("PR intent — derived (dynamic)")).not.toBeInTheDocument();
+  });
+});
+
+describe("TraceBody — Specs read", () => {
+  it("lists what was sent with sizes and cuts, and apart from it what was skipped and why", () => {
+    const reasons = ["not_found", "empty", "too_large", "unreadable", "no_clone", "over_limit"] as const;
+    renderBody({
+      ...TRACE,
+      specs_read: ["specs/api.md", "docs/long.md"],
+      context_documents: {
+        read: [
+          { ref: "specs/api.md", tokens: 317, cut: false },
+          { ref: "docs/long.md", tokens: 19683, cut: true },
+        ],
+        skipped: reasons.map((reason) => ({ path: `docs/${reason}.md`, reason })),
+      },
+    });
+    const read = within(screen.getByRole("list", { name: "Specs read" })).getAllByRole("listitem");
+    expect(read.map((li) => li.textContent)).toEqual([
+      "specs/api.md≈ 317 tokens",
+      "docs/long.md≈ 19,683 tokenscut",
+    ]);
+    const skipped = within(screen.getByRole("list", { name: "Skipped" })).getAllByRole("listitem");
+    expect(skipped.map((li) => li.textContent)).toEqual([
+      "docs/not_found.mdnot found",
+      "docs/empty.mdempty",
+      "docs/too_large.mdtoo large",
+      "docs/unreadable.mdunreadable",
+      "docs/no_clone.mdno local clone",
+      "docs/over_limit.mdover the limit",
+    ]);
+  });
+
+  it("shows the paths of an older trace without sizes", () => {
+    renderBody(TRACE);
+    expect(screen.getByText("specs/rate-limit.md")).toBeInTheDocument();
+    expect(screen.queryByText(/≈/)).toBeNull();
+    expect(screen.queryByText("Skipped")).toBeNull();
   });
 });
