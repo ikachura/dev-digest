@@ -3,7 +3,7 @@
    clone, and the documents attached to an agent or a skill. */
 "use client";
 
-import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { api } from "../api";
 import type {
   AttachedDocument,
@@ -21,6 +21,7 @@ export interface DocumentOwner {
 
 /** Query and mutation keys, generic → specific; everything is per repository. */
 export const contextKeys = {
+  all: ["context"] as const,
   list: (repoId: string) => ["context", repoId, "list"] as const,
   /** Every opened document of the repo. */
   documents: (repoId: string) => ["context", repoId, "document"] as const,
@@ -36,6 +37,61 @@ export const contextKeys = {
   setDocuments: (owner: DocumentOwner, repoId: string) =>
     ["context", repoId, "set-documents", owner.kind, owner.id] as const,
 };
+
+/** Reads a key built by `contextKeys.attachments`; null for any other key. */
+function parseAttachmentsKey(key: QueryKey): { owner: DocumentOwner; repoId: string } | null {
+  const [, repoId, part, kind, id] = key;
+  if (part !== "attachments" || typeof repoId !== "string" || typeof id !== "string") return null;
+  return kind === "agent" || kind === "skill" ? { owner: { kind, id }, repoId } : null;
+}
+
+/** Resolves once no mutation with this key is pending (its callbacks have run too). */
+function mutationsSettled(qc: QueryClient, mutationKey: QueryKey): Promise<void> {
+  return new Promise((resolve) => {
+    const unsubscribe = qc.getMutationCache().subscribe(() => {
+      if (qc.isMutating({ mutationKey }) > 0) return;
+      unsubscribe();
+      resolve();
+    });
+  });
+}
+
+/**
+ * Drop a request that is already on its way, then refetch. Invalidating alone
+ * would keep a FIRST load running, and its answer may be older than the change.
+ */
+async function refetchFresh(qc: QueryClient, queryKey: QueryKey) {
+  await qc.cancelQueries({ queryKey, exact: true });
+  await qc.invalidateQueries({ queryKey, exact: true });
+}
+
+/** Refetch attachments, but never over an optimistic list: wait for its save first. */
+async function refetchAttachments(qc: QueryClient, owner: DocumentOwner, repoId: string) {
+  const queryKey = contextKeys.attachments(owner, repoId);
+  const mutationKey = contextKeys.setDocuments(owner, repoId);
+  while (qc.isMutating({ mutationKey }) > 0) await mutationsSettled(qc, mutationKey);
+  await refetchFresh(qc, queryKey);
+}
+
+/** "Used by N agents" changed: refresh the opened documents of every repo. */
+export function invalidateOpenedDocuments(qc: QueryClient) {
+  for (const { queryKey } of qc.getQueryCache().findAll({ queryKey: contextKeys.all })) {
+    if (queryKey[2] === "document") void refetchFresh(qc, queryKey);
+  }
+}
+
+/**
+ * The skills of `agentId` (or, without it, a skill any agent may use) changed,
+ * so in every repo: what agents inherit, their totals, and "Used by N agents".
+ */
+export function invalidateInheritedDocuments(qc: QueryClient, agentId?: string) {
+  for (const { queryKey } of qc.getQueryCache().findAll({ queryKey: contextKeys.all })) {
+    const parsed = parseAttachmentsKey(queryKey);
+    if (parsed?.owner.kind !== "agent" || (agentId !== undefined && parsed.owner.id !== agentId)) continue;
+    void refetchAttachments(qc, parsed.owner, parsed.repoId);
+  }
+  invalidateOpenedDocuments(qc);
+}
 
 const documentsUrl = (owner: DocumentOwner) => `/${owner.kind}s/${owner.id}/documents`;
 
@@ -76,7 +132,10 @@ export function useRefreshContext(repoId: string, opts: { onError?: (err: Error)
       qc.setQueryData(key, list);
       // After the write, so a list request started before the refresh can't undo it.
       void qc.cancelQueries({ queryKey: key });
-      qc.invalidateQueries({ queryKey: contextKeys.allAttachments(repoId) });
+      for (const { queryKey } of qc.getQueryCache().findAll({ queryKey: contextKeys.allAttachments(repoId) })) {
+        const parsed = parseAttachmentsKey(queryKey);
+        if (parsed) void refetchAttachments(qc, parsed.owner, repoId);
+      }
       qc.invalidateQueries({ queryKey: contextKeys.documents(repoId) });
     },
   });
