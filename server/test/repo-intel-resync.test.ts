@@ -12,7 +12,7 @@
  * happy path here takes the cheap `sha_unchanged` branch — it exercises the
  * sync→delegate handoff without re-running the parse.
  */
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
@@ -189,5 +189,88 @@ describe('RepoIntelService.resyncRepo', () => {
 
     expect(result.status).toBe('degraded');
     expect(result.reason).toMatch(/^sync_failed:/);
+  });
+});
+
+describe('RepoIntelService.syncClone', () => {
+  const basics = { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'main' };
+
+  async function withClone(head: string | null, test: (root: string) => Promise<void>) {
+    const root = await mkdtemp(join(tmpdir(), 'repo-intel-sync-'));
+    try {
+      await mkdir(join(root, '.git'));
+      if (head !== null) await writeFile(join(root, '.git', 'HEAD'), head);
+      await test(root);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+
+  it.each([
+    ['ref: refs/heads/trunk\n', 'trunk'],
+    ['ref: refs/heads/release/2.x\n', 'release/2.x'],
+    // Detached, missing, or a name git could read as an option or a refspec.
+    ['0123456789abcdef0123456789abcdef01234567\n', 'main'],
+    [null, 'main'],
+    ['ref: refs/heads/--upload-pack=touch\n', 'main'],
+    ['ref: refs/heads/+x:y\n', 'main'],
+    ['ref: refs/heads/a:b\n', 'main'],
+  ])('HEAD %j → syncs %s', async (head, branch) => {
+    await withClone(head, async (clonePath) => {
+      const git = new MockGitClient({ syncedHead: 'sha-2' });
+      const { service, touched, upserts } = makeService({ basics: { ...basics, clonePath }, git });
+      expect(await service.syncClone('r1')).toEqual({ head: 'sha-2' });
+      expect(git.syncs.map((s) => s.branch)).toEqual([branch]);
+      expect([touched.n, upserts.length]).toEqual([0, 0]); // no indexing
+    });
+  });
+
+  it('a resync uses the same branch', async () => {
+    await withClone('ref: refs/heads/trunk\n', async (clonePath) => {
+      const git = new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1' });
+      const { service } = makeService({ basics: { ...basics, clonePath }, state: stateAt('sha-1'), git });
+      await service.resyncRepo('r1');
+      expect(git.syncs.map((s) => s.branch)).toEqual(['trunk']);
+    });
+  });
+
+  it('rejects without a clone and when the fetch fails, and the next run still starts', async () => {
+    const git = new MockGitClient({ syncedHead: 'sha-2' });
+    const none = makeService({ basics: { ...basics, clonePath: null }, git });
+    await expect(none.service.syncClone('r1')).rejects.toThrow('no local clone');
+    expect(git.syncs).toHaveLength(0);
+
+    const { service } = makeService({ basics: { ...basics, clonePath: '/mock/clone' }, git });
+    const sync = git.sync.bind(git);
+    git.sync = async () => {
+      throw new Error('network down');
+    };
+    await expect(service.syncClone('r1')).rejects.toThrow('network down');
+    git.sync = sync;
+    expect(await service.syncClone('r1')).toEqual({ head: 'sha-2' });
+  });
+
+  it('waits for a running run of the same repo; two waiting syncs share one fetch', async () => {
+    const git = new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1' });
+    const { service } = makeService({
+      basics: { ...basics, clonePath: '/mock/clone' },
+      state: stateAt('sha-1'),
+      git,
+    });
+    const sync = git.sync.bind(git);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    git.sync = async (...args) => {
+      await gate;
+      return sync(...args);
+    };
+    const running = service.resyncRepo('r1');
+    await new Promise((r) => setTimeout(r, 20)); // the resync has started
+    const both = [service.syncClone('r1'), service.syncClone('r1')];
+    await new Promise((r) => setTimeout(r, 20));
+    expect(git.syncs).toHaveLength(0);
+    release();
+    await Promise.all([running, ...both]);
+    expect(git.syncs).toHaveLength(2); // the resync's own and one for both syncs
   });
 });

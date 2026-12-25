@@ -11,7 +11,13 @@ import type {
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import { AgentErrorCode } from './constants.js';
 import { AgentsRepository, type AgentRow } from './repository.js';
-import { toAgentDto, toAgentVersionDto, toPromptSkills, unsafeNewLinks } from './helpers.js';
+import {
+  isUsableSkill,
+  toAgentDto,
+  toAgentVersionDto,
+  toPromptSkills,
+  unsafeNewLinks,
+} from './helpers.js';
 
 /**
  * A2 — agents service. Business logic for the Agents tab + Agent Editor.
@@ -157,6 +163,23 @@ export class AgentsService {
    */
   async promptSkills(agentId: string): Promise<string[]> {
     return toPromptSkills(await this.repo.linkedSkills(agentId));
+  }
+
+  /**
+   * The skills whose text `promptSkills` sends, in the same order. The caller has
+   * already resolved the agent inside its workspace.
+   */
+  async usableSkills(agentId: string): Promise<{ id: string; name: string }[]> {
+    const linked = await this.repo.linkedSkills(agentId);
+    return linked
+      .filter((l) => isUsableSkill(l.skill))
+      .map((l) => ({ id: l.skill.id, name: l.skill.name }));
+  }
+
+  /** Agents of the workspace, enabled or not, that use at least one of the skills. */
+  async agentIdsUsingSkills(workspaceId: string, skillIds: string[]): Promise<string[]> {
+    const links = await this.repo.linksToSkills(workspaceId, skillIds);
+    return [...new Set(links.filter((l) => isUsableSkill(l.skill)).map((l) => l.agentId))];
   }
 
   /**

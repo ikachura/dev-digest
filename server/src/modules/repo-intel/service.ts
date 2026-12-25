@@ -23,7 +23,7 @@ import {
 } from '../../adapters/astgrep/index.js';
 import { readContainedFile } from '../../platform/contained-read.js';
 import { extname } from 'node:path';
-import { RepoIntelRepository, type FullSymbolRow } from './repository.js';
+import { RepoIntelRepository, type FullSymbolRow, type RepoBasics } from './repository.js';
 import type {
   BlastCallerRow,
   BlastChangedSymbol,
@@ -96,13 +96,13 @@ const PHANTOM_GLOBALS_ALLOWLIST: ReadonlySet<string> = new Set([
   'afterAll', 'afterEach', 'vi', 'jest',
 ]);
 
-type IndexRunKind = 'full' | 'refresh' | 'resync';
+type IndexRunKind = 'full' | 'refresh' | 'resync' | 'sync';
 
 interface IndexRunQueue {
   /** Settles (never rejects) when the last queued run has really ended. */
   tail: Promise<unknown>;
   /** Queued runs that have not started yet, at most one per kind. */
-  waiting: Map<IndexRunKind, Promise<IndexResult>>;
+  waiting: Map<IndexRunKind, Promise<unknown>>;
 }
 
 /**
@@ -111,9 +111,13 @@ interface IndexRunQueue {
  */
 const indexRuns = new Map<string, IndexRunQueue>();
 
+/** What a run of each kind gives; joining a waiting run relies on it. */
+type RunResult<K extends IndexRunKind> = K extends 'sync' ? { head: string } : IndexResult;
+
 /**
  * At most one index run per repo at a time: overlapping runs delete each other's
- * rows while one of them stamps the index `full`.
+ * rows while one of them stamps the index `full`. A sync-only run takes a place
+ * too, because it moves files that an index run could be reading.
  *
  * A request QUEUES behind a started run instead of joining it: that run may have
  * read the clone before the newest commit was fetched. It does join a run of the
@@ -121,18 +125,18 @@ const indexRuns = new Map<string, IndexRunQueue>();
  * request. The queue follows the run itself, so a job whose `withTimeout` gave up
  * keeps its place until its abandoned run ends.
  */
-function runExclusive(
+function runExclusive<K extends IndexRunKind>(
   repoId: string,
-  kind: IndexRunKind,
-  run: () => Promise<IndexResult>,
-): Promise<IndexResult> {
+  kind: K,
+  run: () => Promise<RunResult<K>>,
+): Promise<RunResult<K>> {
   const queue: IndexRunQueue = indexRuns.get(repoId) ?? {
     tail: Promise.resolve(),
     waiting: new Map(),
   };
   indexRuns.set(repoId, queue);
   const joined = queue.waiting.get(kind);
-  if (joined) return joined;
+  if (joined) return joined as Promise<RunResult<K>>;
 
   const result = queue.tail.then(() => {
     queue.waiting.delete(kind);
@@ -146,6 +150,17 @@ function runExclusive(
     });
   queue.tail = tail;
   return result;
+}
+
+/**
+ * The branch the clone is on. `git clone` checks out the remote's default branch
+ * and nothing switches it later, while `repos.default_branch` is never filled from
+ * GitHub. Null for a detached HEAD, and for a name git could read as an option or
+ * a refspec: the clone is untrusted and the name becomes a git argument.
+ */
+async function checkedOutBranch(clonePath: string): Promise<string | null> {
+  const head = await readContainedFile(clonePath, '.git/HEAD', { maxBytes: 4096 });
+  return head?.match(/^ref: refs\/heads\/([^\s:~^?*[\\+-][^\s:~^?*[\\]*)\s*$/)?.[1] ?? null;
 }
 
 export class RepoIntelService implements RepoIntel {
@@ -187,7 +202,7 @@ export class RepoIntelService implements RepoIntel {
   }
 
   /**
-   * Manual "re-analyze": advance the clone to `origin/<defaultBranch>` (so the
+   * Manual "re-analyze": advance the clone to its default branch at origin (so the
    * index reflects the latest code), then run an incremental refresh — or a full
    * index when the stored one is not `full`: an incremental pass over an unchanged
    * SHA only touches the row, so it could never repair a partial index. The
@@ -202,15 +217,28 @@ export class RepoIntelService implements RepoIntel {
     return runExclusive(repoId, 'resync', () => this.syncAndIndex(repoId));
   }
 
+  /** Move the clone to the latest commit of its default branch; rejects on failure. */
+  async syncClone(repoId: string): Promise<{ head: string }> {
+    return runExclusive(repoId, 'sync', async () => {
+      const repo = await this.repo.getRepoBasics(repoId);
+      if (!repo?.clonePath) throw new NotFoundError('The repository has no local clone');
+      return this.syncToDefaultBranch(repo, repo.clonePath);
+    });
+  }
+
+  private async syncToDefaultBranch(repo: RepoBasics, clonePath: string): Promise<{ head: string }> {
+    const branch = (await checkedOutBranch(clonePath)) ?? repo.defaultBranch;
+    return this.container.git.sync({ owner: repo.owner, name: repo.name }, branch);
+  }
+
   private async syncAndIndex(repoId: string): Promise<IndexResult> {
     const startedAt = Date.now();
     const repo = await this.repo.getRepoBasics(repoId);
     if (!repo || !repo.clonePath) {
       return { status: 'degraded', filesIndexed: 0, filesSkipped: 0, durationMs: Date.now() - startedAt, reason: 'no_clone' };
     }
-    const ref: RepoRef = { owner: repo.owner, name: repo.name };
     try {
-      await this.container.git.sync(ref, repo.defaultBranch);
+      await this.syncToDefaultBranch(repo, repo.clonePath);
     } catch (err) {
       return {
         status: 'degraded',
