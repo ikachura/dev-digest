@@ -28,6 +28,7 @@ flowchart TD
   PULLS --> PR["/pulls/:number<br/>review detail<br/>(overview · diff · findings)"]
 
   AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills · context)"]
+  TOUR["/repos/:repoId/onboarding<br/>Onboarding Tour"] -->|"GET · POST /repos/:id/onboarding"| API
   CTX["/repos/:repoId/context<br/>Project Context"] -->|"GET /repos/:id/context · /context/document<br/>POST /repos/:id/context/refresh"| API
   AGENT -->|"context tab: GET · PUT /agents/:id/documents"| API
   SETTINGS["/settings/:section<br/>API keys · models"]
@@ -93,6 +94,14 @@ repository. The page and both tabs show the listed commit and a Refresh button. 
 `src/lib/hooks/project-context.ts` (keys `contextKeys`). The run trace's "Specs read" shows
 token sizes, cuts and skipped documents. Server side:
 [`../server/src/modules/project-context/README.md`](../server/src/modules/project-context/README.md).
+
+**Onboarding tour** (SPEC-02). The WORKSPACE menu entry opens `/repos/:repoId/onboarding`
+(`/onboarding` is another screen, "Add a repository"). `OnboardingView` holds the states and
+banners, `TourSections` the five cards. `useOnboarding` (`src/lib/hooks/onboarding.ts`) polls every
+3 s while a generation runs, every 10 s otherwise and 60 s after a failed read, so every open tab
+follows a generation started in another one. Model and repository texts are plain text, never the
+shared `Markdown`, which would make links and images of them. Server side:
+[`../server/README.md`](../server/README.md) ("API map").
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated

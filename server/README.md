@@ -85,6 +85,7 @@ flowchart TB
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
     blast["blast<br/>/pulls/:id/blast · /pulls/:id/history"]
     projectContext["project-context<br/>/repos/:id/context(/document|/refresh)<br/>/(agents|skills)/:id/documents"]
+    onboarding["onboarding<br/>/repos/:id/onboarding"]
   end
   subgraph Platform["Platform"]
     settings["settings<br/>/settings · /providers"]
@@ -144,6 +145,38 @@ Project context (SPEC-01) routes, all workspace scoped
 | `POST /repos/:id/context/refresh` (10/min) | moves the clone to the latest commit of its branch, queues an index refresh, returns the new list | 409 `context_no_clone` · 502 `context_refresh_failed` |
 | `GET /agents/:id/documents?repo_id=` · `GET /skills/:id/documents?repo_id=` | attached (and, for an agent, inherited) documents, tokens, what a run would cut or skip | — |
 | `PUT /agents/:id/documents` · `PUT /skills/:id/documents` | body `{ repo_id, paths }`: replaces the ordered list | 422 `document_not_attachable` |
+
+Onboarding tour (SPEC-02) routes, workspace scoped (404 otherwise). Both answer with
+`OnboardingState`: the saved tour, whether a generation is running, whether the tour is out of
+date, and why the last attempt changed nothing.
+
+| Route | What it does |
+|---|---|
+| `GET /repos/:id/onboarding` | reads the saved tour; no model call, no GitHub request |
+| `POST /repos/:id/onboarding` (5/min) | generates the tour and answers when it has ended; a parallel request joins the running generation |
+
+```mermaid
+flowchart TD
+  P["POST /repos/:id/onboarding"] --> C{"clone with JS/TS files?"}
+  C -->|no| R["nothing saved, the reason is returned"]
+  C -->|yes| I{"index full or partial?"}
+  I -->|no| K["skeleton from the clone, 0 model calls"]
+  I -->|yes| F["repoIntel.readStable: files, routes, imports, comments"]
+  F --> M["one model call (feature model onboarding)"]
+  M -->|valid answer| T["full tour"]
+  M -->|"no key, error, timeout, invalid"| S["skeleton with the reason"]
+```
+
+- `modules/onboarding/tour.domain.ts` picks the files, tasks and commands by fixed rules. Commands
+  are constants; the repository only decides which of them apply.
+- An invalid answer is not repaired (`maxRetries: 0`), so a generation costs at most one answer. A
+  saved full tour is never replaced by a skeleton: the reason is kept in memory until the next
+  attempt or an API restart.
+- Each generation writes one log record, `onboarding generation ended`, with the result, the number
+  of model calls, the model, tokens and cost.
+- **Known limitation.** Routes come from the text search of the index. A client file that calls
+  `api.get('/users')` can appear in Critical paths as a file with a route, and a route is missed when
+  its path is on the next line or the framework uses decorators or route files (NestJS, Next.js).
 
 ## Review context (non-obvious)
 

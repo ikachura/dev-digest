@@ -45,6 +45,8 @@ surface (list, diff, findings, run controls) and the agent editor. Smart Diff:
 `lib/hooks/smart-diff.test.tsx` + `lib/hooks/finding-action.test.tsx`. Blast
 radius: the colocated tests under `OverviewTab/_components/BlastCard/` (card
 states, helpers, graph layout, index rebuild, prior PRs) and `lib/hooks/blast.test.tsx`.
+Onboarding tour: `OnboardingView.test.tsx` (page, sections, polling) and
+`components/app-shell/helpers.test.ts`.
 
 **server-unit** — the DB-free majority: adapters, prompt assembly, grounding,
 repo-intel ranking & indexing, pricing, route smoke, the intent layer (link
@@ -53,7 +55,8 @@ pre-work: `intent-*.test.ts`, `run-executor-intent.test.ts`), Smart Diff
 (`smart-diff-classify.test.ts` role table, `smart-diff-domain.test.ts`,
 `smart-diff-routes.test.ts` incl. 0 LLM calls; `seed-demo-pr.test.ts` patch/hunk
 consistency and anchors), Blast radius (`blast-domain.test.ts`,
-`blast-routes.test.ts`, `repo-intel-blast.test.ts`, `pr-history.test.ts`), index runs and jobs
+`blast-routes.test.ts`, `repo-intel-blast.test.ts`, `pr-history.test.ts`), the onboarding tour's rules, diagram and model message
+(`onboarding-tour.test.ts`), index runs and jobs
 (`repo-intel-resync.test.ts`, `repo-intel-concurrency.test.ts`,
 `jobs-failure.test.ts`) and the SSRF-fenced
 fetcher (`safe-fetch.test.ts`). The `typecheck` job also
@@ -69,7 +72,9 @@ change, cache hit, forced regenerate, cross-workspace 404, `no_model_key`
 missing/stale) and Smart Diff (`smart-diff.it.test.ts`: seeded PR groups and
 finding lines, workspace 404, latest-review rule, seed refresh from the old demo
 state, idempotency) and Blast radius (`blast.it.test.ts`: callers linked by the
-real SQL, per-symbol cap, partial and missing index, workspace 404). They self-skip when Docker is unavailable. `intent.it.test.ts`
+real SQL, per-symbol cap, partial and missing index, workspace 404) and the onboarding
+tour (`onboarding.it.test.ts`: real index rows, a temporary clone, a mock model, the real
+OpenRouter provider against a local HTTP server). They self-skip when Docker is unavailable. `intent.it.test.ts`
 and `reviews.it.test.ts` pass an empty `MockSecretsProvider` and a
 `MockGitHubClient`, because review-run pre-work derives the intent and would
 otherwise reach the real `~/.devdigest/secrets.json`, GitHub and OpenRouter.

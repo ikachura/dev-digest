@@ -39,5 +39,6 @@ Entry format: `- YYYY-MM-DD — <insight> (<file:line>)`. Written via /engineeri
 - 2026-12-11 — M3 self-review follow-ups (ikachura/dev-digest#7): IntentCard keeps data on refetch failure, risk-kind screen-reader text, `DriftHint` folder, `PrIntentResponse.error.code` enum (specs/m3-intent-layer.md)
 - 2026-12-24 — HW04 Blast radius card on the Overview tab: tree, hand-written SVG graph (`layout.ts`), index states, rebuild button (specs/hw04-blast-radius.md)
 - 2026-12-25 — SPEC-01: shared documents panel for the agent and skill Context tabs, `/repos/:repoId/context`, sizes and skips in the trace drawer, `useOrderedIds` shared with the Skills tab (specs/SPEC-01-project-context-folder.md)
+- 2026-12-25 — SPEC-02: `/repos/:repoId/onboarding`, five cards, polling hook that lets every open tab follow a generation (specs/SPEC-02-onboarding-generator.md)
 
 ## Open Questions
