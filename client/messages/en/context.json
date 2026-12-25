@@ -1,24 +1,66 @@
 {
   "title": "Project Context",
-  "chunks": "{count} chunks",
-  "reindex": "Re-index",
-  "indexing": "Indexing…",
-  "resync": "Resync",
-  "resyncing": "Resyncing…",
-  "indexStatus": "Index status: {status}",
-  "loadError": "Couldn’t load specs",
-  "kb": "{kb}kb",
-  "empty": {
-    "title": "No spec files yet",
-    "body": "Drop your PRDs, tech specs, and acceptance criteria under .devdigest/specs/. Every agent and the PR brief read them as grounding context."
+  "panel": {
+    "filterPlaceholder": "Filter documents…",
+    "filterHint": "Clear the filter to reorder documents. Checkboxes still work.",
+    "listLabel": "Project documents",
+    "loading": "Loading documents…",
+    "loadErrorTitle": "Couldn’t load documents",
+    "noRepoTitle": "No active repository",
+    "noRepoBody": "Choose a repository in the switcher to see its documents.",
+    "noCloneTitle": "No local clone",
+    "noCloneBody": "Documents are read from the local clone, and this repository has none yet.",
+    "noDocumentsTitle": "No documents found",
+    "noDocumentsBody": "Add .md files to one of these folders on the default branch, at any depth: {folders}. Then press Refresh.",
+    "noMatches": "No documents match “{query}”.",
+    "hidden": "{count, plural, one {# more document is hidden} other {# more documents are hidden}}: the list shows the first {shown, number} by path.",
+    "tokens": "≈ {count, plural, one {# token} other {# tokens}}",
+    "untrustedNote": "Injected as an untrusted block (<code>## Project context</code>) into every run.",
+    "saveError": "Couldn’t save documents — changes reverted. {message}",
+    "moved": "Moved {path} to position {position} of {total}"
   },
-  "mode": {
-    "preview": "preview",
-    "edit": "edit"
+  "row": {
+    "reorderLabel": "Reorder {path}",
+    "reorderHint": "Drag, or focus and press ↑/↓ to reorder",
+    "reorderDisabledHint": "Clear the filter to reorder",
+    "viaSkill": "via skill {name}",
+    "preview": "Preview",
+    "previewLabel": "Preview {path}",
+    "notFound": "not found",
+    "notFoundHint": "The file is missing or is no longer in a search folder. Reviews skip it.",
+    "tooLarge": "too large",
+    "tooLargeHint": "Files over 256 KB can’t be attached or previewed. Reviews skip them.",
+    "suspicious": "suspicious instructions",
+    "suspiciousHint": "The text looks like it tries to change how the reviewer behaves. You can still attach it."
   },
-  "editor": {
-    "loadError": "Couldn’t load spec",
-    "save": "Save",
-    "saving": "Saving…"
+  "limit": {
+    "title": "The documents are over the limit of {limit, number} tokens per prompt",
+    "cut": "Will be cut:",
+    "skipped": "Will be skipped:"
+  },
+  "document": {
+    "loading": "Loading document…",
+    "loadErrorTitle": "Couldn’t load this document",
+    "tooLarge": "This file is too large to show (over 256 KB).",
+    "empty": "This document is empty.",
+    "injectionTitle": "{count, plural, one {Suspicious instruction found} other {# suspicious instructions found}}",
+    "injectionBody": "This text looks like it tries to change how the reviewer behaves. You can still attach it: reviews treat documents as untrusted data.",
+    "injectionLine": "line {line}",
+    "injectionRules": {
+      "override": "Tries to override the reviewer’s instructions",
+      "role_spoof": "Pretends to be a system message or changes the reviewer’s role",
+      "delimiter": "Fakes the prompt’s untrusted-data markers",
+      "exfiltration": "Tries to leak the prompt or data",
+      "remote_exec": "Asks to run a remote script",
+      "verdict": "Tries to force the review verdict",
+      "hidden_text": "Contains hidden (zero-width or bidi) characters"
+    }
+  },
+  "version": {
+    "label": "Version",
+    "unknown": "Version unknown",
+    "refresh": "Refresh",
+    "refreshing": "Refreshing…",
+    "refreshError": "Couldn’t refresh documents. {message}"
   }
 }

@@ -15,7 +15,7 @@ import { ApiError } from "../../../lib/api";
 import { neighbourAfterDelete } from "./helpers";
 import { useRevealOnLoad } from "../../../lib/use-reveal-on-load";
 
-const VALID_TABS = ["config", "skills"];
+const VALID_TABS = ["config", "skills", "context"];
 
 /* Opening another agent changes the dynamic segment, so Next remounts this page
    and the sidebar list would jump back to the top. Its scroll position is kept
