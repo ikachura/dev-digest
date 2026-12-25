@@ -20,7 +20,7 @@ A new server module `project-context` finds the documents in the local clone, st
 | D8 | Symlinks are never listed; every read goes through the contained read. | from spec (AC-4), from code (`server/src/modules/repo-intel/pipeline/walk.ts:89`) |
 | D9 | Refresh = new `repoIntel.syncClone(repoId)` inside the per-repo index queue, awaited and rejecting on failure, then a background `REFRESH_JOB_KIND` job. `simple-git.ts` is not touched. | from code (`server/src/modules/repo-intel/service.ts:124`, `:199-228`) |
 | D10 | The branch to sync comes from the clone's `.git/HEAD`; fallback `repos.default_branch`. Nothing fills that column from GitHub, it is always `main`. The existing resync uses the same branch. | from code (`server/src/db/schema/repos.ts:15`) |
-| D11 | Token counter fix: special tokens such as `<\|endoftext\|>` are counted as plain text, and runs of 500 or more characters without a break are counted in 500-character pieces. Today one such document switches the counter to "characters / 4" until restart, and a very long run can block the event loop. | from code (`server/src/adapters/tokenizer/index.ts:29`) |
+| D11 | Token counter fix: special tokens such as `<\|endoftext\|>` are counted as plain text. Runs of more than 100 characters without a break are counted in pieces of at most 100 characters, and identical pieces are counted once per call. Ordinary text keeps its exact count. Long unbroken runs may differ slightly from the exact count (measured by U1: about 0.2% for random letters, about 3% for one repeated letter, none for CJK and emoji). Today one document with a special token switches the counter to "characters / 4" until restart, and a very long run can block the event loop. | from code (`server/src/adapters/tokenizer/index.ts:29`), measured in U1 |
 | D12 | New prompt input `attachedDocs`; each document becomes `<untrusted source="project-doc-N">` with `Document: <path>` as its first line. PR-linked sources keep the `spec-N` labels. | from spec (AC-38, AC-40) |
 | D13 | The explanation is the fixed text in "Core/pipeline". Approving this plan approves its wording. | from user (earlier approval), AC-39, AC-41 |
 | D14 | The 20,000 limit counts the document text including the `[truncated]` mark, not the path line, the explanation or the wrapper. If the rest has no room for the mark plus one token, the document is skipped as over the limit. | from spec (AC-43, Terms) |
@@ -121,7 +121,8 @@ done when:
   U1.3 A trace without context_documents and one with it both parse.
   U1.4 PROJECT_CONTEXT_DIRS="rules, docs" gives ['rules','docs']; unset, empty, or only invalid entries give the default three.
   U1.5 Counting text with <|endoftext|> is exact, and the next normal text still gets its exact cl100k count.
-  U1.6 Counting 256 KB of one repeated letter finishes in under 3 s.
+  U1.6 Counting 256 KB of varied random letters without a break finishes in under 3 s, and so does the same amount split into
+         499-character words.
   U1.7 Existing contained-read and tokenizer tests pass unchanged.
 verify: SRV typecheck; SRV exec vitest run --exclude '**/*.it.test.ts'; CLI typecheck; ./scripts/check-shared-sync.sh; ONION
 ```
@@ -151,7 +152,9 @@ consumes: U1
 skills: security, zod
 steps:
   1. documents.domain: match rule, nearest search folder as type, path order. selection.domain: merge own and skill paths,
-     planLimit(sizes, limit, markTokens), cut a text to a token budget by binary search without splitting a surrogate pair.
+     planLimit(sizes, limit, markTokens), cut a text to a token budget without splitting a surrogate pair: count blocks of at
+       most 2,000 characters from the start until the budget is passed, binary-search only inside that last block, then count the
+       final text once and shorten it if it is still above the budget. Never binary-search over the whole text.
   2. document-store: walk the clone (excluded folders from repo-intel constants, no symlinks), at most 16 parallel reads,
      cache of text facts by path + mtime + size, dropped for files that are gone. Distinguish all read failures.
   3. agents: one shared "usable skill" predicate for toPromptSkills and usableSkills; a workspace-scoped query for agents
@@ -168,7 +171,8 @@ done when:
        content null; a symlink leading out of the clone neither listed nor readable; ../ and absolute paths → 404.
   U2.2 Order tests: own → skills in link order → first place wins; disabled, unlinked or flagged skills give nothing.
   U2.3 Limit tests: exact fit then skip; the first document alone above the limit is cut and ends with [truncated]; everything
-       after a cut is over_limit; the cut text is ≤ 20,000 tokens; over_limit of the tab equals the outcome of forReview.
+       after a cut is over_limit; the cut text is ≤ 20,000 tokens; over_limit of the tab equals the outcome of forReview;
+         cutting 256 KB of varied random letters without a break to 20,000 tokens finishes in under 5 s.
   U2.4 forReview returns each skip reason (not_found, empty, too_large, unreadable, no_clone, over_limit), never throws, and
        does not touch container.github, container.llm or git network methods (mocks that throw).
   U2.5 PUT with an unknown or too large new path → 422 and the stored list is unchanged; a list that keeps a missing attached
