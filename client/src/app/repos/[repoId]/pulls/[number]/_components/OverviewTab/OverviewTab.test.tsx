@@ -350,6 +350,41 @@ describe("OverviewTab: generation", () => {
     expect(button("Retry")).toBeEnabled();
   });
 
+  it("AC-8: every Generate button waits for the changed files too, and the text names what is missing", async () => {
+    api.read = () => json(NONE);
+    api.generate = () => json({ ...NONE, failure: "model_failed" });
+    const view = open();
+    await press("Generate brief");
+    await waitFor(() => expect(button("Retry")).toBeEnabled());
+
+    const expectWaiting = (names: string[], text: string) => {
+      for (const name of names) {
+        expect(button(name)).toBeDisabled();
+        expect(button(name)).toHaveAccessibleDescription(text);
+      }
+    };
+    view.rerender(ui({ filesReady: false }));
+    expectWaiting(["Generate brief", "Retry"], "Waiting for the changed files: the brief is made from them.");
+
+    const intent = later();
+    api.intent = () => intent.promise;
+    act(() => void qc.invalidateQueries({ queryKey: ["pull-intent", "pr1"] }));
+    expect(await block().findByText(/intent and the changed files/)).toBeInTheDocument();
+    expectWaiting(["Generate brief", "Retry"], "Waiting for the intent and the changed files: the brief is made from them.");
+
+    view.rerender(ui());
+    expectWaiting(["Generate brief", "Retry"], "Waiting for the intent: the brief is made from it.");
+    intent.resolve(json(INTENT));
+    await waitFor(() => expect(button("Generate brief")).toBeEnabled());
+    expect(block().queryByText(/Waiting for/)).not.toBeInTheDocument();
+
+    api.read = () => json(saved());
+    await act(() => qc.refetchQueries({ queryKey: ["pull-brief"] }));
+    view.rerender(ui({ filesReady: false }));
+    expectWaiting(["Regenerate", "Retry"], "Waiting for the changed files: the brief is made from them.");
+    expect(generations()).toBe(1);
+  });
+
   it.each([
     ["no_files", /no changed files are stored/],
     ["no_api_key", /No API key is set/],

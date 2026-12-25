@@ -25,7 +25,7 @@ interface OverviewTabProps {
   /** "owner/repo"; null until the repo is loaded (then GitHub links are plain text). */
   repoFullName: string | null;
   headSha: string;
-  /** False while the PR detail is being (re)fetched. */
+  /** False while the PR detail, which stores the changed files, is or must be read. */
   filesReady: boolean;
   hasClone: boolean;
 }
@@ -42,6 +42,7 @@ export function OverviewTab({ prId, prPath, prBody, storedHeadSha, latestReview,
           state={query.data}
           isLoading={query.isPending}
           onReload={() => void query.refetch()}
+          filesReady={blast.filesReady}
           latestReview={latestReview}
         />
       )}

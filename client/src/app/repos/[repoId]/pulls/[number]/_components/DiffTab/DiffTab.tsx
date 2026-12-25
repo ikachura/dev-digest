@@ -10,8 +10,13 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Icon, SectionLabel, Button, Skeleton } from "@devdigest/ui";
-import { DiffViewer, type DiffCommentApi, type DiffFindingApi, type OpenAllSignal } from "@/components/diff-viewer";
-import type { DiffTarget } from "@/components/diff-viewer/helpers";
+import {
+  DiffViewer,
+  type DiffCommentApi,
+  type DiffFindingApi,
+  type DiffTarget,
+  type OpenAllSignal,
+} from "@/components/diff-viewer";
 import { usePrComments, useCreatePrComment, usePrReviews, useFindingAction } from "@/lib/hooks/reviews";
 import { useSmartDiff } from "@/lib/hooks/smart-diff";
 import { notify } from "@/lib/toast";

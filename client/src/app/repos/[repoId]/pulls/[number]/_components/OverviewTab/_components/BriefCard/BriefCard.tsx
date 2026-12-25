@@ -2,7 +2,7 @@
    summary (as the text of the verdict banner when the newest review has a verdict),
    and what the brief was made without. Risks and Review focus have their own cards.
    States: loading → load error (only without data) → no brief → brief. On top of the
-   last two: generating, failure with Retry, waiting for the intent, out of date.
+   last two: generating, failure with Retry, waiting for the intent or the files, out of date.
    Texts of the model are plain text; no link is made from them. */
 "use client";
 
@@ -25,21 +25,24 @@ interface BriefCardProps {
   isLoading: boolean;
   /** Read the saved brief again (never generates). */
   onReload: () => void;
+  /** False while the changed files are being stored: a brief would be made from the old ones. */
+  filesReady: boolean;
   latestReview: ReviewRecord | null;
 }
 
-export function BriefCard({ prId, state, isLoading, onReload, latestReview }: BriefCardProps) {
+export function BriefCard({ prId, state, isLoading, onReload, filesReady, latestReview }: BriefCardProps) {
   const t = useTranslations("brief.card");
   const waitingId = React.useId();
   const { generate, isGenerating, failure } = useGenerateBrief(prId);
   const intentPending = useIntentPending(prId);
-  const waiting = intentPending && !isGenerating;
+  const waitsFor = intentPending ? (filesReady ? "intent" : "both") : filesReady ? null : "files";
+  const waiting = waitsFor != null && !isGenerating;
   const brief = state?.brief ?? null;
   /** Shared by every button that starts a generation. */
   const start = {
     size: "sm",
     onClick: generate,
-    disabled: isGenerating || intentPending,
+    disabled: isGenerating || waitsFor != null,
     "aria-describedby": waiting ? waitingId : undefined,
   } as const;
 
@@ -87,7 +90,7 @@ export function BriefCard({ prId, state, isLoading, onReload, latestReview }: Br
           )}
           {waiting && (
             <p id={waitingId} role="status" style={s.muted}>
-              {t("waitingForIntent")}
+              {t(`waiting.${waitsFor}`)}
             </p>
           )}
           {brief ? (

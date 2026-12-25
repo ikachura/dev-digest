@@ -2,7 +2,7 @@
    address (`?tab=diff&file=<path>&line=<n>`), so a reload and Back keep it.
    Anyone can write such an address: the values are only compared with the diff
    and shown as plain text. */
-import type { DiffTarget } from "@/components/diff-viewer/helpers";
+import type { DiffTarget } from "@/components/diff-viewer";
 
 export type { DiffTarget };
 

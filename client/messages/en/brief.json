@@ -33,7 +33,11 @@
     "regenerate": "Regenerate",
     "generating": "Generating the brief…",
     "regenerating": "Making a new brief. The saved one stays here until it is ready.",
-    "waitingForIntent": "Waiting for the intent: the brief is made from it.",
+    "waiting": {
+      "intent": "Waiting for the intent: the brief is made from it.",
+      "files": "Waiting for the changed files: the brief is made from them.",
+      "both": "Waiting for the intent and the changed files: the brief is made from them."
+    },
     "outdated": "Out of date: this brief was made for an earlier commit ({sha}).",
     "failed": "Couldn't generate the brief.",
     "addKey": "Add an API key"
