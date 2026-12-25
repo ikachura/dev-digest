@@ -39,3 +39,28 @@ export const COMPOSE_FILES = [
   'docker-compose.yaml',
   'docker-compose.yml',
 ] as const;
+
+export const TOUR_SCHEMA_NAME = 'OnboardingTour';
+export const TOUR_PROMPT_FILE = 'onboarding.system.md';
+/** One answer per generation: an invalid one is never sent back for repair (AC-8). */
+export const TOUR_LLM = { maxTokens: 8000, temperature: 0.2, maxRetries: 0 } as const;
+
+/** System and user message together, as in the Intent layer. */
+export const MODEL_INPUT_MAX_CHARS = 32_000;
+/**
+ * Room for each block of the user message, after escaping. The repo map gets what is
+ * left, about 6,000 characters.
+ */
+export const BLOCK_MAX_CHARS = {
+  readme: 8000,
+  dependencies: 2000,
+  folders: 1000,
+  files: 4000,
+} as const;
+/** One line about one file: path, found fact and declared names. */
+export const FILE_LINE_MAX_CHARS = 480;
+
+export const DIAGRAM_MAX_NODES = 12;
+export const DIAGRAM_LABEL_MAX_CHARS = 60;
+
+export const GENERATE_RATE_LIMIT = { max: 5, timeWindow: '1 minute' } as const;

@@ -220,8 +220,10 @@ describe('SingleFlight', () => {
     const a = flight.run('pr-1', fn);
     const b = flight.run('pr-1', fn);
     expect(fn).toHaveBeenCalledTimes(1);
+    expect([flight.has('pr-1'), flight.has('pr-2')]).toEqual([true, false]);
     release(42);
     await expect(Promise.all([a, b])).resolves.toEqual([42, 42]);
+    expect(flight.has('pr-1')).toBe(false);
 
     const fn2 = vi.fn(async () => 7);
     await expect(flight.run('pr-1', fn2)).resolves.toBe(7);
