@@ -23,6 +23,102 @@
   "overview": {
     "description": "Description"
   },
+  "card": {
+    "title": "PR Brief",
+    "loading": "Loading the brief…",
+    "loadError": "Couldn't load the brief.",
+    "retry": "Retry",
+    "none": "No brief yet. It sums up what this pull request does and why, its risks, and where to start reading. Making one takes one model call.",
+    "generate": "Generate brief",
+    "regenerate": "Regenerate",
+    "generating": "Generating the brief…",
+    "regenerating": "Making a new brief. The saved one stays here until it is ready.",
+    "waitingForIntent": "Waiting for the intent: the brief is made from it.",
+    "outdated": "Out of date: this brief was made for an earlier commit ({sha}).",
+    "failed": "Couldn't generate the brief.",
+    "addKey": "Add an API key"
+  },
+  "failure": {
+    "no_files": "The reason: no changed files are stored for this pull request.",
+    "no_api_key": "No API key is set for the provider of the brief's model.",
+    "model_timeout": "The model did not answer in time.",
+    "model_failed": "The call to the model failed.",
+    "invalid_answer": "The model's answer could not be used.",
+    "save_failed": "The new brief could not be saved.",
+    "internal": "There was an unexpected error on the server.",
+    "rate_limited": "Too many requests. Wait a minute, then try again.",
+    "connection": "The connection to the DevDigest API was lost. If the generation is still running, Retry joins it.",
+    "server": "The server could not handle the request."
+  },
+  "missing": {
+    "title": "Made without",
+    "withRefs": "{text}: <mono>{refs}</mono>",
+    "no_intent": "No saved intent",
+    "old_intent": "The intent was made for an older version of the pull request",
+    "no_index": {
+      "flag_off": "No blast radius: indexing is turned off on the server",
+      "index_failed": "No blast radius: the last indexing run failed",
+      "index_partial": "No blast radius: the index is incomplete",
+      "repo_too_large": "No blast radius: the repository is too large to index",
+      "no_data": "No blast radius: the repository is not indexed"
+    },
+    "partial_index": "The blast radius may lack callers: some files were skipped or not linked in the index",
+    "issue": {
+      "not_found": "Linked issues not found on GitHub",
+      "no_token": "Linked issues not read, no GitHub token is set",
+      "failed": "Linked issues not read, the request to GitHub failed"
+    },
+    "document": {
+      "not_found": "Attached documents not found",
+      "empty": "Attached documents that are empty",
+      "too_large": "Attached documents that are too large",
+      "unreadable": "Attached documents that could not be read",
+      "no_clone": "Attached documents not read, there is no local clone of the repository",
+      "over_limit": "Attached documents over the limit"
+    },
+    "files": "Only {stored} of {total} changed files are stored",
+    "cut": {
+      "files": "The list of changed files was cut to fit the input limit",
+      "callers": "The list of blast radius callers was cut to fit the input limit",
+      "description": "The description was cut to fit the input limit",
+      "issues": "Linked issues were cut to fit the input limit",
+      "documents": "Attached documents were cut to fit the input limit"
+    },
+    "left_out": {
+      "files": "The list of changed files was left out, no room in the input",
+      "callers": "The list of blast radius callers was left out, no room in the input",
+      "description": "The description was left out, no room in the input",
+      "issues": "Linked issues were left out, no room in the input",
+      "documents": "Attached documents were left out, no room in the input"
+    }
+  },
+  "risks": {
+    "title": "Risk areas",
+    "severity": {
+      "high": "High severity",
+      "medium": "Medium severity",
+      "low": "Low severity"
+    },
+    "none": "The model named no risks.",
+    "leftOut": "The model's risks were left out because their files could not be confirmed."
+  },
+  "focus": {
+    "title": "Review focus: read these first",
+    "defaultBranch": "default branch",
+    "defaultBranchAt": "default branch at {sha}",
+    "none": "The model named no places to read first.",
+    "leftOut": "The model's places were left out because their files or lines could not be confirmed."
+  },
+  "banner": {
+    "verdict": {
+      "requestChanges": "Request changes",
+      "approve": "Approve",
+      "comment": "Comment",
+      "findingsCount": "{count} findings",
+      "blockers": " · {count} blockers",
+      "prScore": "PR SCORE"
+    }
+  },
   "intent": {
     "title": "Intent",
     "quoteAria": "Derived intent of this pull request",

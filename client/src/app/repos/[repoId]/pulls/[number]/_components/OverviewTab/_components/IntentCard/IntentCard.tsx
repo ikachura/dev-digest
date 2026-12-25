@@ -12,7 +12,8 @@ import { useTranslations } from "next-intl";
 import { Badge, Button, Card, Icon, SectionLabel, Skeleton } from "@devdigest/ui";
 import type { PrIntentRecord, PrIntentResponse } from "@devdigest/shared";
 import { useIntent, useRegenerateIntent } from "@/lib/hooks/intent";
-import { SETTINGS_KEYS_HREF, SETTINGS_MODELS_HREF, TONE_COLORS } from "./constants";
+import { SETTINGS_KEYS_HREF, SETTINGS_MODELS_HREF } from "../../constants";
+import { TONE_COLORS } from "./constants";
 import { basisLabelKey, confidenceTone, isCapped, riskIcon, riskTone } from "./helpers";
 import { IntentScope } from "./_components/IntentScope";
 import { IntentSources } from "./_components/IntentSources";
@@ -22,9 +23,11 @@ import { s } from "./styles";
 
 interface IntentCardProps {
   prId: string | null;
+  /** The PR Brief shows its own risk areas under this card. */
+  hideRisks?: boolean;
 }
 
-export function IntentCard({ prId }: IntentCardProps) {
+export function IntentCard({ prId, hideRisks = false }: IntentCardProps) {
   const t = useTranslations("brief.intent");
   const query = useIntent(prId);
   const regen = useRegenerateIntent(prId ?? "");
@@ -85,7 +88,7 @@ export function IntentCard({ prId }: IntentCardProps) {
               </div>
             )}
             <div style={s.body(updating)}>
-              <IntentDetails intent={intent} />
+              <IntentDetails intent={intent} hideRisks={hideRisks} />
             </div>
             <IntentFooter intent={intent} regenerating={regen.isPending} onRegenerate={regenerate} />
           </>
@@ -123,9 +126,9 @@ function IntentBadges({ intent }: { intent: PrIntentRecord }) {
 }
 
 /** The ready card body: quote, capped note, scope, risks, drift, sources. */
-function IntentDetails({ intent }: { intent: PrIntentRecord }) {
+function IntentDetails({ intent, hideRisks }: { intent: PrIntentRecord; hideRisks: boolean }) {
   const t = useTranslations("brief.intent");
-  const risks = intent.risk_areas ?? [];
+  const risks = hideRisks ? [] : (intent.risk_areas ?? []);
   return (
     <>
       <blockquote aria-label={t("quoteAria")} style={s.quote}>

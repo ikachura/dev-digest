@@ -3,7 +3,8 @@
    `isCapped` only decides whether the card shows the "capped" note. */
 import type { IntentBasis, IntentConfidence, IntentRiskKind, IntentSource } from "@devdigest/shared";
 import type { IconName } from "@devdigest/ui";
-import { RISK_ICONS, RISK_TONES, SOURCE_STATUS_ORDER } from "./constants";
+import { RISK_ICONS, RISK_TONES } from "../../constants";
+import { SOURCE_STATUS_ORDER } from "./constants";
 
 export type ConfidenceTone = "ok" | "warn" | "danger";
 

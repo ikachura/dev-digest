@@ -51,7 +51,7 @@ const ready = (patch: Partial<PrIntentResponse> = {}): PrIntentResponse => ({
 type Handler = (method: string, url: string) => Response | Promise<Response>;
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
 
-function setup(handler: Handler) {
+function setup(handler: Handler, props: { hideRisks?: boolean } = {}) {
   const calls: { method: string; url: string }[] = [];
   vi.stubGlobal(
     "fetch",
@@ -65,7 +65,7 @@ function setup(handler: Handler) {
   render(
     <QueryClientProvider client={qc}>
       <NextIntlClientProvider locale="en" messages={{ brief }}>
-        <IntentCard prId="pr1" />
+        <IntentCard prId="pr1" {...props} />
       </NextIntlClientProvider>
     </QueryClientProvider>,
   );
@@ -209,5 +209,14 @@ describe("IntentCard", () => {
     const items = within(risks).getAllByRole("listitem");
     expect(items[0]).toHaveTextContent("Auth risk: Auth surface touched");
     expect(items[1]).toHaveTextContent("Dependency risk: New dependency: ioredis");
+  });
+
+  it("SPEC-03 AC-3: hideRisks drops the risk areas and nothing else", async () => {
+    setup(() => json(ready()), { hideRisks: true });
+    expect(await screen.findByText(INTENT.intent)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Risk areas" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "In scope" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /outside the stated intent/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sources (2)" })).toBeInTheDocument();
   });
 });

@@ -62,7 +62,8 @@ export default function PRDetailPage() {
   // The route is keyed by PR number, but every PR API is keyed by the row's
   // uuid — resolve number → uuid via the (cached) pulls list before fetching.
   const { data: pulls, isLoading: pullsLoading } = usePulls(repoId);
-  const prId = pulls?.find((p) => p.number === Number(number))?.id ?? null;
+  const listed = pulls?.find((p) => p.number === Number(number));
+  const prId = listed?.id ?? null;
   const {
     data: pr,
     isLoading: detailLoading,
@@ -183,7 +184,11 @@ export default function PRDetailPage() {
         {tab === "overview" && (
           <OverviewTab
             prId={prId}
+            prPath={`/repos/${repoId}/pulls/${number}`}
             prBody={pr.body}
+            // Not pr.head_sha: that is the live GitHub head, the brief is compared with the stored one.
+            storedHeadSha={listed?.head_sha ?? null}
+            latestReview={runs[0] ?? null}
             repoId={repoId}
             repoFullName={repoFullName}
             headSha={pr.head_sha}

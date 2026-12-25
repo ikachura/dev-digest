@@ -11,6 +11,15 @@ export const s = {
   } satisfies CSSProperties,
   /** Lets long paths truncate instead of widening the column. */
   cell: { minWidth: 0 } satisfies CSSProperties,
+  /** The intent and, under it, the risks of the brief. */
+  column: { display: "flex", flexDirection: "column", gap: 24, minWidth: 0 } satisfies CSSProperties,
+  /** Link from the brief to a file of the diff; a long path wraps. */
+  fileLink: {
+    fontSize: 12.5,
+    lineHeight: 1.5,
+    color: "var(--accent-text)",
+    overflowWrap: "anywhere",
+  } satisfies CSSProperties,
   descriptionBox: {
     border: "1px solid var(--border)",
     borderRadius: 8,
