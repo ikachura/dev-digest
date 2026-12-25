@@ -32,3 +32,24 @@ export async function waitForPrRuns(
     await new Promise((r) => setTimeout(r, 25));
   }
 }
+
+/**
+ * A run is marked `done` before its trace is saved, so `waitForPrRuns` alone does
+ * not make the trace readable. Call this before a test reads `/runs/:id/trace`.
+ */
+export async function waitForRunTrace(
+  db: PgFixture['handle']['db'],
+  runId: string,
+  timeoutMs = 10_000,
+): Promise<void> {
+  const start = Date.now();
+  for (;;) {
+    const rows = await db
+      .select({ runId: t.runTraces.runId })
+      .from(t.runTraces)
+      .where(eq(t.runTraces.runId, runId));
+    if (rows.length > 0) return;
+    if (Date.now() - start > timeoutMs) throw new Error(`no trace saved for run ${runId}`);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
