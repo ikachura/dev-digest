@@ -199,7 +199,7 @@ describe('index runs of one repo', () => {
     await Promise.all([a, b]);
   });
 
-  it('readStable waits for the running index run, and the next run waits for the read (SPEC-02 D18)', async () => {
+  it('AC-14, AC-25 (SPEC-02 D18): readStable waits for the running index run, and the next run waits for the read', async () => {
     const s = setup();
     const service = s.make();
     const run = service.indexRepo('r1');
@@ -226,7 +226,7 @@ describe('index runs of one repo', () => {
     expect(s.events).toEqual(['delete r1', 'stamp r1 full', 'read', 'touch']);
   });
 
-  it('readStable reads without a place after waitMs, and only once; an error reaches its caller', async () => {
+  it('AC-14, AC-25 (SPEC-02 D18): readStable reads without a place after waitMs, and only once; an error reaches its caller', async () => {
     const s = setup();
     const service = s.make();
     const run = service.indexRepo('r1');

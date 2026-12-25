@@ -119,8 +119,15 @@ export async function pickCriticalPaths(input: {
   const picked = new Map<string, PickedFile>();
   for (const candidate of candidates) {
     if (picked.size >= CRITICAL_PATHS_LIMIT) break;
-    if (picked.has(candidate.path) || !(await input.exists(candidate.path))) continue;
-    picked.set(candidate.path, candidate);
+    const { path, fact } = candidate;
+    if (picked.has(path) || !(await input.exists(path))) continue;
+    if (fact.kind !== 'chain') {
+      picked.set(path, candidate);
+      continue;
+    }
+    // The chain is shown too, so it names only files of the clone.
+    const present = await Promise.all(fact.files.map(input.exists));
+    picked.set(path, { path, fact: { ...fact, files: fact.files.filter((_, i) => present[i]) } });
   }
   return [...picked.values()];
 }

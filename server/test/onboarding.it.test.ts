@@ -329,7 +329,7 @@ d('onboarding tour (Testcontainers pg)', () => {
     await writeFile(join(clone, 'src/users.ts'), 'x'.repeat(401 * 1024));
     const { tour } = await post(id);
     expect(tour!.reading_path.map((f) => f.path)).toEqual(['src/app.ts', 'src/users.ts']);
-    expect(tour!.critical_paths.map((f) => f.path)).not.toContain('src/db.ts');
+    expect(JSON.stringify(tour)).not.toContain('src/db.ts'); // not in an import chain either
   });
 
   it.each([

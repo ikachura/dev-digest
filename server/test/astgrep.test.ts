@@ -32,7 +32,7 @@ describe('langForFile (extension → Lang)', () => {
 });
 
 describe('parseComments', () => {
-  it('returns line and block comments with their start lines, not text in strings', () => {
+  it('AC-21 (SPEC-02): returns line and block comments with their start lines, not text in strings', () => {
     const src = "const url = 'http://x'; // one\n/* two\n   three */\nconst s = `// no`;\n";
     for (const file of ['a.ts', 'a.js', 'a.tsx']) {
       expect(parseComments(file, src)).toEqual([

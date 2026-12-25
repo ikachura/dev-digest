@@ -99,7 +99,7 @@ describe('RepoIntel facade — degraded contract (flag off)', () => {
     await expect(svc.getCriticalPaths('r1')).resolves.toEqual([]);
   });
 
-  it('getRepoFacts / getComments → nothing, and nothing is available', async () => {
+  it('AC-7 (SPEC-02): getRepoFacts / getComments → nothing, and nothing is available', async () => {
     const svc = buildDegradedService({ flag: false });
     await expect(svc.getRepoFacts('r1')).resolves.toEqual({
       files: [],
@@ -138,7 +138,7 @@ describe('RepoIntel facade — degraded contract (flag on, but no data)', () => 
   });
 });
 
-describe('getRepoFacts availability (SPEC-02 AC-21, AC-24)', () => {
+describe('getRepoFacts availability (SPEC-02)', () => {
   const factsOf = (stats: Record<string, unknown>, edges: unknown[], facts: unknown[] = []) => {
     const svc = buildDegradedService({ flag: true });
     Object.assign((svc as unknown as { repo: Record<string, unknown> }).repo, {
@@ -151,18 +151,18 @@ describe('getRepoFacts availability (SPEC-02 AC-21, AC-24)', () => {
   };
   const edge = { fromFile: 'a.ts', toFile: 'b.ts' };
 
-  it('a failed graph is not available, even with old edges still stored', async () => {
+  it('AC-21, AC-24: a failed graph is not available, even with old edges still stored', async () => {
     const result = await factsOf({ graphFailed: 'boom' }, [edge]);
     expect(result.available).toEqual({ facts: true, graph: false });
     expect(result.imports).toEqual([{ from: 'a.ts', to: 'b.ts' }]);
   });
 
-  it('a graph without edges is available when only parsing had errors', async () => {
+  it('AC-21, AC-24: a graph without edges is available when only parsing had errors', async () => {
     const result = await factsOf({ parseDegraded: [{ file: 'x.ts' }] }, []);
     expect(result.available).toEqual({ facts: true, graph: true });
   });
 
-  it('a run that stopped early has no graph, and no facts unless some are stored', async () => {
+  it('AC-24: a run that stopped early has no graph, and no facts unless some are stored', async () => {
     expect((await factsOf({ softBudgetReached: true }, [])).available).toEqual({
       facts: false,
       graph: false,
@@ -172,8 +172,8 @@ describe('getRepoFacts availability (SPEC-02 AC-21, AC-24)', () => {
   });
 });
 
-describe('getComments (SPEC-02 AC-21)', () => {
-  it('skips files it cannot read and copes with one 400 KB line of slashes', async () => {
+describe('getComments (SPEC-02)', () => {
+  it('AC-21: skips files it cannot read and copes with one 400 KB line of slashes', async () => {
     const root = await mkdtemp(join(tmpdir(), 'comments-'));
     try {
       await writeFile(join(root, 'long.ts'), '/'.repeat(400 * 1024));

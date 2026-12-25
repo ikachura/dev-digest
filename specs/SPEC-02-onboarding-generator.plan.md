@@ -10,7 +10,7 @@ A new server module `onboarding` reads the code index and the local clone, picks
 ### Decisions
 | ID | Decision | Mark |
 |---|---|---|
-| D1 | `GET` returns `generating`. The page asks again every 3 s while it is true and every 10 s otherwise, so a tab that is already open sees the generation and the new tour without a click. A hidden tab does not ask; it catches up on focus. Both intervals are assumptions; U2.8 notes what one `GET` costs. | from user (Q1), AC-12 |
+| D1 | `GET` returns `generating`. The page asks again every 3 s while it is true and every 10 s otherwise, so a tab that is already open sees the generation and the new tour without a click. A hidden tab does not ask; it catches up on focus. After a failed read it waits 60 s, because each failure raises a toast (added during U3). The intervals are assumptions; U2.8 notes what one `GET` costs. | from user (Q1), AC-12 |
 | D2 | The reason of an attempt that saved nothing is kept in process memory per repository, until the next generation or an API restart. It is not in the DB. | from user (Q1), AC-11 |
 | D3 | Routes use the same cleaning as Blast Radius: real `METHOD /path` only, no test files. A client file that calls `api.get('/x')` can appear as a file with a route. This goes into the README. | from user (Q2), from code (`server/src/modules/blast/blast.domain.ts:16`) |
 | D4 | New facade read `getRepoFacts`: all ranked files, file facts, import edges, and whether facts and graph are available. `getTopFilesByRank` is not used: it reads a limited number of rows before filtering, and its filter misses `test/` and `migrations/` in the repository root. | from code (`server/src/modules/repo-intel/service.ts:807`, `:881`) |

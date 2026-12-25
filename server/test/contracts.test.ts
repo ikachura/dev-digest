@@ -160,7 +160,7 @@ describe('AI contracts parse fixtures', () => {
     expect(d.groups[0]!.role).toBe('tests');
   });
 
-  it('Onboarding: a full tour, a skeleton and a state; an unknown reason is rejected', () => {
+  it('AC-2, AC-7 (SPEC-02): Onboarding, a full tour, a skeleton and a state; an unknown reason is rejected', () => {
     const skeleton = {
       reason: 'index_off',
       commit: null,
