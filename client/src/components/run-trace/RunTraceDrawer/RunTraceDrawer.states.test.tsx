@@ -59,6 +59,23 @@ describe("RunTraceDrawer states", () => {
     expect(alert).not.toHaveTextContent("no saved trace");
   });
 
+  it("Escape closes a full-screen prompt first and the drawer only after it", async () => {
+    Object.assign(api, { status: 200, body: TRACE });
+    const onClose = vi.fn();
+    renderDrawer({ agentName: "Security", onClose });
+    fireEvent.click(await screen.findByText(runs.trace.promptAssembly));
+    fireEvent.click(screen.getAllByRole("button", { name: runs.trace.prompt.fullscreen })[0]!);
+    const search = screen.getByPlaceholderText(runs.trace.prompt.search);
+
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(search).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    const drawer = screen.getByRole("dialog", { name: /Security/ });
+    fireEvent.keyDown(drawer, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("hides the findings while they are unknown and shows an empty list as none", async () => {
     Object.assign(api, { status: 200, body: TRACE });
     renderDrawer({ findings: null });

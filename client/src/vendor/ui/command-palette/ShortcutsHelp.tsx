@@ -4,6 +4,13 @@ import { Kbd } from "../primitives";
 import { SHORTCUTS } from "../nav";
 
 export function ShortcutsHelp({ open, onClose }: { open: boolean; onClose: () => void }) {
+  React.useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
   const groups = Array.from(new Set(SHORTCUTS.map((s) => s.group)));
   return (

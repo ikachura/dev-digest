@@ -25,6 +25,13 @@ export function PromptBlock({ label, text, color }: { label: string; text: strin
   const [open, setOpen] = React.useState(false);
   const [full, setFull] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
+  // Escape closes this modal; the drawer below ignores the key while the modal is open.
+  React.useEffect(() => {
+    if (!full) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [full]);
   const copy = () => {
     void navigator.clipboard?.writeText(text || "");
     setCopied(true);

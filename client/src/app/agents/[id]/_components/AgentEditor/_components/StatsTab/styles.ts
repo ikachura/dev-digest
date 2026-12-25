@@ -9,5 +9,4 @@ export const s = {
     gridTemplateColumns: "repeat(auto-fit, minmax(min(360px, 100%), 1fr))",
     gap: 16,
   } satisfies CSSProperties,
-  note: { margin: 0, fontSize: 12.5, color: "var(--text-muted)" } satisfies CSSProperties,
 } as const;

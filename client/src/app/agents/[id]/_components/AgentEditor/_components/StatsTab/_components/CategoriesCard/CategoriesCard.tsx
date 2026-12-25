@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Card, SectionLabel } from "@devdigest/ui";
 import type { AgentStats } from "@devdigest/shared";
 import { DonutList } from "@/components/agent-metrics";
+import { s } from "./styles";
 
 /** Number of findings per category. The names come from model output: text only. */
 export function CategoriesCard({ categories }: { categories: AgentStats["findings_by_category"] }) {
@@ -19,7 +20,7 @@ export function CategoriesCard({ categories }: { categories: AgentStats["finding
     <Card>
       <SectionLabel icon="Tag">{t("categories.title")}</SectionLabel>
       {items.length === 0 ? (
-        <p style={{ margin: 0, fontSize: 12.5, color: "var(--text-muted)" }}>{t("noFindings")}</p>
+        <p style={s.note}>{t("noFindings")}</p>
       ) : (
         <DonutList label={t("categories.title")} items={items} />
       )}

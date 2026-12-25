@@ -4,7 +4,7 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useAgentPerformance, useAgentStats } from "@/lib/hooks/agent-performance";
+import { useAgentPerformance, useAgentStats } from "./agent-performance";
 
 afterEach(() => {
   cleanup();
