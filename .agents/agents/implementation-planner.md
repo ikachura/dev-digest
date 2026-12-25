@@ -129,6 +129,8 @@ Without such a report, read as below.
 - **Checks that can run here.** Every `verify` command and live check must be able to run on this machine
   (`AGENTS.local.md`, installed tools). What cannot is marked `CI only`, with a local check of the same
   behaviour next to it if there is one.
+  Do not plan a check that restarts or reconfigures a running dev stack: it may belong to another session.
+  Before a test relies on a stub (a mocked `fetch`, clock or client), check that the code really goes through it.
 - **Numbers.** A size, limit, timeout or batch that the spec does not set and nobody measured is an
   *assumption*. The first unit that uses it measures it on a worst case, as one of its `done when`.
 - One unit = one coherent slice that can be finished and verified alone. Never mix server and
@@ -299,6 +301,10 @@ or wave after which the reviews start.
 ### Test plan
 Which tests are added/changed per package (unit, `*.it.test.ts`, RTL, e2e flow) and the
 final full check commands.
+
+### Cross-model review
+"Pending" in the first version. Then one row per finding of the other model: severity → problem → accepted,
+partly or rejected, with the evidence in the code → where it is settled (`D<n>`, `U<n>.<k>`).
 
 ### Coverage
 A table with every `AC-n` of the spec (or every `R<n>`) → units that cover it → how it is verified.

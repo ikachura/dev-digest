@@ -47,14 +47,21 @@ Starter template: roadmap milestones M1–M8 add features back (see README.md).
     read-only checks by `.agents/hooks/readonly-bash.sh` (frontmatter `PreToolUse` hook).
   - `doc-writer` — Markdown docs only, via its doc map, with Mermaid diagrams; runs last.
   - Flow: (`researcher` / `brainstorm` →) `spec-creator` ⇄ user → user approves →
-    `implementation-planner` ⇄ user (spec check, execution mode) → save the plan → user approves →
+    `implementation-planner` ⇄ user (spec check, execution mode) → save the plan →
+    cross-model review of the plan → user approves →
     `run-plan` skill: implementers
     wave by wave, or the main session unit by unit → "After the code" → user runs `/pr-self-review`.
     Afterwards the user may run `/workflow-retro` (manual-only skill): cost, agents and lessons of the session.
+  - Cross-model review of the plan (a plan with a spec; ask the user before skipping it): a model of another
+    family than the plan's author reads the plan, the spec and the code, read-only, and reports what would
+    fail, with evidence. The plan's text leaves this computer, so the user names the tool or model first
+    (for example their Codex CLI). `implementation-planner` checks each finding in the code, accepts or rejects
+    it with a reason and updates the plan; its table goes into the plan as "Cross-model review". Then the
+    user approves the plan together with that table.
   - After the code (both modes), in this order:
     1. Reviews in parallel: `architecture-reviewer` (written rules only, it does not look for bugs) and
        a bug review of the same diff, untracked files included: the `/code-review` skill in Claude Code, elsewhere a fresh agent
-       asked only for correctness bugs. Fix blockers and confirmed bugs.
+       asked only for correctness bugs. In `single-thread` always a fresh agent: the session wrote the code itself. Fix blockers and confirmed bugs.
        Run `architecture-reviewer` with the Agent `model` override `opus` when the diff has a new server
        module, new or changed DB queries, security-sensitive code or `reviewer-core/src/prompt.ts`.
     2. `test-writer-*` units, if the plan has any. Send the defects they find to an implementer.
@@ -66,7 +73,9 @@ Starter template: roadmap milestones M1–M8 add features back (see README.md).
   - Fix loop: the implementer of that package (the main session in `single-thread`) fixes; then rerun
     typecheck and the affected tests, and have the agent that raised the point check it again. A fix
     made after step 1 that changes production code also gets step 1 again, for the changed files, and
-    the live checks it affects. After two failed rounds on the same point, stop and ask the user.
+    the live checks it affects. A small fix after step 4 (one place, no new import, query, route or
+    contract) needs only its tests, a bug review of the changed lines and the affected items of
+    `plan-verifier`. After two failed rounds on the same point, stop and ask the user.
   - The code may differ from an `AC-n` or a Non-goal only after the spec is changed by `spec-creator`
     and approved again by the user; a reason written in the plan is not enough.
   - Token budget: research the repo once. Run one `researcher` (repo + web together);

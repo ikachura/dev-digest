@@ -158,4 +158,6 @@ Reply in the language of the request; paths, identifiers and quotes stay as they
 - **File:** path, Spec ID, what it supersedes.
 - **Summary:** 3–5 bullets: what was decided, what is out.
 - **Open markers:** each `[NEEDS CLARIFICATION]` and what it blocks.
-- **For the user to approve:** the choices most worth checking.
+- **For the user to approve:** every behaviour you decided that neither the request nor an answer settles, each
+  in the `Q<n>` format above with your choice first, so the caller can show it as a question. If there are
+  more than 6, the Questions phase missed some: say so.

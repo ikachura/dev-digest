@@ -15,6 +15,7 @@ skill gives the order and the gates; it does not repeat them.
 - The user approved this plan in their own words. A finished plan is not an approved one.
 - The spec next to it says `Status: approved` and has no `[NEEDS CLARIFICATION]` that affects the plan.
   A plan with `Spec: none` quotes the user's consent instead.
+- The plan's "Cross-model review" has no open finding, or the user agreed to go without that review.
 - Every `AC-n` of the spec is in the plan's Coverage, and every unit names what it covers.
 - The spec has not changed since the plan was made (`git log` of both files). If it has, send the
   difference to `implementation-planner` first.
@@ -31,7 +32,8 @@ retell the spec. Start the next wave only when every unit reports `DONE`.
 - After each wave run typecheck and the affected tests of the touched packages yourself: agents that
   work side by side see each other's half-finished files.
 - After a wave with UI, open each changed screen in the browser at once, next to the design if there is one, and
-  look at layout, styles, loading, empty and error states. Tests do not see these. Send defects to the unit's
+  look at layout, styles, loading, empty and error states: in a narrow (about 1000 px) and a wide window, and
+  scrolled to the end of a long list (only the panel may scroll, never the whole page). Tests do not see these. Send defects to the unit's
   agent before the next wave. This is a quick look, not the live check of step 3.
 
 **`single-thread`** — do the units in order; pass each unit's `verify`, and the same quick look if it has UI,
@@ -48,7 +50,7 @@ are `CI only`.
 
 ## 4. Commits
 Only if the user allowed commits for this run; otherwise ask at each stage. Never push.
-Subagents never commit. One commit per stage, each with only that stage's files:
+Subagents never commit. Before an experiment that changes a source file, commit it or keep a copy. One commit per stage, each with only that stage's files:
 
 | Stage | Message |
 |---|---|

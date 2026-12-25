@@ -12,6 +12,7 @@ flowchart TD
   S <-->|"questions, approval"| U["user"]
   S --> P["implementation-planner"]
   P <-->|"spec check, mode, approval"| U
+  P <-->|"plan review"| X["model of another family"]
   P --> C["implementer-backend / implementer-frontend"]
   C --> V["architecture-reviewer + bug review"]
   V --> T["test-writer-backend / test-writer-frontend"]
