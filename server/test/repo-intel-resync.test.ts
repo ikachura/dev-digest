@@ -291,13 +291,14 @@ describe('RepoIntelService.syncClone', () => {
   });
 
   it.each([
-    ['full', { touched: 1, fullRuns: 0 }], // same commit: the incremental run only touches the row
-    ['partial', { touched: 0, fullRuns: 1 }],
-  ] as const)('a %s index is updated before anything queued after the sync', async (status, expected) => {
+    ['full', 'sha-1', { touched: 1, fullRuns: 0 }], // same commit: the incremental run only touches the row
+    ['partial', 'sha-1', { touched: 1, fullRuns: 0 }], // not rebuilt again and again
+    ['partial', 'sha-0', { touched: 0, fullRuns: 1 }],
+  ] as const)('a %s index at %s is updated before anything queued after the sync', async (status, indexed, expected) => {
     const git = new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1' });
     const { service, touched, upserts } = makeService({
       basics: { ...basics, clonePath: checkout },
-      state: stateAt('sha-1', status),
+      state: stateAt(indexed, status),
       git,
     });
     const syncing = service.syncClone('r1');
@@ -334,7 +335,7 @@ describe('RepoIntelService.syncClone', () => {
 
   it('waits for a running run of the same repo; two waiting syncs share one fetch', async () => {
     const git = new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1' });
-    const { service } = makeService({
+    const { service, touched } = makeService({
       basics: { ...basics, clonePath: checkout },
       state: stateAt('sha-1'),
       git,
@@ -354,5 +355,7 @@ describe('RepoIntelService.syncClone', () => {
     release();
     await Promise.all([running, ...both]);
     expect(git.syncs).toHaveLength(2); // the resync's own and one for both syncs
+    await service.readStable('r1', async () => undefined);
+    expect(touched.n).toBe(2); // and as many index runs
   });
 });

@@ -112,6 +112,8 @@ const documentsUrl = (owner: DocumentOwner) => `/${owner.kind}s/${owner.id}/docu
 
 /** A new repository is cloned in the background; ask again until the clone is there. */
 const POLL_NO_CLONE_MS = 5_000;
+/** After a failed request, so that a stopped API does not raise a toast every few seconds. */
+const POLL_ERROR_MS = 60_000;
 
 /** Documents found in the repo's local clone, and the version they come from. */
 export function useProjectContext(repoId: string | null | undefined) {
@@ -127,7 +129,10 @@ export function useProjectContext(repoId: string | null | undefined) {
       return list;
     },
     enabled: !!repoId,
-    refetchInterval: ({ state }) => (state.data && !state.data.has_clone ? POLL_NO_CLONE_MS : false),
+    refetchInterval: ({ state }) => {
+      if (!state.data || state.data.has_clone) return false;
+      return state.status === "error" ? POLL_ERROR_MS : POLL_NO_CLONE_MS;
+    },
   });
 }
 

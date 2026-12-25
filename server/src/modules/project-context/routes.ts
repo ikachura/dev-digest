@@ -53,7 +53,7 @@ export default async function projectContextRoutes(appBase: FastifyInstance) {
           { repoId: req.params.id, reason: err instanceof Error ? err.message : String(err) },
           what === 'refresh'
             ? 'project context: the clone could not be updated'
-            : 'project context: the index refresh could not be queued',
+            : 'project context: the index run after the refresh failed',
         ),
       );
       return ProjectContextList.parse(list);

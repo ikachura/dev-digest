@@ -197,11 +197,16 @@ describe("documents after a skill change or a refresh", () => {
       (await request(GET_DOCS)).answer(reply([], []));
       await waitFor(() => expect(result.current.list.data?.has_clone).toBe(false));
       await act(() => vi.advanceTimersByTimeAsync(5_000));
-      (await request("GET /repos/r1/context", 1)).answer({ has_clone: true, documents: [] });
+      (await request("GET /repos/r1/context", 1)).answer({ error: { code: "x", message: "down" } }, 500);
+      await waitFor(() => expect(result.current.list.isError).toBe(true));
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(lists()).toBe(2); // asks less often after an error
+      await act(() => vi.advanceTimersByTimeAsync(31_000));
+      (await request("GET /repos/r1/context", 2)).answer({ has_clone: true, documents: [] });
       (await request(GET_DOCS, 1)).answer(reply(["specs/a.md"], []));
       await waitFor(() => expect(result.current.docs.data?.attached).toHaveLength(1));
       await act(() => vi.advanceTimersByTimeAsync(20_000));
-      expect(lists()).toBe(2); // no more polling
+      expect(lists()).toBe(3); // no more polling
     } finally {
       vi.useRealTimers();
     }

@@ -292,8 +292,12 @@ export class RepoIntelService implements RepoIntel {
     });
     if (!joined) {
       append(repoId, queue, async () => {
-        const ok = await synced.then(() => true, () => false);
-        if (ok) await this.indexSyncedClone(repoId);
+        const head = await synced.then((result) => result.head, () => null);
+        if (head === null) return;
+        // On an unchanged commit a repository that can never reach `full` would be rebuilt every time.
+        const state = await this.repo.tryGetIndexState(repoId);
+        if (state?.lastIndexedSha === head) await runIncremental(this.container, this.repo, { repoId });
+        else await this.indexSyncedClone(repoId);
       }).catch((err: unknown) => onIndexError?.(err));
     }
     return synced;

@@ -487,8 +487,8 @@ delete from jobs where payload->>'repoId' in (select id::text from repos where f
 delete from repos where full_name = '_local/project-context-fixture';
 commit;
 SQL
-ROOT=$(git rev-parse --show-toplevel)/server/clones
-rm -rf "${ROOT:?}/_local" "${ROOT:?}/_local-origin"
+# from the DevDigest repo root, not from the fixture clone, which is a repository too
+test -f scripts/dev.sh && rm -rf server/clones/_local server/clones/_local-origin || echo "not the DevDigest root, nothing removed"
 ```
 Runs go first because `agent_runs.pr_id` becomes null when a PR is deleted. The PR, files, commits, reviews, findings, intent, index and attachments go with the repository by cascade.
 

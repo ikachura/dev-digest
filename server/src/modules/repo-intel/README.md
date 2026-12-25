@@ -48,7 +48,7 @@ see `types.ts` for what each method returns).
 `syncClone(repoId)` moves the clone to the latest commit of its branch and returns
 `{ head }`; it rejects when there is no usable clone or the fetch fails. It takes a place in the
 same per-repo queue, because it changes files an index run could be reading. The place right behind
-it goes to an index run (full when the stored index is not `full`), so no read finds a new clone
+it goes to an index run (full when the stored index is not `full` and the commit moved), so no read finds a new clone
 next to an old index; the caller does not wait for that run. Project context's
 Refresh uses it; Resync moves the clone the same way.
 
