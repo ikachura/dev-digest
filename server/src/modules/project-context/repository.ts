@@ -26,12 +26,6 @@ export class ProjectContextRepository {
     return row;
   }
 
-  /** For a review run, whose PR was already resolved in its workspace. */
-  async repoById(repoId: string): Promise<ContextRepo | undefined> {
-    const [row] = await this.db.select(REPO_COLUMNS).from(t.repos).where(eq(t.repos.id, repoId));
-    return row;
-  }
-
   /** The owner's paths in this repository, in saved order. */
   async attachedPaths(owner: DocumentOwner, repoId: string): Promise<string[]> {
     if (owner.kind === 'skill') {

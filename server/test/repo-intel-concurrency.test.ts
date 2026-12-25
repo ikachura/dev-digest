@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -18,6 +18,9 @@ describe('index runs of one repo', () => {
   let root: string;
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'repo-intel-lock-'));
+    await mkdir(join(root, '.git', 'objects'), { recursive: true });
+    await mkdir(join(root, '.git', 'refs'));
+    await writeFile(join(root, '.git', 'HEAD'), 'ref: refs/heads/main\n');
     await writeFile(join(root, 'a.ts'), 'export function alpha() { return 1; }\n');
   });
   afterEach(() => rm(root, { recursive: true, force: true }));

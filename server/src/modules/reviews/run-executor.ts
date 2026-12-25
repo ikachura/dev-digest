@@ -239,7 +239,7 @@ export class ReviewRunExecutor {
 
       // SPEC-01 — the documents attached to the agent and its skills. Independent of
       // the repo-intel switch: the user chose them.
-      const documents = await this.prepareDocuments(agent.id, pull.repoId, runLog);
+      const documents = await this.prepareDocuments(workspaceId, agent.id, pull.repoId, runLog);
       const attachedDocs = documents?.docs ?? [];
       const linkedSpecs = this.linkedSpecs(intentCtx, attachedDocs);
 
@@ -436,13 +436,14 @@ export class ReviewRunExecutor {
    * unexpected error becomes an info line and the review continues.
    */
   private async prepareDocuments(
+    workspaceId: string,
     agentId: string,
     repoId: string,
     runLog: RunLogger,
   ): Promise<ReviewDocuments | undefined> {
     if (!this.projectDocuments) return undefined;
     try {
-      const documents = await this.projectDocuments.forReview({ agentId, repoId });
+      const documents = await this.projectDocuments.forReview({ workspaceId, agentId, repoId });
       for (const line of documents.logLines) runLog.info(line);
       return documents;
     } catch (err) {

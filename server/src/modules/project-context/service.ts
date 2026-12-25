@@ -126,7 +126,10 @@ export class ProjectContextService {
       found.size > MAX_DOCUMENT_BYTES
         ? ({ ok: false, reason: 'too_large' } as const)
         : await this.store.read(root, path);
-    if (!result.ok && result.reason !== 'too_large') throw new NotFoundError('Document not found');
+    if (!result.ok && result.reason === 'not_found') throw new NotFoundError('Document not found');
+    if (!result.ok && result.reason === 'unreadable') {
+      throw new AppError(ContextErrorCode.unreadable, 'This file cannot be read as UTF-8 text', 422);
+    }
     return {
       path,
       type: found.type,
@@ -242,12 +245,18 @@ export class ProjectContextService {
   /**
    * The attached documents for one review run, own ones first, then those of the
    * agent's usable skills. A document that cannot be sent is reported in `skipped`
-   * and never fails the run. The caller has resolved the agent and the PR's
-   * repository in their workspace.
+   * and never fails the run. The caller has resolved the agent in the workspace.
    */
-  async forReview(input: { agentId: string; repoId: string }): Promise<ReviewDocuments> {
+  async forReview(input: {
+    workspaceId: string;
+    agentId: string;
+    repoId: string;
+  }): Promise<ReviewDocuments> {
     const selected = await this.selectPaths({ kind: 'agent', id: input.agentId }, input.repoId);
-    const repo = selected.length > 0 ? await this.repo.repoById(input.repoId) : undefined;
+    const repo =
+      selected.length > 0
+        ? await this.repo.repoInWorkspace(input.workspaceId, input.repoId)
+        : undefined;
     const root = repo?.clonePath ?? '';
 
     const docs: ReviewDocument[] = [];

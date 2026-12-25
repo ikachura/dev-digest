@@ -1,8 +1,9 @@
-import { access, readdir, stat } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import type { Dirent } from 'node:fs';
 import { join } from 'node:path';
 import PQueue from 'p-queue';
 import { readContainedFileResult, type ContainedReadResult } from '../../platform/contained-read.js';
+import { readCloneHead } from '../repo-intel/service.js';
 import { isUnsafeSkillBody } from '../skills/injection.domain.js';
 import { MAX_DOCUMENT_BYTES, READ_CONCURRENCY } from './constants.js';
 import { comparePaths, documentType, isExcludedFolder } from './documents.domain.js';
@@ -38,18 +39,9 @@ export class DocumentStore {
     private readonly counter: () => TokenCounter,
   ) {}
 
-  /**
-   * True when `root` is a git checkout. Checking the folder alone is not enough:
-   * git run in a folder without `.git` works on the repository around it.
-   */
+  /** True when `root` is a git checkout that is safe to run git in. */
   async hasClone(root: string | null): Promise<boolean> {
-    if (!root) return false;
-    try {
-      await access(join(root, '.git'));
-      return true;
-    } catch {
-      return false;
-    }
+    return root !== null && (await readCloneHead(root)) !== null;
   }
 
   /** Every document of the clone by path, in path order. Reads no text. */
@@ -89,10 +81,15 @@ export class DocumentStore {
     }
   }
 
+  /**
+   * The text of a document. One with a NUL character (UTF-16 or a binary file) is
+   * unreadable: it is not text for the model, and Postgres cannot store it in a trace.
+   */
   async read(root: string, path: string): Promise<ContainedReadResult> {
-    return (await this.reads.add(() =>
+    const result = (await this.reads.add(() =>
       readContainedFileResult(root, path, { maxBytes: MAX_DOCUMENT_BYTES }),
     )) as ContainedReadResult;
+    return result.ok && result.text.includes('\u0000') ? { ok: false, reason: 'unreadable' } : result;
   }
 
   /** Whether the text looks like an injection attempt. False when it cannot be read. */

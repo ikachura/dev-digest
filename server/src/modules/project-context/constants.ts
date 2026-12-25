@@ -27,5 +27,6 @@ export const REFRESH_RATE_LIMIT = { max: 10, timeWindow: '1 minute' } as const;
 export const ContextErrorCode = {
   noClone: 'context_no_clone',
   refreshFailed: 'context_refresh_failed',
+  unreadable: 'document_unreadable',
   notAttachable: 'document_not_attachable',
 } as const;

@@ -22,7 +22,8 @@ import {
   langForFile,
 } from '../../adapters/astgrep/index.js';
 import { readContainedFile } from '../../platform/contained-read.js';
-import { extname } from 'node:path';
+import { stat } from 'node:fs/promises';
+import { extname, join } from 'node:path';
 import { RepoIntelRepository, type FullSymbolRow, type RepoBasics } from './repository.js';
 import type {
   BlastCallerRow,
@@ -153,14 +154,33 @@ function runExclusive<K extends IndexRunKind>(
 }
 
 /**
+ * The text of the clone's `.git/HEAD`, or null when git would not accept the folder
+ * as a repository. Git then silently uses the repository AROUND the folder, which
+ * for the default clone folder is this project itself, so git must never run in such
+ * a folder. The conditions are the ones git checks: HEAD holds a ref or a commit,
+ * and `objects` and `refs` are folders.
+ */
+export async function readCloneHead(clonePath: string): Promise<string | null> {
+  const head = await readContainedFile(clonePath, '.git/HEAD', { maxBytes: 4096 });
+  if (!head || !/^(ref:\s*refs\/|[0-9a-f]{40})/.test(head)) return null;
+  try {
+    const folders = await Promise.all(
+      ['objects', 'refs'].map((name) => stat(join(clonePath, '.git', name))),
+    );
+    return folders.every((folder) => folder.isDirectory()) ? head : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The branch the clone is on. `git clone` checks out the remote's default branch
  * and nothing switches it later, while `repos.default_branch` is never filled from
  * GitHub. Null for a detached HEAD, and for a name git could read as an option or
  * a refspec: the clone is untrusted and the name becomes a git argument.
  */
-async function checkedOutBranch(clonePath: string): Promise<string | null> {
-  const head = await readContainedFile(clonePath, '.git/HEAD', { maxBytes: 4096 });
-  return head?.match(/^ref: refs\/heads\/([^\s:~^?*[\\+-][^\s:~^?*[\\]*)\s*$/)?.[1] ?? null;
+function branchOf(head: string): string | null {
+  return head.match(/^ref: refs\/heads\/([^\s:~^?*[\\+-][^\s:~^?*[\\]*)\s*$/)?.[1] ?? null;
 }
 
 export class RepoIntelService implements RepoIntel {
@@ -221,24 +241,27 @@ export class RepoIntelService implements RepoIntel {
   async syncClone(repoId: string): Promise<{ head: string }> {
     return runExclusive(repoId, 'sync', async () => {
       const repo = await this.repo.getRepoBasics(repoId);
-      if (!repo?.clonePath) throw new NotFoundError('The repository has no local clone');
-      return this.syncToDefaultBranch(repo, repo.clonePath);
+      const synced = repo && (await this.syncToDefaultBranch(repo));
+      if (!synced) throw new NotFoundError('The repository has no local clone');
+      return synced;
     });
   }
 
-  private async syncToDefaultBranch(repo: RepoBasics, clonePath: string): Promise<{ head: string }> {
-    const branch = (await checkedOutBranch(clonePath)) ?? repo.defaultBranch;
+  /** Null, without calling git, when there is no usable clone; rejects when the fetch fails. */
+  private async syncToDefaultBranch(repo: RepoBasics): Promise<{ head: string } | null> {
+    const head = repo.clonePath ? await readCloneHead(repo.clonePath) : null;
+    if (head === null) return null;
+    const branch = branchOf(head) ?? repo.defaultBranch;
     return this.container.git.sync({ owner: repo.owner, name: repo.name }, branch);
   }
 
   private async syncAndIndex(repoId: string): Promise<IndexResult> {
     const startedAt = Date.now();
     const repo = await this.repo.getRepoBasics(repoId);
-    if (!repo || !repo.clonePath) {
-      return { status: 'degraded', filesIndexed: 0, filesSkipped: 0, durationMs: Date.now() - startedAt, reason: 'no_clone' };
-    }
     try {
-      await this.syncToDefaultBranch(repo, repo.clonePath);
+      if (!repo || !(await this.syncToDefaultBranch(repo))) {
+        return { status: 'degraded', filesIndexed: 0, filesSkipped: 0, durationMs: Date.now() - startedAt, reason: 'no_clone' };
+      }
     } catch (err) {
       return {
         status: 'degraded',

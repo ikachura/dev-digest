@@ -15,7 +15,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, it, expect } from 'vitest';
+import { afterAll, beforeAll, describe, it, expect } from 'vitest';
 import { RepoIntelService } from '../src/modules/repo-intel/service.js';
 import { MockGitClient } from '../src/adapters/mocks.js';
 import { INDEXER_VERSION } from '../src/modules/repo-intel/constants.js';
@@ -87,11 +87,26 @@ function stateAt(sha: string, status: IndexState['status'] = 'full'): IndexState
   };
 }
 
+/** What git needs to accept a folder as a repository. A detached HEAD names no branch. */
+const DETACHED = '0123456789abcdef0123456789abcdef01234567\n';
+async function makeCheckout(root: string, head = DETACHED) {
+  await mkdir(join(root, '.git', 'objects'), { recursive: true });
+  await mkdir(join(root, '.git', 'refs'), { recursive: true });
+  await writeFile(join(root, '.git', 'HEAD'), head);
+}
+
+let checkout: string;
+beforeAll(async () => {
+  checkout = await mkdtemp(join(tmpdir(), 'repo-intel-checkout-'));
+  await makeCheckout(checkout);
+});
+afterAll(() => rm(checkout, { recursive: true, force: true }));
+
 describe('RepoIntelService.resyncRepo', () => {
   it('fetches the default branch, then delegates to the incremental indexer', async () => {
     const git = new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1' });
     const { service, touched, upserts } = makeService({
-      basics: { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'develop', clonePath: '/mock/clone' },
+      basics: { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'develop', clonePath: checkout },
       state: stateAt('sha-1'),
       git,
     });
@@ -113,6 +128,7 @@ describe('RepoIntelService.resyncRepo', () => {
     async (status) => {
       const root = await mkdtemp(join(tmpdir(), 'repo-intel-resync-'));
       try {
+        await makeCheckout(root);
         await writeFile(join(root, 'a.ts'), 'export function alpha() { return 1; }\n');
         const git = new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1' });
         const { service, touched, upserts } = makeService({
@@ -137,6 +153,7 @@ describe('RepoIntelService.resyncRepo', () => {
   it('a rebuild that dies midway leaves a repairable partial state, updatedAt unchanged', async () => {
     const root = await mkdtemp(join(tmpdir(), 'repo-intel-resync-'));
     try {
+      await makeCheckout(root);
       await writeFile(join(root, 'a.ts'), 'export function alpha() { return 1; }\n');
       const git = new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1' });
       const { service, upserts } = makeService({
@@ -181,7 +198,7 @@ describe('RepoIntelService.resyncRepo', () => {
       throw new Error('network down');
     };
     const { service } = makeService({
-      basics: { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'main', clonePath: '/mock/clone' },
+      basics: { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'main', clonePath: checkout },
       git,
     });
 
@@ -195,11 +212,10 @@ describe('RepoIntelService.resyncRepo', () => {
 describe('RepoIntelService.syncClone', () => {
   const basics = { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'main' };
 
-  async function withClone(head: string | null, test: (root: string) => Promise<void>) {
+  async function withClone(head: string, test: (root: string) => Promise<void>) {
     const root = await mkdtemp(join(tmpdir(), 'repo-intel-sync-'));
     try {
-      await mkdir(join(root, '.git'));
-      if (head !== null) await writeFile(join(root, '.git', 'HEAD'), head);
+      await makeCheckout(root, head);
       await test(root);
     } finally {
       await rm(root, { recursive: true, force: true });
@@ -209,9 +225,8 @@ describe('RepoIntelService.syncClone', () => {
   it.each([
     ['ref: refs/heads/trunk\n', 'trunk'],
     ['ref: refs/heads/release/2.x\n', 'release/2.x'],
-    // Detached, missing, or a name git could read as an option or a refspec.
-    ['0123456789abcdef0123456789abcdef01234567\n', 'main'],
-    [null, 'main'],
+    // Detached, or a name git could read as an option or a refspec.
+    [DETACHED, 'main'],
     ['ref: refs/heads/--upload-pack=touch\n', 'main'],
     ['ref: refs/heads/+x:y\n', 'main'],
     ['ref: refs/heads/a:b\n', 'main'],
@@ -222,6 +237,31 @@ describe('RepoIntelService.syncClone', () => {
       expect(await service.syncClone('r1')).toEqual({ head: 'sha-2' });
       expect(git.syncs.map((s) => s.branch)).toEqual([branch]);
       expect([touched.n, upserts.length]).toEqual([0, 0]); // no indexing
+    });
+  });
+
+  // Git run in such a folder uses the repository around it, and a sync is a hard reset.
+  it.each([
+    ['a folder that is gone', (root: string) => rm(root, { recursive: true })],
+    ['no .git', (root: string) => rm(join(root, '.git'), { recursive: true })],
+    ['an empty .git', async (root: string) => {
+      await rm(join(root, '.git'), { recursive: true });
+      await mkdir(join(root, '.git'));
+    }],
+    ['no HEAD', (root: string) => rm(join(root, '.git', 'HEAD'))],
+    ['an empty HEAD', (root: string) => writeFile(join(root, '.git', 'HEAD'), '')],
+    ['a HEAD that is no ref', (root: string) => writeFile(join(root, '.git', 'HEAD'), 'garbage\n')],
+    ['no objects', (root: string) => rm(join(root, '.git', 'objects'), { recursive: true })],
+    ['no refs', (root: string) => rm(join(root, '.git', 'refs'), { recursive: true })],
+  ])('%s: git is never called', async (_name, damage) => {
+    await withClone('ref: refs/heads/trunk\n', async (clonePath) => {
+      await damage(clonePath);
+      const git = new MockGitClient({ syncedHead: 'sha-2' });
+      const { service, touched, upserts } = makeService({ basics: { ...basics, clonePath }, git });
+      await expect(service.syncClone('r1')).rejects.toThrow('no local clone');
+      expect(await service.resyncRepo('r1')).toMatchObject({ status: 'degraded', reason: 'no_clone' });
+      expect(git.syncs).toHaveLength(0);
+      expect([touched.n, upserts.length]).toEqual([0, 0]);
     });
   });
 
@@ -240,7 +280,7 @@ describe('RepoIntelService.syncClone', () => {
     await expect(none.service.syncClone('r1')).rejects.toThrow('no local clone');
     expect(git.syncs).toHaveLength(0);
 
-    const { service } = makeService({ basics: { ...basics, clonePath: '/mock/clone' }, git });
+    const { service } = makeService({ basics: { ...basics, clonePath: checkout }, git });
     const sync = git.sync.bind(git);
     git.sync = async () => {
       throw new Error('network down');
@@ -253,7 +293,7 @@ describe('RepoIntelService.syncClone', () => {
   it('waits for a running run of the same repo; two waiting syncs share one fetch', async () => {
     const git = new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1' });
     const { service } = makeService({
-      basics: { ...basics, clonePath: '/mock/clone' },
+      basics: { ...basics, clonePath: checkout },
       state: stateAt('sha-1'),
       git,
     });

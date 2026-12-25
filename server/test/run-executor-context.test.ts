@@ -150,7 +150,7 @@ describe('ReviewRunExecutor — attached project documents', () => {
     const forReview = vi.fn(async () => documents([OWN, FROM_SKILL]));
     const { user, prompts } = await run({ forReview, intent });
 
-    expect(forReview.mock.calls).toEqual([[{ agentId: 'agent-1', repoId: 'repo-1' }]]);
+    expect(forReview.mock.calls).toEqual([[{ workspaceId: 'ws', agentId: 'agent-1', repoId: 'repo-1' }]]);
     const at = ['`project-doc-*`', 'OWN RULE', 'SKILL RULE', 'ISSUE TEXT'].map((s) => user.indexOf(s));
     expect(at[0]).toBeGreaterThan(-1);
     expect(at).toEqual([...at].sort((a, b) => a - b));

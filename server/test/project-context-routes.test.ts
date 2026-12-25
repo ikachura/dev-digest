@@ -70,7 +70,9 @@ const skill = (id: string, paths: string[], over: Partial<FakeSkill> = {}): Fake
 beforeEach(async () => {
   base = await mkdtemp(join(tmpdir(), 'dd-context-routes-'));
   clone = join(base, 'clone');
-  await mkdir(join(clone, '.git'), { recursive: true });
+  await mkdir(join(clone, '.git', 'objects'), { recursive: true });
+  await mkdir(join(clone, '.git', 'refs'));
+  await writeFile(join(clone, '.git', 'HEAD'), 'ref: refs/heads/main\n');
   clonePath = clone;
   own = [];
   skills = [];
@@ -82,7 +84,6 @@ beforeEach(async () => {
   vi.spyOn(repo, 'repoInWorkspace').mockImplementation(async (ws, id) =>
     ws === WS && id === REPO ? row() : undefined,
   );
-  vi.spyOn(repo, 'repoById').mockImplementation(async () => row());
   vi.spyOn(repo, 'attachedPaths').mockImplementation(async (_owner, repoId) => (repoId === REPO ? own : []));
   vi.spyOn(repo, 'skillPaths').mockImplementation(async (ids, repoId) =>
     new Map(repoId === REPO ? skills.filter((s) => ids.includes(s.id)).map((s) => [s.id, s.paths]) : []),
@@ -281,7 +282,7 @@ describe('attachments', () => {
       ['docs/c.md', 's2'],
     ]);
     expect(result).toMatchObject({ total_tokens: 4, token_limit: 20_000, over_limit: [] });
-    const review = await new ProjectContextService(app.container).forReview({ agentId: AGENT, repoId: REPO });
+    const review = await new ProjectContextService(app.container).forReview({ workspaceId: WS, agentId: AGENT, repoId: REPO });
     expect(review.docs.map((d) => d.path)).toEqual(['docs/b.md', 'docs/a.md', 'docs/d.md', 'docs/c.md']);
   });
 
@@ -386,7 +387,7 @@ describe('forReview', () => {
   // The app's github and llm throw on use; so does git here.
   const forReview = () => {
     git = untouchable<GitClient>('git');
-    return new ProjectContextService(app.container).forReview({ agentId: AGENT, repoId: REPO });
+    return new ProjectContextService(app.container).forReview({ workspaceId: WS, agentId: AGENT, repoId: REPO });
   };
 
   it('nothing attached → nothing sent and nothing logged', async () => {
@@ -396,7 +397,7 @@ describe('forReview', () => {
   it('uses only attachments of the given repository', async () => {
     await put('docs/a.md');
     own = ['docs/a.md'];
-    const other = await new ProjectContextService(app.container).forReview({ agentId: AGENT, repoId: SKILL });
+    const other = await new ProjectContextService(app.container).forReview({ workspaceId: WS, agentId: AGENT, repoId: SKILL });
     expect(other.attachedCount).toBe(0);
   });
 
@@ -421,6 +422,35 @@ describe('forReview', () => {
     });
     expect(result.logLines).toHaveLength(5);
     expect(result.logLines.join('\n')).not.toContain('Rule text');
+  });
+
+  it('skips a UTF-16 document as unreadable and still sends the others', async () => {
+    await put('docs/ok.md', 'Rule text');
+    await writeFile(join(clone, 'docs/utf16.md'), Buffer.from('\ufeffRule', 'utf16le'));
+    own = ['docs/utf16.md', 'docs/ok.md'];
+
+    const row = (await attachments()).attached[0];
+    expect(row).toMatchObject({ path: 'docs/utf16.md', type: 'docs', status: 'ok', tokens: null });
+    const opened = await document('docs/utf16.md');
+    expect(opened.statusCode).toBe(422);
+    expect(opened.json().error.code).toBe('document_unreadable');
+
+    const result = await forReview();
+    expect(result.docs.map((d) => d.text)).toEqual(['Rule text']);
+    expect(result.skipped).toEqual([{ path: 'docs/utf16.md', reason: 'unreadable' }]);
+    expect(JSON.stringify(result)).not.toContain('\\u0000');
+  });
+
+  it('reads nothing from a repository of another workspace', async () => {
+    await put('docs/a.md', 'Rule text');
+    own = ['docs/a.md'];
+    const result = await new ProjectContextService(app.container).forReview({
+      workspaceId: '00000000-0000-4000-8000-000000000002',
+      agentId: AGENT,
+      repoId: REPO,
+    });
+    expect(result.docs).toEqual([]);
+    expect(result.skipped).toEqual([{ path: 'docs/a.md', reason: 'no_clone' }]);
   });
 
   it('no clone → every document is skipped', async () => {

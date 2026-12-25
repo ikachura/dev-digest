@@ -22,7 +22,9 @@ beforeEach(async () => {
   count.mockClear();
   base = await mkdtemp(join(tmpdir(), 'dd-context-store-'));
   clone = join(base, 'clone');
-  await mkdir(join(clone, '.git'), { recursive: true });
+  await mkdir(join(clone, '.git', 'objects'), { recursive: true });
+  await mkdir(join(clone, '.git', 'refs'));
+  await writeFile(join(clone, '.git', 'HEAD'), 'ref: refs/heads/main\n');
 });
 afterEach(() => rm(base, { recursive: true, force: true }));
 
@@ -33,6 +35,8 @@ describe('DocumentStore', () => {
     expect(await store().hasClone(join(base, 'plain'))).toBe(false);
     expect(await store().hasClone(join(base, 'gone'))).toBe(false);
     expect(await store().hasClone(null)).toBe(false);
+    await rm(join(clone, '.git', 'HEAD')); // a broken checkout
+    expect(await store().hasClone(clone)).toBe(false);
   });
 
   it('finds root and nested documents by path, with type and size', async () => {
@@ -104,6 +108,15 @@ describe('DocumentStore', () => {
     const s = store();
     const found = (await s.scan(clone)).get('docs/a.md')!;
     expect(await s.facts(clone, found)).toEqual({ ok: true, facts: { empty: true, suspicious: false, tokens: 0 } });
+  });
+
+  it('a text with NUL characters (UTF-16) is unreadable', async () => {
+    await put('docs/a.md');
+    await writeFile(join(clone, 'docs/a.md'), Buffer.from('\ufeffRule', 'utf16le'));
+    const s = store();
+    const found = (await s.scan(clone)).get('docs/a.md')!;
+    expect(await s.read(clone, 'docs/a.md')).toEqual({ ok: false, reason: 'unreadable' });
+    expect(await s.facts(clone, found)).toEqual({ ok: false, reason: 'unreadable' });
   });
 
   it.skipIf(process.getuid?.() === 0)('reports an unreadable file and tries again later', async () => {
