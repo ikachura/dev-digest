@@ -465,7 +465,10 @@ export class RepoIntelRepository {
       .where(and(eq(t.fileRank.repoId, repoId), inArray(t.fileRank.filePath, paths)));
   }
 
-  /** Top `limit` paths by rank DESC (caller filters tests/configs in JS). */
+  /**
+   * Top `limit` paths by rank DESC, equal ranks by path (caller filters tests/configs
+   * in JS). Byte order, like `compareText`: it must not depend on the DB locale.
+   */
   async getRankedPaths(
     repoId: string,
     limit: number,
@@ -474,7 +477,7 @@ export class RepoIntelRepository {
       .select({ path: t.fileRank.filePath, rank: t.fileRank.rank })
       .from(t.fileRank)
       .where(eq(t.fileRank.repoId, repoId))
-      .orderBy(desc(t.fileRank.rank))
+      .orderBy(desc(t.fileRank.rank), sql`${t.fileRank.filePath} COLLATE "C"`)
       .limit(limit);
   }
 
@@ -550,9 +553,18 @@ export class RepoIntelRepository {
       );
   }
 
-  /** Per-file facts (endpoints/crons) for the given files. */
-  async getFileFacts(repoId: string, files: string[]): Promise<IndexerFileFactsRow[]> {
-    if (files.length === 0) return [];
+  /** What the last index run stored about itself; empty when there was none. */
+  async getIndexStats(repoId: string): Promise<Record<string, unknown>> {
+    const [row] = await this.db
+      .select({ stats: t.repoIndexState.stats })
+      .from(t.repoIndexState)
+      .where(eq(t.repoIndexState.repoId, repoId));
+    return (row?.stats ?? {}) as Record<string, unknown>;
+  }
+
+  /** Per-file facts (endpoints/crons) for the given files, or for the whole repository. */
+  async getFileFacts(repoId: string, files?: string[]): Promise<IndexerFileFactsRow[]> {
+    if (files?.length === 0) return [];
     const rows = await this.db
       .select({
         filePath: t.fileFacts.filePath,
@@ -560,7 +572,12 @@ export class RepoIntelRepository {
         crons: t.fileFacts.crons,
       })
       .from(t.fileFacts)
-      .where(and(eq(t.fileFacts.repoId, repoId), inArray(t.fileFacts.filePath, files)));
+      .where(
+        and(
+          eq(t.fileFacts.repoId, repoId),
+          files ? inArray(t.fileFacts.filePath, files) : undefined,
+        ),
+      );
     return rows.map((r) => ({
       filePath: r.filePath,
       endpoints: (r.endpoints as string[]) ?? [],

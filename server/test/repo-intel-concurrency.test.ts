@@ -198,4 +198,53 @@ describe('index runs of one repo', () => {
     await s.release();
     await Promise.all([a, b]);
   });
+
+  it('readStable waits for the running index run, and the next run waits for the read (SPEC-02 D18)', async () => {
+    const s = setup();
+    const service = s.make();
+    const run = service.indexRepo('r1');
+    while (s.releases.length === 0) await settle();
+
+    let finishRead = () => {};
+    const read = service.readStable('r1', async () => {
+      s.events.push('read');
+      await new Promise<void>((resolve) => (finishRead = resolve));
+      return 'facts';
+    });
+    const next = service.refreshIndex('r1');
+    await settle();
+    expect(s.events).toEqual(['delete r1']);
+
+    await s.release();
+    await run;
+    await settle();
+    expect(s.events).toEqual(['delete r1', 'stamp r1 full', 'read']);
+
+    finishRead();
+    await expect(read).resolves.toBe('facts');
+    await next;
+    expect(s.events).toEqual(['delete r1', 'stamp r1 full', 'read', 'touch']);
+  });
+
+  it('readStable reads without a place after waitMs, and only once; an error reaches its caller', async () => {
+    const s = setup();
+    const service = s.make();
+    const run = service.indexRepo('r1');
+    while (s.releases.length === 0) await settle();
+    let reads = 0;
+    const read = async () => (reads += 1);
+    await expect(service.readStable('r1', read, { waitMs: 5 })).resolves.toBe(1);
+    expect(s.events).toEqual(['delete r1']); // the run is still going
+
+    await s.release();
+    await run;
+    await settle();
+    expect(reads).toBe(1);
+    await expect(
+      service.readStable('r1', async () => {
+        throw new Error('no facts');
+      }),
+    ).rejects.toThrow('no facts');
+    await expect(service.refreshIndex('r1')).resolves.toMatchObject({ reason: 'sha_unchanged' });
+  });
 });

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  parseComments,
   parseSymbols,
   parseReferences,
   parseImports,
@@ -27,6 +28,19 @@ describe('langForFile (extension → Lang)', () => {
     expect(langForFile('README.md')).toBeNull();
     // Case-insensitive extension match
     expect(langForFile('src/a.TS')).toBeTruthy();
+  });
+});
+
+describe('parseComments', () => {
+  it('returns line and block comments with their start lines, not text in strings', () => {
+    const src = "const url = 'http://x'; // one\n/* two\n   three */\nconst s = `// no`;\n";
+    for (const file of ['a.ts', 'a.js', 'a.tsx']) {
+      expect(parseComments(file, src)).toEqual([
+        { line: 1, text: '// one' },
+        { line: 2, text: '/* two\n   three */' },
+      ]);
+    }
+    expect(parseComments('README.md', src)).toEqual([]);
   });
 });
 

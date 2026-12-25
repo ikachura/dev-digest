@@ -26,25 +26,85 @@ export const Conformance = z.object({
 export type Conformance = z.infer<typeof Conformance>;
 
 // ---- Onboarding ----
-export const OnboardingLink = z.object({
-  label: z.string(),
-  path: z.string(),
-});
-export type OnboardingLink = z.infer<typeof OnboardingLink>;
+/** Why a tour has no model text, or why an attempt saved nothing. */
+export const OnboardingReason = z.enum([
+  'no_clone',
+  'no_source_files',
+  'index_off',
+  'index_missing',
+  'index_degraded',
+  'index_failed',
+  'no_api_key',
+  'model_timeout',
+  'model_failed',
+  'invalid_answer',
+]);
+export type OnboardingReason = z.infer<typeof OnboardingReason>;
 
-export const OnboardingSection = z.object({
-  kind: z.string(),
-  title: z.string(),
-  body: z.string(), // markdown
-  diagram: z.string().nullish(), // mermaid
-  links: z.array(OnboardingLink),
+/** What code found about a file; shown when the model gave no explanation. */
+export const OnboardingFact = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('entry'), routes: z.array(z.string()), crons: z.array(z.string()) }),
+  z.object({ kind: z.literal('chain'), files: z.array(z.string()) }),
+  z.object({ kind: z.literal('comment'), line: z.number().int(), text: z.string() }),
+  z.object({ kind: z.literal('no_test') }),
+]);
+export type OnboardingFact = z.infer<typeof OnboardingFact>;
+
+export const OnboardingFile = z.object({
+  path: z.string(),
+  /** Model text. */
+  text: z.string().nullable(),
+  fact: OnboardingFact.nullable(),
 });
-export type OnboardingSection = z.infer<typeof OnboardingSection>;
+export type OnboardingFile = z.infer<typeof OnboardingFile>;
+
+export const OnboardingIndexWarning = z.enum(['over_limit', 'too_large', 'incomplete']);
+export type OnboardingIndexWarning = z.infer<typeof OnboardingIndexWarning>;
+
+/** Sections made from the code index. */
+export const OnboardingIndexSection = z.enum(['critical_paths', 'reading_path', 'first_tasks']);
+export type OnboardingIndexSection = z.infer<typeof OnboardingIndexSection>;
 
 export const Onboarding = z.object({
-  sections: z.array(OnboardingSection),
+  /** null = full tour; otherwise a skeleton, made without the model. */
+  reason: OnboardingReason.nullable(),
+  /** Indexed commit the tour was made from. */
+  commit: z.string().nullable(),
+  generated_at: z.string(),
+  index: z
+    .object({
+      files: z.number().int(),
+      source_files: z.number().int(),
+      /** null = no warning; an empty list = the numbers differ without a known reason. */
+      warning: z.array(OnboardingIndexWarning).nullable(),
+    })
+    .nullable(),
+  overview: z.object({
+    text: z.string().nullable(),
+    diagram: z.string().nullable(), // mermaid, built by code
+    dependencies: z.array(z.string()),
+    folders: z.array(z.string()),
+    routes: z.number().int().nullable(),
+  }),
+  critical_paths: z.array(OnboardingFile),
+  commands: z.array(z.string()),
+  reading_path: z.array(OnboardingFile),
+  first_tasks: z.array(OnboardingFile),
+  /** Sections whose index data is not available, as opposed to "nothing was found". */
+  missing: z.array(OnboardingIndexSection),
 });
 export type Onboarding = z.infer<typeof Onboarding>;
+
+export const OnboardingState = z.object({
+  tour: Onboarding.nullable(),
+  /** Why no tour can be generated at all. */
+  unavailable: z.enum(['no_clone', 'no_source_files']).nullable(),
+  generating: z.boolean(),
+  outdated: z.boolean(),
+  /** Why the last attempt left the saved tour unchanged. */
+  failure: OnboardingReason.nullable(),
+});
+export type OnboardingState = z.infer<typeof OnboardingState>;
 
 // ---- Eval ----
 export const EvalPerTrace = z.object({

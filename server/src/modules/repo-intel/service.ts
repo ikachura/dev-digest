@@ -16,6 +16,7 @@ import type { Container } from '../../platform/container.js';
 import { NotFoundError } from '../../platform/errors.js';
 import { extractEndpoints } from '../../adapters/codeindex/extract.js';
 import {
+  parseComments,
   parseImports,
   parseInvocationHeads,
   parseSymbols,
@@ -31,11 +32,13 @@ import type {
   BlastOptions,
   BlastResult,
   BlastSymbolStats,
+  CommentRow,
   DegradedReason,
   FileRankRow,
   IndexResult,
   IndexState,
   RefRow,
+  RepoFacts,
   RepoIntel,
   RepoMapResult,
   SignatureRow,
@@ -131,19 +134,27 @@ function runExclusive<K extends IndexRunKind>(
   kind: K,
   run: () => Promise<RunResult<K>>,
 ): Promise<RunResult<K>> {
-  const queue: IndexRunQueue = indexRuns.get(repoId) ?? {
-    tail: Promise.resolve(),
-    waiting: new Map(),
-  };
-  indexRuns.set(repoId, queue);
+  const queue = queueOf(repoId);
   const joined = queue.waiting.get(kind);
   if (joined) return joined as Promise<RunResult<K>>;
 
-  const result = queue.tail.then(() => {
+  const result = append(repoId, queue, () => {
     queue.waiting.delete(kind);
     return run();
   });
   queue.waiting.set(kind, result);
+  return result;
+}
+
+function queueOf(repoId: string): IndexRunQueue {
+  const queue = indexRuns.get(repoId) ?? { tail: Promise.resolve(), waiting: new Map() };
+  indexRuns.set(repoId, queue);
+  return queue;
+}
+
+/** Start `run` when everything queued before it has ended. */
+function append<T>(repoId: string, queue: IndexRunQueue, run: () => Promise<T>): Promise<T> {
+  const result = queue.tail.then(run);
   const tail = result
     .catch(() => undefined) // the caller sees the error; the next run must still start
     .then(() => {
@@ -151,6 +162,29 @@ function runExclusive<K extends IndexRunKind>(
     });
   queue.tail = tail;
   return result;
+}
+
+/** After this time the job runner has given up an index run (platform/jobs.ts). */
+const STABLE_READ_WAIT_MS = 120_000;
+
+/** `read` in its own place of the queue, or without one after `waitMs`. */
+function readInQueue<T>(repoId: string, read: () => Promise<T>, waitMs: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let started = false;
+    const start = () => {
+      started = true;
+      const reading = Promise.resolve().then(read);
+      reading.then(resolve, reject);
+      return reading;
+    };
+    const timer = setTimeout(() => void start().catch(() => undefined), waitMs);
+    // A place that was given up does nothing when its turn comes.
+    append(repoId, queueOf(repoId), async () => {
+      if (started) return;
+      clearTimeout(timer);
+      await start();
+    }).catch(() => undefined); // the caller already has the error
+  });
 }
 
 /**
@@ -854,7 +888,7 @@ export class RepoIntelService implements RepoIntel {
       for (let depth = 0; depth < BFS_DEPTH; depth += 1) {
         const next = (adj.get(cur) ?? [])
           .filter((t) => !inChain.has(t))
-          .sort((a, b) => (rankOf.get(b) ?? 0) - (rankOf.get(a) ?? 0))[0];
+          .sort((a, b) => (rankOf.get(b) ?? 0) - (rankOf.get(a) ?? 0) || compareText(a, b))[0];
         if (!next) break;
         chain.push(next);
         inChain.add(next);
@@ -867,6 +901,53 @@ export class RepoIntelService implements RepoIntel {
       paths.push(chain);
     }
     return paths;
+  }
+
+  async getRepoFacts(repoId: string): Promise<RepoFacts> {
+    if (!this.container.config.repoIntelEnabled) {
+      return { files: [], facts: [], imports: [], available: { facts: false, graph: false } };
+    }
+    const [ranked, facts, edges, stats] = await Promise.all([
+      this.repo.getRankedPaths(repoId, 100_000),
+      this.repo.getFileFacts(repoId),
+      this.repo.getEdges(repoId),
+      this.repo.getIndexStats(repoId),
+    ]);
+    const stoppedEarly = stats.softBudgetReached === true;
+    return {
+      files: ranked.map((r) => r.path),
+      facts: facts.map(({ filePath, endpoints, crons }) => ({ file: filePath, endpoints, crons })),
+      imports: edges.map((e) => ({ from: e.fromFile, to: e.toFile })),
+      available: {
+        facts: !stoppedEarly || facts.length > 0,
+        graph: !stoppedEarly && !stats.graphFailed,
+      },
+    };
+  }
+
+  async getComments(repoId: string, paths: string[]): Promise<CommentRow[]> {
+    if (!this.container.config.repoIntelEnabled || paths.length === 0) return [];
+    const repo = await this.repo.getRepoBasics(repoId);
+    if (!repo?.clonePath) return [];
+    const out: CommentRow[] = [];
+    for (const file of paths) {
+      const source = await readClone(repo.clonePath, file);
+      if (source === null) continue;
+      try {
+        for (const comment of parseComments(file, source)) out.push({ file, ...comment });
+      } catch {
+        // A file the parser refuses has no comments for us.
+      }
+    }
+    return out;
+  }
+
+  readStable<T>(
+    repoId: string,
+    read: () => Promise<T>,
+    opts: { waitMs?: number } = {},
+  ): Promise<T> {
+    return readInQueue(repoId, read, opts.waitMs ?? STABLE_READ_WAIT_MS);
   }
 }
 

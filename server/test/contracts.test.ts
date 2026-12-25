@@ -10,6 +10,7 @@ import {
   SmartDiffRole,
   Conformance,
   Onboarding,
+  OnboardingState,
   EvalRun,
   MemoryItem,
   RunTrace,
@@ -159,18 +160,50 @@ describe('AI contracts parse fixtures', () => {
     expect(d.groups[0]!.role).toBe('tests');
   });
 
-  it('Conformance / Onboarding / EvalRun / MemoryItem', () => {
+  it('Onboarding: a full tour, a skeleton and a state; an unknown reason is rejected', () => {
+    const skeleton = {
+      reason: 'index_off',
+      commit: null,
+      generated_at: '2026-12-25T10:00:00.000Z',
+      index: null,
+      overview: { text: null, diagram: null, dependencies: ['fastify'], folders: ['src'], routes: null },
+      critical_paths: [],
+      commands: ['npm install'],
+      reading_path: [],
+      first_tasks: [],
+      missing: ['critical_paths', 'reading_path', 'first_tasks'],
+    };
+    const full = {
+      ...skeleton,
+      reason: null,
+      commit: 'abc',
+      index: { files: 3, source_files: 4, warning: ['too_large'] },
+      overview: { ...skeleton.overview, text: 'An API.', diagram: 'flowchart LR', routes: 2 },
+      critical_paths: [
+        { path: 'a.ts', text: 'Entry.', fact: { kind: 'entry', routes: ['GET /a'], crons: [] } },
+        { path: 'b.ts', text: null, fact: { kind: 'chain', files: ['a.ts', 'b.ts'] } },
+      ],
+      reading_path: [{ path: 'a.ts', text: null, fact: null }],
+      first_tasks: [
+        { path: 'a.ts', text: null, fact: { kind: 'comment', line: 3, text: 'TODO x' } },
+        { path: 'b.ts', text: null, fact: { kind: 'no_test' } },
+      ],
+      missing: [],
+    };
+    expect(Onboarding.parse(skeleton)).toEqual(skeleton);
+    expect(Onboarding.parse(full)).toEqual(full);
+    const state = { tour: full, unavailable: null, generating: false, outdated: true, failure: 'model_timeout' };
+    expect(OnboardingState.parse(state)).toEqual(state);
+    expect(Onboarding.safeParse({ ...skeleton, reason: 'because' }).success).toBe(false);
+  });
+
+  it('Conformance / EvalRun / MemoryItem', () => {
     expect(() =>
       Conformance.parse({
         spec_id: 's1',
         spec_title: 'Spec',
         items: [{ requirement: 'r', status: 'implemented' }],
         completeness_pct: 80,
-      }),
-    ).not.toThrow();
-    expect(() =>
-      Onboarding.parse({
-        sections: [{ kind: 'architecture', title: 'T', body: 'b', links: [] }],
       }),
     ).not.toThrow();
     expect(() =>

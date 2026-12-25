@@ -148,6 +148,28 @@ export interface FileRankRow {
   percentile: number;
 }
 
+/** Everything the index knows about the files of a repository (onboarding tour). */
+export interface RepoFacts {
+  /** All ranked files in rank order, equal ranks by path. */
+  files: string[];
+  /** Files with extracted endpoints or crons; raw, as in `file_facts`. */
+  facts: { file: string; endpoints: string[]; crons: string[] }[];
+  /** Import edges, importer → imported. */
+  imports: { from: string; to: string }[];
+  /**
+   * Whether the last run could produce the data. An empty list with `true` means
+   * "there is none"; `graph: false` can come with edges of an older run.
+   */
+  available: { facts: boolean; graph: boolean };
+}
+
+export interface CommentRow {
+  file: string;
+  /** 1-based line where the comment starts. */
+  line: number;
+  text: string;
+}
+
 export interface RepoMapResult {
   text: string;
   tokens: number;
@@ -205,4 +227,12 @@ export interface RepoIntel {
     opts?: { exclude?: string[] },
   ): Promise<string[]>;
   getCriticalPaths(repoId: string): Promise<string[][]>;
+  getRepoFacts(repoId: string): Promise<RepoFacts>;
+  /** Comments of the given files, parsed from the clone; unreadable files are skipped. */
+  getComments(repoId: string, paths: string[]): Promise<CommentRow[]>;
+  /**
+   * Run `read` while no index run or clone sync changes the repository. After
+   * `waitMs` of waiting for its turn it runs anyway; the read itself has no limit.
+   */
+  readStable<T>(repoId: string, read: () => Promise<T>, opts?: { waitMs?: number }): Promise<T>;
 }

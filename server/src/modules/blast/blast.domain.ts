@@ -19,7 +19,7 @@ export function isTestFile(path: string): boolean {
   return TEST_FILE_PATTERNS.some((glob) => matchesGlob(path, glob));
 }
 
-function isRealEndpoint(endpoint: string): boolean {
+export function isRealEndpoint(endpoint: string): boolean {
   return ENDPOINT_SHAPE.test(endpoint) && !endpoint.includes('${');
 }
 
