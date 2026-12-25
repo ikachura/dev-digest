@@ -16,6 +16,10 @@
     "noHistory": "No history available for this line.",
     "noCommits": "No commits found for this line."
   },
+  "diffTarget": {
+    "fileNotInDiff": "File not in this PR's diff",
+    "lineNotInDiff": "Line {line} is not in this diff."
+  },
   "overview": {
     "description": "Description"
   },

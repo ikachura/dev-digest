@@ -8,6 +8,12 @@ export interface Line {
   newNo?: number;
 }
 
+/** The file, and maybe the new-side line, that the page address asks to open. */
+export interface DiffTarget {
+  file: string;
+  line: number | null;
+}
+
 /** Parse unified-diff patch text into renderable lines with old/new line numbers. */
 export function parsePatch(patch: string | null | undefined): Line[] {
   if (!patch) return [];
@@ -28,6 +34,10 @@ export function parsePatch(patch: string | null | undefined): Line[] {
     } else if (raw.startsWith("-")) {
       out.push({ kind: "del", text: raw.slice(1), oldNo });
       oldNo++;
+    } else if (raw.startsWith("\\")) {
+      // "\ No newline at end of file" is a note about the line above, not a line of
+      // the file: shown, but without a number, and it moves no counter.
+      out.push({ kind: "ctx", text: raw });
     } else {
       out.push({ kind: "ctx", text: raw.slice(raw.startsWith(" ") ? 1 : 0), oldNo, newNo });
       oldNo++;

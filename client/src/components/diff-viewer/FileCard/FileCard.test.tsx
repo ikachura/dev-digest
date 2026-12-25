@@ -1,8 +1,9 @@
-import { describe, it, expect, afterEach, vi } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent, cleanup, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord } from "@devdigest/shared";
 import type { PrFile } from "@/lib/types";
+import briefMessages from "../../../../messages/en/brief.json";
 import prReviewMessages from "../../../../messages/en/prReview.json";
 import shellMessages from "../../../../messages/en/shell.json";
 import { FileCard } from "./FileCard";
@@ -43,6 +44,81 @@ function renderCard(props: Partial<React.ComponentProps<typeof FileCard>>) {
     </NextIntlClientProvider>,
   );
 }
+
+describe("FileCard as the target of the page address", () => {
+  // jsdom has no scrollIntoView.
+  const scroll = vi.fn();
+  beforeEach(() => {
+    scroll.mockReset();
+    Element.prototype.scrollIntoView = function (this: Element, arg) {
+      scroll(this, arg);
+    };
+  });
+
+  const card = (props: Partial<React.ComponentProps<typeof FileCard>>) => (
+    <NextIntlClientProvider
+      locale="en"
+      messages={{ brief: briefMessages, prReview: prReviewMessages, shell: shellMessages }}
+    >
+      <FileCard file={FILE} {...props} />
+    </NextIntlClientProvider>
+  );
+  const target = (line: number | null) => ({ file: FILE.path, line });
+
+  it("AC-22: opens a big file, waits until settled, then scrolls once to the row and takes focus; it can be closed", () => {
+    const big = { ...FILE, additions: 500 };
+    const { rerender } = render(card({ file: big, target: target(11), targetSettled: false, findings: api([FINDING]) }));
+    const group = screen.getByRole("group", { name: "src/a.ts" });
+    expect(screen.getByText("added;")).toBeInTheDocument();
+    expect(group.style.outline).toContain("var(--accent)");
+    expect(scroll).not.toHaveBeenCalled();
+    expect(group).not.toHaveFocus();
+
+    rerender(card({ file: big, target: target(11), targetSettled: true, findings: api([FINDING]) }));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    const [row, options] = scroll.mock.calls[0]!;
+    expect(row).toContainElement(screen.getByText("added;"));
+    expect(row).not.toContainElement(screen.getByText("Right-line finding")); // the code row, not its comments
+    expect(options).toEqual({ block: "center" });
+    expect(group).toHaveFocus();
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("src/a.ts"));
+    rerender(card({ file: big, target: target(11), targetSettled: true, findings: api([FINDING, OUTSIDE]) }));
+    expect(screen.queryByText("added;")).not.toBeInTheDocument();
+    expect(scroll).toHaveBeenCalledTimes(1);
+  });
+
+  it("AC-23: without a line it goes to the top of the file, without a note", () => {
+    render(card({ target: target(null) }));
+    const group = screen.getByRole("group", { name: "src/a.ts" });
+    expect(scroll.mock.calls).toEqual([[group, { block: "start" }]]);
+    expect(group).toHaveFocus();
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["with a patch", FILE.patch],
+    ["without a patch", null],
+  ])("AC-25: a line that is not in a file %s: top of the file and a note, only once settled", (_name, patch) => {
+    const file = { ...FILE, patch };
+    const { rerender } = render(card({ file, target: target(400), targetSettled: false }));
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+
+    rerender(card({ file, target: target(400), targetSettled: true }));
+    const group = screen.getByRole("group", { name: "src/a.ts" });
+    expect(screen.getByRole("note")).toHaveTextContent("Line 400 is not in this diff.");
+    expect(group).toHaveAccessibleDescription("Line 400 is not in this diff.");
+    expect(scroll.mock.calls).toEqual([[group, { block: "start" }]]);
+    expect(group).toHaveFocus();
+  });
+
+  it("AC-22: a refused reveal keeps the outline but neither scrolls nor takes focus", () => {
+    render(card({ target: target(11), claimReveal: () => false }));
+    expect(screen.getByRole("group", { name: "src/a.ts" })).not.toHaveFocus();
+    expect(scroll).not.toHaveBeenCalled();
+  });
+});
 
 describe("FileCard with findings", () => {
   it("puts the finding under the line equal to start_line with its severity label, others outside the patch", () => {

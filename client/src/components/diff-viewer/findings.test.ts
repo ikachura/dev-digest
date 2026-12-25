@@ -61,6 +61,20 @@ describe("diff-viewer findings helpers", () => {
     expect(unanchored).toHaveLength(1);
   });
 
+  it("AC-22: the no-newline marker stays visible but takes no line number", () => {
+    const marker = "\\ No newline at end of file";
+    const lines = parsePatch(`@@ -9,2 +9,3 @@\n ctx\n-old\n${marker}\n+new\n+last\n${marker}`);
+    expect(lines.slice(1)).toEqual([
+      { kind: "ctx", text: "ctx", oldNo: 9, newNo: 9 },
+      { kind: "del", text: "old", oldNo: 10 },
+      { kind: "ctx", text: marker },
+      { kind: "add", text: "new", newNo: 10 },
+      { kind: "add", text: "last", newNo: 11 },
+      { kind: "ctx", text: marker },
+    ]);
+    expect(keysForLine(lines[3]!)).toEqual([]); // no comment or finding can land on it
+  });
+
   it("puts every finding in the unanchored bucket when the patch is null", () => {
     const fs = [finding({ id: "a", start_line: 1 }), finding({ id: "b", start_line: 2 })];
     const { matched, unanchored } = partitionFindings(fs, renderedKeysOf(null));

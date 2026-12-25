@@ -2,7 +2,8 @@
    - Findings panel (VerdictBanner + FindingCards)
    - RunReviewDropdown (run all / a specific agent) + live SSE RunStatus
    - Basic file-by-file diff viewer in the Files tab
-   Tab state lives in query (?tab). */
+   Tab state lives in query (?tab), and so does the target of the Files changed
+   tab (?file, ?line). */
 "use client";
 
 import React from "react";
@@ -17,6 +18,7 @@ import { PrDetailSkeleton } from "./_components/PrDetailSkeleton";
 import { OverviewTab } from "./_components/OverviewTab";
 import { FindingsTab } from "./_components/FindingsTab";
 import { DiffTab } from "./_components/DiffTab";
+import { readDiffTarget } from "./helpers";
 import RunTraceDrawer from "./_components/RunTraceDrawer";
 import { usePullDetail, usePulls } from "../../../../../lib/hooks";
 import { useQueryClient } from "@tanstack/react-query";
@@ -36,7 +38,8 @@ import type { FindingRecord } from "@devdigest/shared";
  * banner), hence a ResizeObserver rather than a constant.
  */
 function useStickyHeaderOffset(contentRef: React.RefObject<HTMLDivElement | null>, active: boolean) {
-  React.useEffect(() => {
+  // Layout effect: the offset must be there before a tab scrolls to its target.
+  React.useLayoutEffect(() => {
     const content = contentRef.current;
     const header = content?.previousElementSibling;
     if (!active || !content || !(header instanceof HTMLElement)) return;
@@ -64,7 +67,6 @@ export default function PRDetailPage() {
     data: pr,
     isLoading: detailLoading,
     isFetching: detailFetching,
-    isError,
     error,
     refetch,
   } = usePullDetail(prId);
@@ -103,7 +105,16 @@ export default function PRDetailPage() {
     else sp.set(key, val);
     router.replace(`/repos/${repoId}/pulls/${number}${sp.toString() ? `?${sp.toString()}` : ""}`);
   };
-  const setTab = (t: string) => setParam("tab", t);
+  // The target belongs to the link that set it: switching tabs by hand drops it,
+  // and a click on the open tab changes nothing.
+  const setTab = (t: string) => {
+    if (t === tab) return;
+    const sp = new URLSearchParams(search.toString());
+    sp.set("tab", t);
+    sp.delete("file");
+    sp.delete("line");
+    router.replace(`/repos/${repoId}/pulls/${number}?${sp.toString()}`);
+  };
 
   // Reviews come newest-first; each is its own run (grouped into accordions).
   const runs = reviews ?? [];
@@ -141,7 +152,8 @@ export default function PRDetailPage() {
     );
   }
 
-  if (isError || !pr) {
+  // Only a failed first load: after a failed refresh the loaded PR stays on screen.
+  if (!pr) {
     return (
       <AppShell crumb={crumb}>
         <ErrorState
@@ -219,6 +231,8 @@ export default function PRDetailPage() {
             filesCount={pr.files_count}
             files={pr.files}
             canComment={pr.status === "open"}
+            target={readDiffTarget(search)}
+            filesSettled={!detailFetching}
           />
         )}
       </div>

@@ -3,13 +3,15 @@
    `pr.files` list. Review findings render on their diff lines (D2: group
    structure + finding lines from useSmartDiff, finding records from the PR's
    reviews); two separate toggles show/hide GitHub comment threads and finding
-   comments (D11b). */
+   comments (D11b). A target from the page address (SPEC-03) opens its group and
+   file; it is judged and jumped to once, when no newer list is on its way. */
 "use client";
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { SectionLabel, Button, Skeleton } from "@devdigest/ui";
+import { Icon, SectionLabel, Button, Skeleton } from "@devdigest/ui";
 import { DiffViewer, type DiffCommentApi, type DiffFindingApi, type OpenAllSignal } from "@/components/diff-viewer";
+import type { DiffTarget } from "@/components/diff-viewer/helpers";
 import { usePrComments, useCreatePrComment, usePrReviews, useFindingAction } from "@/lib/hooks/reviews";
 import { useSmartDiff } from "@/lib/hooks/smart-diff";
 import { notify } from "@/lib/toast";
@@ -34,9 +36,44 @@ interface DiffTabProps {
   files: PrFile[];
   /** Inline commenting is offered only on open PRs (GitHub rejects otherwise). */
   canComment?: boolean;
+  /** File (and line) the page address asks to open. */
+  target: DiffTarget | null;
+  /** False while `files` is being fetched again: the target is not judged yet. */
+  filesSettled: boolean;
 }
 
-export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
+/** The target file is not in the list. The path comes from the address: plain text only. */
+function FileNotInDiff({ path, claimReveal }: { path: string; claimReveal: () => boolean }) {
+  const t = useTranslations("brief.diffTarget");
+  const titleId = React.useId();
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!ref.current || !claimReveal()) return;
+    ref.current.scrollIntoView({ block: "start" });
+    ref.current.focus({ preventScroll: true });
+  }, [claimReveal]);
+  return (
+    <div ref={ref} role="note" aria-labelledby={titleId} tabIndex={-1} style={s.notInDiff}>
+      <Icon.AlertTriangle size={14} aria-hidden style={s.notInDiffIcon} />
+      <div style={s.notInDiffText}>
+        <span id={titleId} style={s.notInDiffTitle}>
+          {t("fileNotInDiff")}
+        </span>
+        <span className="mono" style={s.notInDiffPath}>
+          {path}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** Another target starts the tab anew: its open states and its one jump belong to it. */
+export function DiffTab(props: DiffTabProps) {
+  const { target } = props;
+  return <DiffTabContent key={target ? `${target.line ?? ""}:${target.file}` : ""} {...props} />;
+}
+
+function DiffTabContent({ prId, filesCount, files, canComment, target, filesSettled }: DiffTabProps) {
   const t = useTranslations("prReview");
   const { data: comments } = usePrComments(prId);
   const create = useCreatePrComment(prId);
@@ -83,6 +120,29 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
     },
   };
 
+  // Smart order: groups once loaded (kept during background refetches); a failed
+  // load falls back to the Original list with a retry; no PR id yet → Original.
+  const showsFlatList =
+    order === "original" || !prId || smart.data?.groups.length === 0 || (!smart.data && smart.isError);
+
+  // The target is judged against the list on screen, but not before that list is up
+  // to date. Once judged, later refreshes neither hide the answer nor jump again.
+  const upToDate = filesSettled && !smart.isFetching && (showsFlatList || !!smart.data);
+  const [judged, setJudged] = React.useState(upToDate);
+  if (upToDate && !judged) setJudged(true);
+  const targetSettled = upToDate || judged;
+  const jumped = React.useRef(false);
+  const claimReveal = React.useCallback(() => {
+    if (jumped.current) return false;
+    jumped.current = true;
+    return true;
+  }, []);
+  const targetRole = target
+    ? smart.data?.groups.find((g) => g.files.some((f) => f.path === target.file))?.role
+    : undefined;
+  const targetListed = showsFlatList ? files.some((f) => f.path === target?.file) : targetRole !== undefined;
+  const viewerTarget = { target, targetSettled, claimReveal };
+
   const originalList = (
     <DiffViewer
       files={files}
@@ -90,13 +150,10 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
       findings={findingApi}
       filesWithFindings={filesWithFindings}
       openAll={flatOpenAll}
+      {...viewerTarget}
     />
   );
 
-  // Smart order: groups once loaded (kept during background refetches); a failed
-  // load falls back to the Original list with a retry; no PR id yet → Original.
-  const showsFlatList =
-    order === "original" || !prId || smart.data?.groups.length === 0 || (!smart.data && smart.isError);
   let body: React.ReactNode;
   if (order === "original" || !prId || smart.data?.groups.length === 0) {
     body = originalList;
@@ -105,11 +162,12 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
       <div style={s.groups}>
         {smart.data.groups.map((group) => (
           <SmartDiffGroup
-            key={group.role}
+            // Remounts (and opens) when the target joins the group with a later refresh.
+            key={`${group.role}:${group.role === targetRole}`}
             role={group.role}
             fileCount={group.files.length}
             findingFileCount={findingFileCount(group)}
-            defaultOpen={!COLLAPSED_ROLES.has(group.role)}
+            defaultOpen={group.role === targetRole || !COLLAPSED_ROLES.has(group.role)}
           >
             {(openAll) => (
               <DiffViewer
@@ -118,6 +176,7 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
                 findings={findingApi}
                 filesWithFindings={filesWithFindings}
                 openAll={openAll}
+                {...viewerTarget}
               />
             )}
           </SmartDiffGroup>
@@ -149,6 +208,9 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
 
   return (
     <section>
+      {target && targetSettled && !targetListed && (
+        <FileNotInDiff path={target.file} claimReveal={claimReveal} />
+      )}
       <SectionLabel
         icon="Code"
         right={
