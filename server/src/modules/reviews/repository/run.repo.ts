@@ -1,7 +1,7 @@
 import { and, desc, eq } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
-import type { RunSummary, RunTrace } from '@devdigest/shared';
+import type { RunSkill, RunSummary, RunTrace } from '@devdigest/shared';
 
 // ---- in-flight / history --------------------------------------------------
 
@@ -202,6 +202,11 @@ export async function completeAgentRun(
       error: values.error ?? null,
     })
     .where(eq(t.agentRuns.id, runId));
+}
+
+/** Record the skills a run sends to the model, whatever its status is by now. */
+export async function saveRunSkills(db: Db, runId: string, skills: RunSkill[]): Promise<void> {
+  await db.update(t.agentRuns).set({ skills }).where(eq(t.agentRuns.id, runId));
 }
 
 /** Persist the WHOLE run log as ONE document. PK = runId → agent_runs. */

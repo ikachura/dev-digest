@@ -26,6 +26,10 @@ import {
   DocumentAttachments,
   ProjectContextList,
   SetDocumentsBody,
+  AgentPerf,
+  AgentPerfRow,
+  AgentRunMetrics,
+  AgentStats,
 } from '@devdigest/shared';
 
 /**
@@ -433,5 +437,150 @@ describe('platform DTOs', () => {
         commits: [],
       }),
     ).not.toThrow();
+  });
+});
+
+describe('Agent metrics contracts (SPEC-06)', () => {
+  const START = '2026-11-26T09:00:00.000Z';
+  const END = '2026-12-26T09:00:00.000Z';
+  const period = { start: START, end: END };
+  const metrics = {
+    runs: 3,
+    failed_runs: 1,
+    total_cost_usd: 0.012,
+    billed_cost_usd: 0.01,
+    estimated_cost_usd: 0.002,
+    runs_without_cost: 1,
+    avg_cost_usd: 0.006,
+    avg_duration_ms: 1500.5,
+    accepted: 7,
+    decisions: 9,
+    accept_rate: 7 / 9,
+  };
+  const unknown = {
+    runs: 1,
+    failed_runs: 1,
+    total_cost_usd: null,
+    billed_cost_usd: null,
+    estimated_cost_usd: null,
+    runs_without_cost: 1,
+    avg_cost_usd: null,
+    avg_duration_ms: null,
+    accepted: 0,
+    decisions: 0,
+    accept_rate: null,
+  };
+  const doneRun = {
+    run_id: 'run-1',
+    started_at: START,
+    status: 'done',
+    duration_ms: 1500,
+    cost_usd: 0,
+    cost_estimated: false,
+  };
+  const failedRun = {
+    run_id: 'run-2',
+    started_at: START,
+    status: 'failed',
+    duration_ms: null,
+    cost_usd: null,
+    cost_estimated: false,
+  };
+  const intervals = [
+    { start: START, end: END, runs: 3, critical: 1, warning: 0, suggestion: 2 },
+  ];
+
+  const stats = {
+    ...metrics,
+    agent_id: 'a1',
+    agent_name: 'Security Reviewer',
+    period,
+    intervals,
+    findings_by_category: [{ category: 'security', count: 3 }],
+    skills: { runs_with_data: 2, items: [{ id: 's1', name: 'no-secrets', runs: 1, share: 0.5 }] },
+    history: [
+      {
+        ...doneRun,
+        pr_id: 'pr-1',
+        pr_number: 482,
+        tokens_in: 100,
+        tokens_out: 50,
+        findings_count: 3,
+        source: 'local',
+      },
+      {
+        ...failedRun,
+        pr_id: null,
+        pr_number: null,
+        tokens_in: null,
+        tokens_out: null,
+        findings_count: 0,
+        source: 'ci',
+      },
+    ],
+  };
+  const row = {
+    ...metrics,
+    agent_id: 'a1',
+    agent_name: 'Security Reviewer',
+    last_run_at: START,
+    recent_runs: [doneRun, failedRun],
+  };
+  const perf = {
+    period,
+    has_finished_runs: true,
+    summary: metrics,
+    most_active_agent_id: 'a1',
+    intervals,
+    agents: [row],
+    deleted_agents: { ...unknown, last_run_at: START, recent_runs: [failedRun] },
+    cost_by_model: [
+      {
+        provider: 'openrouter',
+        model: 'deepseek/deepseek-v4-flash',
+        runs: 2,
+        total_cost_usd: 0.012,
+        estimated_cost_usd: 0.002,
+      },
+      { provider: null, model: null, runs: 2, total_cost_usd: null, estimated_cost_usd: null },
+    ],
+  };
+
+  // toEqual also proves that no field is dropped: z.object strips unknown keys.
+  it('AgentStats round-trips, with unknown values as null', () => {
+    expect(AgentStats.parse(stats)).toEqual(stats);
+    expect(AgentStats.parse({ ...stats, ...unknown })).toEqual({ ...stats, ...unknown });
+  });
+
+  it('AgentPerf round-trips with deleted agents and an unknown model', () => {
+    expect(AgentPerf.parse(perf)).toEqual(perf);
+    const empty = {
+      ...perf,
+      has_finished_runs: false,
+      summary: unknown,
+      most_active_agent_id: null,
+      agents: [{ ...row, ...unknown, last_run_at: null, recent_runs: [] }],
+      deleted_agents: null,
+      cost_by_model: [],
+    };
+    expect(AgentPerf.parse(empty)).toEqual(empty);
+  });
+
+  it('accepts at most 5 recent runs and only finished statuses', () => {
+    const withRuns = (recent_runs: unknown[]) => AgentPerfRow.safeParse({ ...row, recent_runs });
+    expect(withRuns(Array(5).fill(doneRun)).success).toBe(true);
+    expect(withRuns(Array(6).fill(doneRun)).success).toBe(false);
+    expect(withRuns([{ ...doneRun, status: 'running' }]).success).toBe(false);
+  });
+
+  it('every shared metric has the same schema in both answers (AC-6)', () => {
+    const keys = Object.keys(AgentRunMetrics.shape) as (keyof typeof AgentRunMetrics.shape)[];
+    expect(keys.sort()).toEqual(Object.keys(metrics).sort());
+    for (const key of keys) {
+      const schema = AgentRunMetrics.shape[key];
+      expect(AgentStats.shape[key]).toBe(schema);
+      expect(AgentPerfRow.shape[key]).toBe(schema);
+      expect(AgentPerf.shape.summary.shape[key]).toBe(schema);
+    }
   });
 });

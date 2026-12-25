@@ -1,6 +1,6 @@
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
-import type { Finding, RunSummary, RunTrace } from '@devdigest/shared';
+import type { Finding, RunSkill, RunSummary, RunTrace } from '@devdigest/shared';
 
 /**
  * A2 — review data-access. The ONLY layer touching the DB for the review
@@ -166,6 +166,11 @@ export class ReviewRepository {
     },
   ): Promise<void> {
     return runRepo.completeAgentRun(this.db, runId, values);
+  }
+
+  /** Record the skills a run sends to the model (`completeAgentRun` never touches them). */
+  saveRunSkills(runId: string, skills: RunSkill[]): Promise<void> {
+    return runRepo.saveRunSkills(this.db, runId, skills);
   }
 
   /** Record the head SHA a review ran against (PR-list freshness derivation). */

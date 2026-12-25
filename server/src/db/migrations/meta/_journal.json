@@ -120,6 +120,13 @@
       "when": 1798208040187,
       "tag": "0016_shiny_spiral",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798241713706,
+      "tag": "0017_brown_lifeguard",
+      "breakpoints": true
     }
   ]
 }

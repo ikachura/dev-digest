@@ -1,4 +1,6 @@
 import { pgTable, uuid, text, integer, jsonb, timestamp, doublePrecision, boolean } from 'drizzle-orm/pg-core';
+// Type-only (erased at runtime), so drizzle-kit never has to resolve the alias.
+import type { RunSkill } from '@devdigest/shared';
 import { workspaces } from './core';
 import { agents } from './agents';
 import { pullRequests } from './pulls';
@@ -32,6 +34,8 @@ export const agentRuns = pgTable('agent_runs', {
   score: integer('score'),
   /** Findings that tripped the agent's gate (severity ≥ ciFailOn). */
   blockers: integer('blockers'),
+  /** Skills whose text was sent to the model: [] = none, null = no record (older run, or it ended before reading them). */
+  skills: jsonb('skills').$type<RunSkill[]>(),
 });
 
 /** Whole trace of one run as a SINGLE jsonb document. */
