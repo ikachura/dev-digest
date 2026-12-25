@@ -205,8 +205,16 @@ export async function completeAgentRun(
 }
 
 /** Record the skills a run sends to the model, whatever its status is by now. */
-export async function saveRunSkills(db: Db, runId: string, skills: RunSkill[]): Promise<void> {
-  await db.update(t.agentRuns).set({ skills }).where(eq(t.agentRuns.id, runId));
+export async function saveRunSkills(
+  db: Db,
+  workspaceId: string,
+  runId: string,
+  skills: RunSkill[],
+): Promise<void> {
+  await db
+    .update(t.agentRuns)
+    .set({ skills })
+    .where(and(eq(t.agentRuns.id, runId), eq(t.agentRuns.workspaceId, workspaceId)));
 }
 
 /** Persist the WHOLE run log as ONE document. PK = runId → agent_runs. */

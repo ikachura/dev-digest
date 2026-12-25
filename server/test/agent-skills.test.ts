@@ -168,7 +168,7 @@ async function execute(links: LinkedSkillRow[], opts: RunOptions = {}) {
     completeAgentRun: async (_runId: string, row: { status: string }) => {
       statuses.push(row.status);
     },
-    saveRunSkills: async (runId: string, skills: RunSkill[]) => {
+    saveRunSkills: async (_workspaceId: string, runId: string, skills: RunSkill[]) => {
       saved.push({ runId, skills });
       if (opts.cancel === 'after-save') runBus.cancel(runId);
     },

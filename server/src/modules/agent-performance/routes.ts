@@ -7,16 +7,18 @@ import { IdParams } from '../_shared/schemas.js';
 import { MAX_PERIOD_MS } from './constants.js';
 import { AgentPerformanceService } from './service.js';
 
+const FIRST_MOMENT = Date.parse('0001-01-01T00:00:00Z');
+
 /**
- * An ISO moment with an offset. Limited to 1970..9999: Postgres rejects what
+ * An ISO moment with an offset. Limited to the years 1..9999: Postgres rejects what
  * `Date` makes of the years around 0 and 10000, which would be a 500.
  */
 const Moment = z
   .string()
   .datetime({ offset: true })
   .transform((s) => new Date(s))
-  .refine((d) => d.getTime() >= 0 && d.getTime() < Date.UTC(10_000, 0), {
-    message: 'Must be a date from 1970 to 9999',
+  .refine((d) => d.getTime() >= FIRST_MOMENT && d.getTime() < Date.UTC(10_000, 0), {
+    message: 'Must be a date from year 1 to 9999',
   });
 
 /** Nothing (= 30 days), `period`, or `from` with `to`. */

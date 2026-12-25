@@ -9,6 +9,7 @@ import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/platform/config.js';
 import { MockGitHubClient, MockLLMProvider, MockSecretsProvider } from '../src/adapters/mocks.js';
 import { seed, DEFAULT_WORKSPACE_NAME } from '../src/db/seed.js';
+import { ReviewRepository } from '../src/modules/reviews/repository.js';
 import { schema } from '../src/db/schema.js';
 import * as t from '../src/db/schema.js';
 
@@ -328,6 +329,18 @@ d('agent performance (Testcontainers pg)', () => {
       });
     });
 
+    it('AC-30: the skills of a run are saved only within its workspace', async () => {
+      const repo = new ReviewRepository(db());
+      const run = await addRun('2026-10-01T00:00:00Z');
+      const saved = async () =>
+        (await db().select({ skills: t.agentRuns.skills }).from(t.agentRuns).where(eq(t.agentRuns.id, run)))[0]!.skills;
+      const skills = [{ id: 's1', name: 'rules' }];
+      await repo.saveRunSkills(otherWs, run, skills);
+      expect(await saved()).toBeNull();
+      await repo.saveRunSkills(ws, run, skills);
+      expect(await saved()).toEqual(skills);
+    });
+
     it('AC-44: an agent of another workspace or an unknown one → 404', async () => {
       expect((await get(`/agents/${otherAgent}/stats`)).statusCode).toBe(404);
       expect((await get('/agents/00000000-0000-4000-8000-0000000000aa/stats')).statusCode).toBe(404);
@@ -390,6 +403,19 @@ d('agent performance (Testcontainers pg)', () => {
       expect((await get('/agents/not-a-uuid/stats')).statusCode).toBe(422);
       const offset = await perf(`from=${encodeURIComponent('2026-11-01T02:00:00+02:00')}&to=${TO}`);
       expect(offset.period.start).toBe(FROM);
+    });
+
+    it('AC-5: an old range is a valid one without runs; the first accepted moment is the start of year 1', async () => {
+      for (const query of [
+        'from=1960-01-01T00:00:00.000Z&to=1960-01-31T00:00:00.000Z',
+        'from=0001-01-01T00:00:00.000Z&to=0001-01-31T00:00:00.000Z',
+      ]) {
+        expect((await perf(query)).summary.runs).toBe(0);
+        expect((await stats(agent, query)).runs).toBe(0);
+      }
+      const below = 'from=0001-01-01T00:00:00%2B01:00&to=0001-01-31T00:00:00Z';
+      expect((await get(`/agents/performance?${below}`)).statusCode).toBe(422);
+      expect((await get(`/agents/${agent}/stats?${below}`)).statusCode).toBe(422);
     });
 
     it('Performance: the number of statements does not grow with the agents', async () => {

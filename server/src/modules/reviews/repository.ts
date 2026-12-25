@@ -169,8 +169,8 @@ export class ReviewRepository {
   }
 
   /** Record the skills a run sends to the model (`completeAgentRun` never touches them). */
-  saveRunSkills(runId: string, skills: RunSkill[]): Promise<void> {
-    return runRepo.saveRunSkills(this.db, runId, skills);
+  saveRunSkills(workspaceId: string, runId: string, skills: RunSkill[]): Promise<void> {
+    return runRepo.saveRunSkills(this.db, workspaceId, runId, skills);
   }
 
   /** Record the head SHA a review ran against (PR-list freshness derivation). */

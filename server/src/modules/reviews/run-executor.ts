@@ -235,6 +235,7 @@ export class ReviewRunExecutor {
       const sentSkills = await this.agentSkills.promptSkills(agent.id);
       // SPEC-06 — saved now, so a run that fails or is cancelled later keeps it.
       await this.repo.saveRunSkills(
+        workspaceId,
         runId,
         sentSkills.map(({ id, name }) => ({ id, name })),
       );
