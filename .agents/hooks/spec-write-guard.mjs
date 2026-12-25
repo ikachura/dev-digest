@@ -78,13 +78,21 @@ if (tool === "Edit") {
   after = args.replace_all ? before.replaceAll(from, () => to) : before.replace(from, () => to);
 }
 if (typeof after !== "string") block("no content");
-// The status is the last one on the `# Spec:` line: a feature name or a comment may contain "Status:" too.
-// Specs older than SPEC-01 have a line of their own.
+// The status is the last field of the `# Spec:` line, and nothing may follow it. Specs older than
+// SPEC-01 have a line of their own.
+const headerOf = (text) => text.match(/^# Spec:.*$/m)?.[0].trimEnd();
 const statusOf = (text) => {
-  const header = text.match(/^# Spec:.*$/m)?.[0];
-  const found = header ? [...header.matchAll(/\bStatus:[\s*]*([a-z]+)/gi)].at(-1) : text.match(/^[\s*]*Status:[\s*]*([a-z]+)/im);
-  return found?.[1].toLowerCase();
+  const header = headerOf(text);
+  if (header === undefined) return text.match(/^[\s*]*Status:[\s*]*([a-z]+)/im)?.[1].toLowerCase();
+  return header.match(/ \| Status: (draft|approved|implemented)$/)?.[1];
 };
+// A second status above the first section would show one thing to a reader and another to this hook.
+if ((after.split(/^## /m)[0].match(/\bStatus[\s*]*:/gi) ?? []).length > 1) block('only one "Status:" may stand above the first section');
+const newHeader = headerOf(after);
+if (headerOf(before) !== undefined && newHeader === undefined) block('the "# Spec: …" header may not be removed');
+if (newHeader !== undefined && (statusOf(after) === undefined || newHeader.split(/\|\s*Status:/i).length !== 2)) {
+  block('the "# Spec: …" header ends with one status field: "| Status: draft"');
+}
 const [was, now] = [statusOf(before), statusOf(after)];
 if (isNew && !after.startsWith("# Spec: ")) block("a new spec starts with its \"# Spec: …\" header line");
 if (isNew && now !== "draft") block('a new spec starts with "Status: draft"');
