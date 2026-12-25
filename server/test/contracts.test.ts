@@ -6,6 +6,8 @@ import {
   BlastRadius,
   Risks,
   PrHistory,
+  PrBrief,
+  PrBriefState,
   SmartDiff,
   SmartDiffRole,
   Conformance,
@@ -94,7 +96,7 @@ describe('AI contracts parse fixtures', () => {
     ).not.toThrow();
     expect(() =>
       Risks.parse({
-        risks: [{ kind: 'security', title: 't', explanation: 'e', severity: 'high', file_refs: [] }],
+        risks: [{ kind: 'security', title: 't', explanation: 'e', severity: 'high', file_refs: ['a.ts'] }],
       }),
     ).not.toThrow();
     expect(() =>
@@ -195,6 +197,55 @@ describe('AI contracts parse fixtures', () => {
     const state = { tour: full, unavailable: null, generating: false, outdated: true, failure: 'model_timeout' };
     expect(OnboardingState.parse(state)).toEqual(state);
     expect(Onboarding.safeParse({ ...skeleton, reason: 'because' }).success).toBe(false);
+  });
+
+  it('AC-27 (SPEC-03): PrBrief with every missing kind, and its state', () => {
+    const risk = {
+      kind: 'data',
+      title: 'Lost writes',
+      explanation: 'Two writers.',
+      severity: 'high',
+      file_refs: ['a.ts', 'b.ts', 'c.ts'],
+    };
+    const brief = {
+      commit: 'abc',
+      indexed_sha: 'def',
+      summary: 'Adds a cache.',
+      risks: [risk],
+      review_focus: [
+        { file: 'a.ts', line: 3, reason: 'The lock.', source: 'pr' },
+        { file: 'z.ts', line: 9, reason: 'The caller.', source: 'map' },
+      ],
+      left_out: { risks: false, review_focus: false },
+      missing: [
+        { kind: 'no_intent' },
+        { kind: 'old_intent' },
+        { kind: 'no_index', reason: 'no_data' },
+        { kind: 'partial_index' },
+        { kind: 'issue', ref: '#1', reason: 'no_token' },
+        { kind: 'document', path: 'docs/a.md', reason: 'no_clone' },
+        { kind: 'files', stored: 100, total: 329 },
+        { kind: 'cut', part: 'description', refs: [] },
+        { kind: 'left_out', part: 'issues', refs: ['#2'] },
+      ],
+    };
+    expect(PrBrief.parse(brief)).toEqual(brief);
+    const state = { brief, outdated: true, failure: 'model_timeout' };
+    expect(PrBriefState.parse(state)).toEqual(state);
+    const none = { brief: null, outdated: false, failure: null };
+    expect(PrBriefState.parse(none)).toEqual(none);
+
+    const accepts = (change: object) => PrBrief.safeParse({ ...brief, ...change }).success;
+    expect(accepts({ indexed_sha: null, risks: [], review_focus: [], missing: [] })).toBe(true);
+    expect(accepts({ risks: Array.from({ length: 5 }, () => risk) })).toBe(true);
+    expect(accepts({ risks: Array.from({ length: 6 }, () => risk) })).toBe(false);
+    expect(accepts({ review_focus: Array.from({ length: 6 }, () => brief.review_focus[0]) })).toBe(false);
+    expect(accepts({ risks: [{ ...risk, file_refs: [] }] })).toBe(false);
+    expect(accepts({ risks: [{ ...risk, file_refs: ['a', 'b', 'c', 'd'] }] })).toBe(false);
+    expect(accepts({ risks: [{ ...risk, kind: 'bugs' }] })).toBe(false);
+    expect(accepts({ review_focus: [{ ...brief.review_focus[0], line: 0 }] })).toBe(false);
+    expect(accepts({ summary: '' })).toBe(false);
+    expect(accepts({ missing: [{ kind: 'other' }] })).toBe(false);
   });
 
   it('Conformance / EvalRun / MemoryItem', () => {

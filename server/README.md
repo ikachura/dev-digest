@@ -75,6 +75,7 @@ flowchart TB
     reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)"]
     intent["intent<br/>/pulls/:id/intent · /pulls/:id/intent/regenerate"]
     smartDiff["smart-diff<br/>/pulls/:id/smart-diff"]
+    brief["brief<br/>/pulls/:id/brief"]
   end
   subgraph Agents["Agents & skills"]
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills"]
@@ -134,6 +135,11 @@ no clone parsing); 404 for a PR outside the workspace, 422 for a bad uuid. `GET 
 returns the merged pull requests that touched the same files, read from GitHub; without a token or
 when GitHub fails it answers 200 with `unavailable`
 ([`src/modules/blast/README.md`](src/modules/blast/README.md)).
+
+`GET /pulls/:id/brief` (database only) and `POST /pulls/:id/brief` (5/min, at most one model answer)
+read and generate the PR Brief (SPEC-03). Both answer `PrBriefState`; a failed generation is a 200
+with `failure` set. 404 for a PR outside the workspace
+([`src/modules/brief/README.md`](src/modules/brief/README.md)).
 
 Project context (SPEC-01) routes, all workspace scoped
 ([`src/modules/project-context/README.md`](src/modules/project-context/README.md)):

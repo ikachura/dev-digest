@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { ContextSkipReason } from './project-context.js';
 
 /**
- * PR Brief building blocks: Intent, Blast radius, Risks, PR History,
- * Smart Diff. Composed into PrBrief.
+ * What the PR page shows about a pull request: Intent, Blast radius, PR History,
+ * Smart Diff, and the PR Brief with its Risks.
  */
 
 // ---- Intent ----
@@ -65,7 +66,7 @@ export const Intent = z.object({
   intent: z.string(),
   in_scope: z.array(z.string()),
   out_of_scope: z.array(z.string()),
-  /** M3 fields — nullish so legacy rows / PrBrief payloads without them still parse. */
+  /** M3 fields — nullish so legacy rows without them still parse. */
   basis: IntentBasis.nullish(),
   confidence: IntentConfidence.nullish(),
   risk_areas: z.array(IntentRiskArea).nullish(),
@@ -129,7 +130,7 @@ export const BlastRadius = z.object({
   changed_symbols: z.array(ChangedSymbol),
   downstream: z.array(DownstreamImpact),
   summary: z.string(),
-  /** M4 fields — nullish so legacy PrBrief payloads without them still parse. */
+  /** M4 fields — nullish so older payloads without them still parse. */
   changed_files: z.number().int().nullish(),
   /** `null` = the impact is unknown (no index or no files), never "no impact". */
   totals: BlastTotals.nullish(),
@@ -147,11 +148,12 @@ export const RiskSeverity = z.enum(['high', 'medium', 'low']);
 export type RiskSeverity = z.infer<typeof RiskSeverity>;
 
 export const Risk = z.object({
-  kind: z.string(),
+  kind: IntentRiskKind,
   title: z.string(),
   explanation: z.string(),
   severity: RiskSeverity,
-  file_refs: z.array(z.string()),
+  /** Files of the PR or of its blast radius map, without lines. */
+  file_refs: z.array(z.string()).min(1).max(3),
 });
 export type Risk = z.infer<typeof Risk>;
 
@@ -220,11 +222,74 @@ export const SmartDiff = z.object({
 });
 export type SmartDiff = z.infer<typeof SmartDiff>;
 
-// ---- Composed PR Brief (pr_brief.json) ----
+// ---- PR Brief (pr_brief.json, SPEC-03) ----
+/** A place to read first. `map` = a caller in the default branch, not a file of the PR. */
+export const BriefFocusItem = z.object({
+  file: z.string(),
+  line: z.number().int().positive(),
+  reason: z.string(),
+  source: z.enum(['pr', 'map']),
+});
+export type BriefFocusItem = z.infer<typeof BriefFocusItem>;
+
+/** Parts of the model's input that can be cut to fit the token budget, in the order of room. */
+export const BriefPart = z.enum(['files', 'callers', 'description', 'issues', 'documents']);
+export type BriefPart = z.infer<typeof BriefPart>;
+
+/** One case of data the brief was made without. */
+export const BriefMissing = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('no_intent') }),
+  z.object({ kind: z.literal('old_intent') }),
+  z.object({ kind: z.literal('no_index'), reason: BlastIndexReason }),
+  z.object({ kind: z.literal('partial_index') }),
+  z.object({
+    kind: z.literal('issue'),
+    ref: z.string(),
+    reason: z.enum(['not_found', 'no_token', 'failed']),
+  }),
+  z.object({ kind: z.literal('document'), path: z.string(), reason: ContextSkipReason }),
+  z.object({ kind: z.literal('files'), stored: z.number().int(), total: z.number().int() }),
+  z.object({
+    kind: z.enum(['cut', 'left_out']),
+    part: BriefPart,
+    /** Which issues or documents; empty for the other parts. */
+    refs: z.array(z.string()),
+  }),
+]);
+export type BriefMissing = z.infer<typeof BriefMissing>;
+
 export const PrBrief = z.object({
-  intent: Intent,
-  blast: BlastRadius,
-  risks: Risks,
-  history: PrHistory,
+  /** The PR's stored head commit when the generation started. */
+  commit: z.string(),
+  /** Commit of the default branch that the lines of `map` files belong to. */
+  indexed_sha: z.string().nullable(),
+  summary: z.string().min(1),
+  risks: z.array(Risk).max(5),
+  review_focus: z.array(BriefFocusItem).max(5),
+  /** The list is empty because no file or line of the model's items could be confirmed. */
+  left_out: z.object({ risks: z.boolean(), review_focus: z.boolean() }),
+  missing: z.array(BriefMissing),
 });
 export type PrBrief = z.infer<typeof PrBrief>;
+
+export const PrBriefFailure = z.enum([
+  'no_files',
+  'no_api_key',
+  'model_timeout',
+  'model_failed',
+  'invalid_answer',
+  'save_failed',
+  'internal',
+]);
+export type PrBriefFailure = z.infer<typeof PrBriefFailure>;
+
+/** Response of `GET` and `POST /pulls/:id/brief`. A failed generation is not an HTTP error. */
+export const PrBriefState = z.object({
+  /** The saved brief; a failed generation leaves the earlier one. */
+  brief: PrBrief.nullable(),
+  /** The brief was made for another commit than the PR's stored head. */
+  outdated: z.boolean(),
+  /** Why this generation failed; always null in the answer of `GET`. */
+  failure: PrBriefFailure.nullable(),
+});
+export type PrBriefState = z.infer<typeof PrBriefState>;

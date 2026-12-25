@@ -15,6 +15,7 @@ export function VerdictBanner({
   score,
   findingsCount,
   agentName,
+  namespace = "prReview",
 }: {
   verdict: Verdict;
   summary: string | null;
@@ -23,8 +24,10 @@ export function VerdictBanner({
   /** Kept for callers; no longer rendered (HW1: the red CRITICAL count shows it). */
   blockers?: number;
   agentName?: string | null;
+  /** Where the `verdict.*` labels come from; the PR Brief has its own copy. */
+  namespace?: "prReview" | "brief.banner";
 }) {
-  const t = useTranslations("prReview");
+  const t = useTranslations(namespace);
   const m = VERDICT_META[verdict] ?? VERDICT_META.comment;
   const VIcon = Icon[m.icon];
   return (

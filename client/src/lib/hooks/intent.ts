@@ -4,7 +4,7 @@
    back in `error`, not as an HTTP error. Every request goes through api.ts. */
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import type { PrIntentResponse } from "@devdigest/shared";
 
@@ -12,6 +12,7 @@ import type { PrIntentResponse } from "@devdigest/shared";
 export const intentKeys = {
   all: ["pull-intent"] as const,
   detail: (prId: string) => ["pull-intent", prId] as const,
+  regenerate: (prId: string) => ["pull-intent", prId, "regenerate"] as const,
 };
 
 /**
@@ -33,10 +34,18 @@ export function useIntent(prId: string | null, opts?: { enabled?: boolean }) {
 export function useRegenerateIntent(prId: string) {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: intentKeys.regenerate(prId),
     mutationFn: () => api.post<PrIntentResponse>(`/pulls/${prId}/intent/regenerate`),
     meta: { skipGlobalErrorToast: true },
     onSuccess: (res) => {
       qc.setQueryData<PrIntentResponse>(intentKeys.detail(prId), res);
     },
   });
+}
+
+/** True while the intent is loading, is read again or regenerates, wherever that was started. */
+export function useIntentPending(prId: string): boolean {
+  const { isFetching } = useIntent(prId);
+  const regenerating = useIsMutating({ mutationKey: intentKeys.regenerate(prId) }) > 0;
+  return isFetching || regenerating;
 }

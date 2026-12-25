@@ -285,6 +285,39 @@ export class ProjectContextService {
     };
   }
 
+  /**
+   * The documents of all enabled agents of the workspace for one repository: agents in
+   * list order, each one's in prompt order, every path once at its first place. The
+   * texts are whole, the caller has a budget of its own. An empty document has nothing
+   * to send, so it is in neither list.
+   */
+  async forEnabledAgents(input: { workspaceId: string; repoId: string }): Promise<{
+    docs: { path: string; text: string }[];
+    unread: { path: string; reason: ContextSkipReason }[];
+  }> {
+    const repo = await this.requireRepo(input.workspaceId, input.repoId);
+    const agents = (await this.agents.list(input.workspaceId)).filter((agent) => agent.enabled);
+    const selected = await Promise.all(
+      agents.map((agent) => this.selectPaths({ kind: 'agent', id: agent.id }, repo.id)),
+    );
+    const paths = [...new Set(selected.flat().map((item) => item.path))];
+    if (paths.length === 0) return { docs: [], unread: [] };
+
+    const root = await this.cloneRoot(repo);
+    if (!root) return { docs: [], unread: paths.map((path) => ({ path, reason: 'no_clone' })) };
+    const documents = await this.store.scan(root);
+    const results = await Promise.all(
+      paths.map(async (path) => {
+        if (!documents.has(path)) return { path, ok: false, reason: 'not_found' } as const;
+        return { path, ...(await this.store.read(root, path)) };
+      }),
+    );
+    return {
+      docs: results.flatMap((r) => (r.ok && r.text.trim() ? [{ path: r.path, text: r.text }] : [])),
+      unread: results.flatMap((r) => (r.ok ? [] : [{ path: r.path, reason: r.reason }])),
+    };
+  }
+
   private async selectPaths(owner: DocumentOwner, repoId: string): Promise<SelectedPath[]> {
     const own = await this.repo.attachedPaths(owner, repoId);
     if (owner.kind === 'skill') return mergePaths(own, []);

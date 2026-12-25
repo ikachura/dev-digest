@@ -170,7 +170,9 @@ export function buildDiagram(diagram: Diagram | null): string | null {
 }
 
 /** Our name for a failed model call; the provider's own text is neither shown nor logged. */
-export function reasonOfError(err: unknown): OnboardingReason {
+export function reasonOfError(
+  err: unknown,
+): Extract<OnboardingReason, 'no_api_key' | 'model_timeout' | 'invalid_answer' | 'model_failed'> {
   if (err instanceof ConfigError) return 'no_api_key';
   const message = err instanceof Error ? err.message : '';
   if (/timed out/i.test(message)) return 'model_timeout';

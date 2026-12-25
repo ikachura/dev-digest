@@ -22,7 +22,12 @@ import {
   type PullFileForIntent,
   type PullForIntent,
 } from './repository.js';
-import { resolveIntentSources, toSourceRecords } from './source-resolver.js';
+import {
+  resolveIntentSources,
+  resolveLinkedIssues,
+  toSourceRecords,
+  type LinkedIssue,
+} from './source-resolver.js';
 
 /**
  * Intent layer (M3): why does this PR exist?
@@ -56,6 +61,15 @@ export type IntentForReview = {
   logLines: string[];
   error: { code: string; message: string } | null;
 };
+
+/** What the PR brief gets from the intent layer. */
+export interface IntentForBrief {
+  /** The saved intent, also when it is out of date. */
+  intent: PrIntentRecord | null;
+  /** The saved intent was made for the PR as it is now. */
+  current: boolean;
+  issues: LinkedIssue[];
+}
 
 export interface IntentServiceOptions {
   /** External doc fetcher (tests inject a stub). */
@@ -172,6 +186,20 @@ export class IntentService {
     );
     if (rec.basis && rec.confidence) logLines.push(`${rec.basis} · ${rec.confidence}`);
     return { intent: rec, specs, specsRead, specPaths, cache: 'miss', logLines, error: null };
+  }
+
+  /** The saved intent and the linked issues, read whole. Never derives an intent. */
+  async factsForBrief(workspaceId: string, prId: string): Promise<IntentForBrief> {
+    const { pull, issues, cached, hash } = await this.load(workspaceId, prId);
+    return {
+      intent: cached ? publicRecord(cached) : null,
+      current: cached?.input_hash === hash,
+      issues: await resolveLinkedIssues(
+        { github: () => this.container.github() },
+        { owner: pull.owner, name: pull.name },
+        issues,
+      ),
+    };
   }
 
   // ---- internals -----------------------------------------------------------

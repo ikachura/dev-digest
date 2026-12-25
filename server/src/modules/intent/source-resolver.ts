@@ -272,6 +272,45 @@ export async function resolveIntentSources(
   return applyBudget([...dbSources(input), ...linked], MAX_TOTAL_CHARS);
 }
 
+/** A linked issue read whole; `reason` says why there is no text. */
+export interface LinkedIssue {
+  ref: string;
+  text: string | null;
+  reason: 'not_found' | 'no_token' | 'failed' | null;
+}
+
+/**
+ * Only the linked issues of a PR, concurrently and under the same overall deadline.
+ * The texts are not cut: the caller has a budget of its own and must know what it cuts.
+ */
+export async function resolveLinkedIssues(
+  deps: Pick<SourceResolverDeps, 'github' | 'deadlineMs'>,
+  repo: RepoRef,
+  links: IssueLink[],
+): Promise<LinkedIssue[]> {
+  let hasToken = true;
+  let gh: Promise<GitHubClient> | undefined;
+  const lazyGithub = (): Promise<GitHubClient> =>
+    (gh ??= deps.github().catch((err: unknown) => {
+      if (err instanceof ConfigError) hasToken = false;
+      throw err;
+    }));
+
+  const signal = AbortSignal.timeout(deps.deadlineMs ?? RESOLVE_DEADLINE_MS);
+  return Promise.all(
+    links.map(async (link): Promise<LinkedIssue> => {
+      const { ref, status, text } = await beforeDeadline(
+        resolveIssue(link, repo, lazyGithub),
+        link,
+        signal,
+      );
+      if (text !== null) return { ref, text, reason: null };
+      if (status === 'not_found') return { ref, text, reason: 'not_found' };
+      return { ref, text, reason: hasToken ? 'failed' : 'no_token' };
+    }),
+  );
+}
+
 /** Drop the text: what is stored / logged / returned to the client. */
 export function toSourceRecords(sources: ResolvedSource[]): IntentSource[] {
   return sources.map(({ text: _text, ...s }) => s);

@@ -31,4 +31,18 @@ describe("VerdictBanner (smoke)", () => {
     expect(screen.getByText("1 findings")).toBeInTheDocument();
     expect(screen.queryByText(/blocker/)).not.toBeInTheDocument();
   });
+
+  it("SPEC-03 D7: labels come from prReview by default and from the given namespace otherwise", () => {
+    const labels = (of: string) => ({ verdict: { approve: `${of} approve`, findingsCount: `${of} {count}`, prScore: `${of} score` } });
+    const ui = (namespace?: "brief.banner") => (
+      <NextIntlClientProvider locale="en" messages={{ prReview: labels("runs"), brief: { banner: labels("brief") } }}>
+        <VerdictBanner verdict="approve" summary={null} score={90} findingsCount={3} namespace={namespace} />
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(ui());
+    for (const text of ["runs approve", "runs 3", "runs score"]) expect(screen.getByText(text)).toBeInTheDocument();
+    rerender(ui("brief.banner"));
+    for (const text of ["brief approve", "brief 3", "brief score"]) expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(/^runs/)).not.toBeInTheDocument();
+  });
 });

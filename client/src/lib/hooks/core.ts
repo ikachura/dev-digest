@@ -123,9 +123,14 @@ export function usePulls(repoId: string | null | undefined) {
   });
 }
 
+/** Query key of one PR's detail. */
+export const pullKeys = {
+  detail: (prId: string | number | null | undefined) => ["pull", prId] as const,
+};
+
 export function usePullDetail(prId: string | number | null | undefined) {
   return useQuery({
-    queryKey: ["pull", prId],
+    queryKey: pullKeys.detail(prId),
     queryFn: () => api.get<PrDetail>(`/pulls/${prId}`),
     enabled: prId != null,
   });

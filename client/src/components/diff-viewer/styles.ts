@@ -11,6 +11,24 @@ export const s = {
     overflow: "hidden",
     background: "var(--bg-elevated)",
   } satisfies CSSProperties,
+  /** The file the page address points to. Also replaces the focus ring of this card. */
+  fileCardTarget: {
+    outline: "2px solid var(--accent)",
+    outlineOffset: -1,
+    // Lands below the sticky PR header and the sticky group header (about 40px).
+    scrollMarginTop: "calc(var(--pr-header-h, 0px) + 52px)",
+  } satisfies CSSProperties,
+  /** "This line is not in the diff", between the file header and its lines. */
+  targetNote: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    borderTop: "1px solid var(--border)",
+    padding: "8px 14px",
+    fontSize: 12.5,
+    color: "var(--text-secondary)",
+  } satisfies CSSProperties,
+  targetNoteIcon: { color: "var(--warn)", flexShrink: 0 } satisfies CSSProperties,
   fileHeader: {
     display: "flex",
     alignItems: "center",

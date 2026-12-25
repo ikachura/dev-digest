@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent, cleanup, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord, PrFile, ReviewRecord, SmartDiff } from "@devdigest/shared";
+import briefMessages from "../../../../../../../../messages/en/brief.json";
 import prReviewMessages from "../../../../../../../../messages/en/prReview.json";
 import shellMessages from "../../../../../../../../messages/en/shell.json";
 
@@ -76,19 +77,39 @@ const REVIEW: ReviewRecord = {
   findings: [finding({}), finding({ id: "f2", severity: "WARNING", title: "Off-patch finding", start_line: 99, end_line: 99 })],
 };
 
-function renderTab() {
-  return render(
-    <NextIntlClientProvider locale="en" messages={{ prReview: prReviewMessages, shell: shellMessages }}>
-      <DiffTab prId="pr-1" filesCount={FILES.length} files={FILES} canComment={false} />
-    </NextIntlClientProvider>,
+function tabUi(props: Partial<React.ComponentProps<typeof DiffTab>> = {}) {
+  return (
+    <NextIntlClientProvider
+      locale="en"
+      messages={{ brief: briefMessages, prReview: prReviewMessages, shell: shellMessages }}
+    >
+      <DiffTab
+        prId="pr-1"
+        filesCount={FILES.length}
+        files={FILES}
+        canComment={false}
+        target={null}
+        filesSettled
+        {...props}
+      />
+    </NextIntlClientProvider>
   );
 }
+const renderTab = (props?: Partial<React.ComponentProps<typeof DiffTab>>) => render(tabUi(props));
+
+// jsdom has no scrollIntoView.
+const scroll = vi.fn();
+const scrolledTo = () => scroll.mock.calls.map(([el]) => el as Element);
+Element.prototype.scrollIntoView = function (this: Element, arg) {
+  scroll(this, arg);
+};
 
 beforeEach(() => {
   mocks.reviews = [REVIEW];
   mocks.comments = [];
   mocks.smart = { data: SMART, isError: false, refetch: vi.fn() };
   mocks.mutate.mockReset();
+  scroll.mockReset();
 });
 afterEach(cleanup);
 
@@ -230,5 +251,178 @@ describe("DiffTab", () => {
     expect(screen.queryByRole("heading", { level: 3 })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(refetch).toHaveBeenCalled();
+  });
+});
+
+describe("DiffTab opened at a target", () => {
+  const NOT_IN_DIFF = "File not in this PR's diff";
+  const flat = { data: undefined, isError: true, isFetching: false, refetch: vi.fn() };
+  const card = (path: string) => screen.getByRole("group", { name: path });
+  /** Cards drawn as the target. */
+  const outlined = () =>
+    FILES.flatMap((f) => screen.queryAllByRole("group", { name: f.path })).filter((el) => el.style.outline !== "");
+
+  it.each([
+    ["a file of the collapsed Docs group", "README.md", "readme-line;", SMART],
+    ["a file with more than 200 changed lines", "src/big.ts", "big-line;", SMART],
+    ["a file of the flat fallback", "src/big.ts", "big-line;", null],
+  ])("AC-22: opens %s at its line, outlined and focused", (_name, path, text, smart) => {
+    mocks.smart = smart ? { data: smart, isError: false, isFetching: false, refetch: vi.fn() } : flat;
+    renderTab({ target: { file: path, line: 11 } });
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scrolledTo()[0]).toContainElement(screen.getByText(text));
+    expect(scrolledTo()[0]).not.toContainElement(screen.getByText(path));
+    expect(outlined()).toEqual([card(path)]);
+    expect(card(path)).toHaveFocus();
+    expect(screen.queryByText(NOT_IN_DIFF)).not.toBeInTheDocument();
+  });
+
+  it.each([["grouped"], ["flat"]])("AC-22: a file stored twice gives one target (%s)", (mode) => {
+    const doc = SMART.groups[3]!;
+    const twice = { ...SMART, groups: [{ ...doc, files: [...doc.files, ...doc.files] }] };
+    mocks.smart = mode === "flat" ? flat : { data: twice, isError: false, isFetching: false, refetch: vi.fn() };
+    renderTab({ files: [...FILES, FILES[0]!], target: { file: "README.md", line: 11 } });
+    expect(screen.getAllByText("README.md")).toHaveLength(2);
+    expect(outlined()).toHaveLength(1);
+    expect(outlined()[0]).toHaveFocus();
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(outlined()[0]).toContainElement(scrolledTo()[0] as HTMLElement);
+  });
+
+  it("AC-23: a target without a line opens the file at its top", () => {
+    renderTab({ target: { file: "README.md", line: null } });
+    expect(screen.getByText("readme-line;")).toBeInTheDocument();
+    expect(scrolledTo()).toEqual([card("README.md")]);
+    expect(card("README.md")).toHaveFocus();
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("AC-24: no false message while failed groups are loaded again", () => {
+    mocks.smart = flat;
+    const target = { file: "src/big.ts", line: 11 };
+    const { rerender } = renderTab({ target });
+    expect(screen.queryByText(NOT_IN_DIFF)).toBeNull();
+    // Without data the query goes back to pending when it is retried.
+    mocks.smart = { data: undefined, isError: false, isFetching: true, refetch: vi.fn() };
+    rerender(tabUi({ target }));
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(screen.queryByText(NOT_IN_DIFF)).toBeNull();
+  });
+
+  it.each([["grouped"], ["flat"]])("AC-24: a file that is not in the diff gives a message, no jump (%s)", (mode) => {
+    if (mode === "flat") mocks.smart = flat;
+    const path = "src/<img src=x onerror=alert(1)>.ts";
+    const { container } = renderTab({ target: { file: path, line: 4711 } });
+    const message = screen.getByRole("note", { name: NOT_IN_DIFF });
+    expect(message).toHaveTextContent(path);
+    expect(message).not.toHaveTextContent("4711");
+    expect(container.querySelector("img[src]")).toBeNull();
+    expect(message).toHaveFocus();
+    expect(scrolledTo()).toEqual([message]);
+    expect(outlined()).toEqual([]);
+  });
+
+  it("AC-25: a line that is not in the diff leaves the file at its top with a note", () => {
+    renderTab({ target: { file: "README.md", line: 400 } });
+    expect(within(card("README.md")).getByRole("note")).toHaveTextContent("Line 400 is not in this diff.");
+    expect(scrolledTo()).toEqual([card("README.md")]);
+  });
+
+  it("AC-24: decides nothing while the groups load, then jumps once", () => {
+    mocks.smart = { data: undefined, isError: false, isFetching: true, refetch: vi.fn() };
+    const target = { file: "README.md", line: 11 };
+    const { rerender } = renderTab({ target });
+    expect(screen.queryByText(NOT_IN_DIFF)).not.toBeInTheDocument();
+    expect(scroll).not.toHaveBeenCalled();
+
+    mocks.smart = { data: SMART, isError: false, isFetching: false, refetch: vi.fn() };
+    rerender(tabUi({ target }));
+    expect(scrolledTo()).toHaveLength(1);
+    expect(card("README.md")).toHaveFocus();
+  });
+
+  it("AC-22, AC-25: old cached groups and patches never decide; the refreshed data does", () => {
+    const target = { file: "README.md", line: 21 };
+    // The collapsed Docs group is there already; the target joins it later.
+    const other = { path: "CHANGELOG.md", additions: 1, deletions: 0, finding_lines: [] };
+    const oldGroups = {
+      ...SMART,
+      groups: SMART.groups.map((g) => (g.role === "docs" ? { ...g, files: [other] } : g)),
+    };
+    const oldFiles = FILES.map((f) => (f.path === "README.md" ? { ...f, patch: null } : f));
+    const newFiles = FILES.map((f) =>
+      f.path === "README.md" ? { ...f, patch: "@@ -20,1 +20,2 @@\n a;\n+fresh-line;" } : f,
+    );
+    const undecided = () => {
+      expect(screen.queryByText(NOT_IN_DIFF)).not.toBeInTheDocument();
+      expect(screen.queryByRole("note")).not.toBeInTheDocument();
+      expect(scroll).not.toHaveBeenCalled();
+    };
+    mocks.smart = { data: oldGroups, isError: false, isFetching: true, refetch: vi.fn() };
+    const { rerender } = renderTab({ target, files: oldFiles, filesSettled: false });
+    undecided();
+    // the groups are ready first, the file joins its group while its patch is still the old one
+    mocks.smart = { data: SMART, isError: false, isFetching: false, refetch: vi.fn() };
+    rerender(tabUi({ target, files: oldFiles, filesSettled: false }));
+    undecided();
+    rerender(tabUi({ target, files: newFiles, filesSettled: true }));
+    expect(scrolledTo()).toHaveLength(1);
+    expect(scrolledTo()[0]).toContainElement(screen.getByText("fresh-line;"));
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("AC-24: a failed refresh decides with the groups there are", () => {
+    const target = { file: "gone.ts", line: null };
+    mocks.smart = { data: SMART, isError: false, isFetching: true, refetch: vi.fn() };
+    const { rerender } = renderTab({ target });
+    expect(screen.queryByText(NOT_IN_DIFF)).not.toBeInTheDocument();
+    mocks.smart = { data: SMART, isError: true, isFetching: false, refetch: vi.fn() };
+    rerender(tabUi({ target }));
+    expect(screen.getByRole("note", { name: NOT_IN_DIFF })).toHaveFocus();
+  });
+
+  it("AC-22: comments, refreshes, reopening the group and another order do not jump again; a new target does", () => {
+    const target = { file: "README.md", line: 11 };
+    const { rerender } = renderTab({ target });
+    expect(scroll).toHaveBeenCalledTimes(1);
+
+    mocks.comments = [
+      { id: 1, path: "README.md", line: 11, side: "RIGHT", body: "late comment", user: "octo", created_at: "2026-12-10T00:00:00Z" },
+    ];
+    rerender(tabUi({ target }));
+    expect(screen.getByText("late comment")).toBeInTheDocument();
+    mocks.smart = { data: SMART, isError: false, isFetching: true, refetch: vi.fn() };
+    rerender(tabUi({ target, filesSettled: false }));
+    mocks.smart = { data: SMART, isError: false, isFetching: false, refetch: vi.fn() };
+    rerender(tabUi({ target }));
+
+    const docs = screen.getByRole("button", { name: /^Docs/ });
+    fireEvent.click(docs);
+    expect(screen.queryByText("README.md")).not.toBeInTheDocument();
+    fireEvent.click(docs);
+    expect(card("README.md")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Original order" }));
+    expect(outlined()).toEqual([card("README.md")]);
+    expect(scroll).toHaveBeenCalledTimes(1);
+
+    rerender(tabUi({ target: { file: "src/big.ts", line: 11 } }));
+    expect(scroll).toHaveBeenCalledTimes(2);
+    expect(outlined()).toEqual([card("src/big.ts")]);
+  });
+
+  it("AC-24: the message stays through a later refresh, and a file that arrives then does not pull the page", () => {
+    const target = { file: "README.md", line: 11 };
+    const withoutDocs = { ...SMART, groups: SMART.groups.filter((g) => g.role !== "docs") };
+    mocks.smart = { data: withoutDocs, isError: false, isFetching: false, refetch: vi.fn() };
+    const { rerender } = renderTab({ target });
+    mocks.smart = { data: withoutDocs, isError: false, isFetching: true, refetch: vi.fn() };
+    rerender(tabUi({ target }));
+    expect(screen.getByRole("note", { name: NOT_IN_DIFF })).toHaveFocus();
+
+    mocks.smart = { data: SMART, isError: false, isFetching: false, refetch: vi.fn() };
+    rerender(tabUi({ target }));
+    expect(screen.queryByText(NOT_IN_DIFF)).not.toBeInTheDocument();
+    expect(outlined()).toEqual([card("README.md")]);
+    expect(scroll).toHaveBeenCalledTimes(1);
   });
 });

@@ -16,6 +16,24 @@ export const s = {
     fontSize: 12.5,
     color: "var(--text-secondary)",
   } satisfies CSSProperties,
+  /** "File not in this PR's diff" at the top of the tab; gets the focus. */
+  notInDiff: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: 10,
+    marginBottom: 18,
+    padding: "12px 14px",
+    border: "1px solid var(--border)",
+    borderRadius: 7,
+    background: "var(--bg-elevated)",
+    fontSize: 13,
+    // Stays below the sticky PR header, with the page's own gap.
+    scrollMarginTop: "calc(var(--pr-header-h, 0px) + 24px)",
+  } satisfies CSSProperties,
+  notInDiffIcon: { color: "var(--warn)", flexShrink: 0, marginTop: 2 } satisfies CSSProperties,
+  notInDiffText: { display: "flex", flexDirection: "column", gap: 4, minWidth: 0 } satisfies CSSProperties,
+  notInDiffTitle: { fontWeight: 600, color: "var(--text-primary)" } satisfies CSSProperties,
+  notInDiffPath: { color: "var(--text-secondary)", overflowWrap: "anywhere" } satisfies CSSProperties,
   srOnly: {
     position: "absolute",
     width: 1,

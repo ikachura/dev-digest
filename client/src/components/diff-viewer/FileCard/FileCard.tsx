@@ -1,6 +1,8 @@
 /* FileCard — one collapsible file in the diff: header (path, finding summary =
    severity-coloured dot + top-severity icon + count, +/- stat, comment count) and, when open, its parsed lines with anchored findings and
-   comments, plus outdated comments and findings outside the patch. */
+   comments, plus outdated comments and findings outside the patch.
+   As the target of the page address it starts open, is outlined and gets one
+   jump (scroll + focus) to its line or its top. */
 "use client";
 
 import React from "react";
@@ -9,7 +11,7 @@ import { Icon, SEV } from "@devdigest/ui";
 import type { FindingRecord } from "@devdigest/shared";
 import type { PrFile } from "@/lib/types";
 import { AUTO_EXPAND_MAX_LINES, SEVERITY_COLOR } from "../constants";
-import { parsePatch, type Line } from "../helpers";
+import { parsePatch, type DiffTarget, type Line } from "../helpers";
 import {
   buildThreads,
   keysForLine,
@@ -75,6 +77,18 @@ function FindingSummary({ fileFindings }: { fileFindings: FindingRecord[] }) {
   );
 }
 
+/** Note for a target line the patch does not have. A part of its own, so that only
+    a card with such a target needs the `brief` messages. */
+function LineNotInDiff({ id, line }: { id: string; line: number }) {
+  const t = useTranslations("brief.diffTarget");
+  return (
+    <div id={id} role="note" style={s.targetNote}>
+      <Icon.AlertTriangle size={13} aria-hidden style={s.targetNoteIcon} />
+      <span>{t("lineNotInDiff", { line: String(line) })}</span>
+    </div>
+  );
+}
+
 export function FileCard({
   file,
   commenting,
@@ -82,6 +96,9 @@ export function FileCard({
   hasFindings,
   defaultOpen,
   openAll,
+  target,
+  targetSettled = true,
+  claimReveal,
 }: {
   file: PrFile;
   commenting?: DiffCommentApi;
@@ -93,13 +110,21 @@ export function FileCard({
   /** "Expand / collapse all files" from the group header; the latest one wins
       over `defaultOpen`, then the user can still toggle the card by hand. */
   openAll?: OpenAllSignal | null;
+  /** Set when the page address points to this file; read on mount for the open state. */
+  target?: DiffTarget | null;
+  /** While false the patch may still change: no jump and no note yet. */
+  targetSettled?: boolean;
+  /** Asked once before the jump; false = the page already made its jump (e.g. this
+      card is back after its group was closed and opened). */
+  claimReveal?: () => boolean;
 }) {
   const t = useTranslations("shell");
   const [open, setOpen] = React.useState(
     () =>
-      openAll?.open ??
-      defaultOpen ??
-      (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES,
+      !!target ||
+      (openAll?.open ??
+        defaultOpen ??
+        (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES),
   );
   // Apply each new expand/collapse-all request (rev changes) to a mounted card.
   const openAllRev = openAll?.rev;
@@ -108,6 +133,28 @@ export function FileCard({
     if (openAllRev !== undefined && openAllOpen !== undefined) setOpen(openAllOpen);
   }, [openAllRev, openAllOpen]);
   const lines = React.useMemo(() => parsePatch(file.patch), [file.patch]);
+
+  const isTarget = !!target;
+  const targetLine = target?.line ?? null;
+  const targetIndex = targetLine === null ? -1 : lines.findIndex((ln) => ln.newNo === targetLine);
+  const showTargetNote = targetSettled && open && targetLine !== null && targetIndex === -1;
+  const noteId = React.useId();
+  const cardRef = React.useRef<HTMLDivElement>(null);
+  const bodyRef = React.useRef<HTMLDivElement>(null);
+  const revealed = React.useRef(false);
+  React.useEffect(() => {
+    const card = cardRef.current;
+    if (!isTarget || !targetSettled || revealed.current || !card) return;
+    revealed.current = true;
+    if (claimReveal && !claimReveal()) return;
+    // The code row alone: a CodeLine also holds the comments under the row, and the
+    // centre of a long thread could push the line itself out of view.
+    const row = targetIndex === -1 ? null : bodyRef.current?.children[targetIndex]?.firstElementChild;
+    if (row) row.scrollIntoView({ block: "center" });
+    else card.scrollIntoView({ block: "start" });
+    card.focus({ preventScroll: true });
+  }, [isTarget, targetSettled, targetIndex, claimReveal]);
+
   const renderedKeys = React.useMemo(() => {
     const keys = new Set<string>();
     for (const ln of lines) for (const k of keysForLine(ln)) keys.add(k);
@@ -139,7 +186,16 @@ export function FileCard({
     : 0;
 
   return (
-    <div style={s.fileCard}>
+    <div
+      ref={cardRef}
+      style={isTarget ? { ...s.fileCard, ...s.fileCardTarget } : s.fileCard}
+      {...(isTarget && {
+        role: "group",
+        tabIndex: -1,
+        "aria-label": file.path,
+        "aria-describedby": showTargetNote ? noteId : undefined,
+      })}
+    >
       <div onClick={() => setOpen((o) => !o)} style={s.fileHeader}>
         <Icon.ChevronRight size={13} style={chevronFor(open)} />
         <Icon.FileText size={14} style={s.fileIcon} />
@@ -162,8 +218,9 @@ export function FileCard({
           </span>
         )}
       </div>
+      {showTargetNote && <LineNotInDiff id={noteId} line={targetLine} />}
       {open && (
-        <div style={s.fileBody}>
+        <div ref={bodyRef} style={s.fileBody}>
           {lines.length === 0 ? (
             <div style={s.noDiff}>{t("diffViewer.noDiffText")}</div>
           ) : (

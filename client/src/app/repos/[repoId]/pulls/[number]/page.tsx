@@ -2,7 +2,8 @@
    - Findings panel (VerdictBanner + FindingCards)
    - RunReviewDropdown (run all / a specific agent) + live SSE RunStatus
    - Basic file-by-file diff viewer in the Files tab
-   Tab state lives in query (?tab). */
+   Tab state lives in query (?tab), and so does the target of the Files changed
+   tab (?file, ?line). */
 "use client";
 
 import React from "react";
@@ -17,11 +18,13 @@ import { PrDetailSkeleton } from "./_components/PrDetailSkeleton";
 import { OverviewTab } from "./_components/OverviewTab";
 import { FindingsTab } from "./_components/FindingsTab";
 import { DiffTab } from "./_components/DiffTab";
+import { readDiffTarget } from "./helpers";
 import RunTraceDrawer from "./_components/RunTraceDrawer";
 import { usePullDetail, usePulls } from "../../../../../lib/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { refreshPullsLists } from "@/lib/hooks/core";
 import { intentKeys } from "@/lib/hooks/intent";
+import { useFilesOfStoredHead, useGroupsFollowFiles } from "@/lib/hooks/pull-files";
 import { smartDiffKeys } from "@/lib/hooks/smart-diff";
 import { usePrReviews, useCancelRun, usePrActiveRuns, usePrRuns, useDeleteRun } from "../../../../../lib/hooks/reviews";
 import { useActiveRepo, useRepoNotFound } from "../../../../../lib/repo-context";
@@ -36,7 +39,8 @@ import type { FindingRecord } from "@devdigest/shared";
  * banner), hence a ResizeObserver rather than a constant.
  */
 function useStickyHeaderOffset(contentRef: React.RefObject<HTMLDivElement | null>, active: boolean) {
-  React.useEffect(() => {
+  // Layout effect: the offset must be there before a tab scrolls to its target.
+  React.useLayoutEffect(() => {
     const content = contentRef.current;
     const header = content?.previousElementSibling;
     if (!active || !content || !(header instanceof HTMLElement)) return;
@@ -59,15 +63,13 @@ export default function PRDetailPage() {
   // The route is keyed by PR number, but every PR API is keyed by the row's
   // uuid — resolve number → uuid via the (cached) pulls list before fetching.
   const { data: pulls, isLoading: pullsLoading } = usePulls(repoId);
-  const prId = pulls?.find((p) => p.number === Number(number))?.id ?? null;
-  const {
-    data: pr,
-    isLoading: detailLoading,
-    isFetching: detailFetching,
-    isError,
-    error,
-    refetch,
-  } = usePullDetail(prId);
+  const listed = pulls?.find((p) => p.number === Number(number));
+  const prId = listed?.id ?? null;
+  const storedHeadSha = listed?.head_sha ?? null;
+  const detail = usePullDetail(prId);
+  const { data: pr, isLoading: detailLoading, error, refetch } = detail;
+  const { filesPending } = useFilesOfStoredHead(prId, storedHeadSha, detail);
+  const groupsFollow = useGroupsFollowFiles(prId, detail.dataUpdatedAt);
 
   const isLoading = pullsLoading || (prId != null && detailLoading);
   const { data: reviews, refetch: refetchReviews } = usePrReviews(prId);
@@ -103,7 +105,16 @@ export default function PRDetailPage() {
     else sp.set(key, val);
     router.replace(`/repos/${repoId}/pulls/${number}${sp.toString() ? `?${sp.toString()}` : ""}`);
   };
-  const setTab = (t: string) => setParam("tab", t);
+  // The target belongs to the link that set it: switching tabs by hand drops it,
+  // and a click on the open tab changes nothing.
+  const setTab = (t: string) => {
+    if (t === tab) return;
+    const sp = new URLSearchParams(search.toString());
+    sp.set("tab", t);
+    sp.delete("file");
+    sp.delete("line");
+    router.replace(`/repos/${repoId}/pulls/${number}?${sp.toString()}`);
+  };
 
   // Reviews come newest-first; each is its own run (grouped into accordions).
   const runs = reviews ?? [];
@@ -141,7 +152,8 @@ export default function PRDetailPage() {
     );
   }
 
-  if (isError || !pr) {
+  // Only a failed first load: after a failed refresh the loaded PR stays on screen.
+  if (!pr) {
     return (
       <AppShell crumb={crumb}>
         <ErrorState
@@ -171,12 +183,16 @@ export default function PRDetailPage() {
         {tab === "overview" && (
           <OverviewTab
             prId={prId}
+            prPath={`/repos/${repoId}/pulls/${number}`}
             prBody={pr.body}
+            // Not pr.head_sha: that is the live GitHub head, the brief is compared with the stored one.
+            storedHeadSha={storedHeadSha}
+            latestReview={runs[0] ?? null}
             repoId={repoId}
             repoFullName={repoFullName}
             headSha={pr.head_sha}
-            // GET /pulls/:id rewrites the stored file list: read the map only after it settled.
-            filesReady={!detailFetching}
+            // GET /pulls/:id rewrites the stored file list: read the map, or make a brief, only after it settled.
+            filesReady={!filesPending}
             hasClone={activeRepo?.clone_path != null}
           />
         )}
@@ -219,6 +235,8 @@ export default function PRDetailPage() {
             filesCount={pr.files_count}
             files={pr.files}
             canComment={pr.status === "open"}
+            target={readDiffTarget(search)}
+            filesSettled={!filesPending && groupsFollow}
           />
         )}
       </div>

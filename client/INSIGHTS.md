@@ -13,6 +13,8 @@ Entry format: `- YYYY-MM-DD — <insight> (<file:line>)`. Written via /engineeri
 - 2026-12-11 — Gating a loaded view on `query.isError || !data`: TanStack Query keeps the last `data` when a BACKGROUND refetch fails but flips `isError` to true, so the loaded card vanished behind "Couldn't load" after a window refocus. Show the load error only when `!data` (first load failed); keep the stale data otherwise (src/app/repos/[repoId]/pulls/[number]/_components/OverviewTab/_components/IntentCard/IntentCard.tsx:62)
 - 2026-12-24 — Waiting for a background job with `refetchInterval` plus a `setTimeout` deadline in a component: polling stops in a hidden tab while the deadline runs, and unmounting loses the wait. Use a plain async loop started by the click, with its phase in the QueryClient cache (src/app/repos/[repoId]/pulls/[number]/_components/OverviewTab/_components/BlastCard/_components/IndexNotice/useIndexRebuild.ts)
 - 2026-12-25 — `invalidateQueries` right after a mutation while the affected query is still on its FIRST load: the running request is kept, and its answer may be older than the change. Cancel first, then invalidate; and wait for a pending optimistic save of the same data, or the refetch brings the old list back (src/lib/hooks/project-context.ts, `refetchFresh`)
+- 2026-12-25 — Expecting mutation state read by `useMutationState` to outlive its component: a finished mutation without observers is dropped after 5 minutes. Set `gcTime: Infinity` when the state must last until a reload, and remove the older entries in `onMutate` (src/lib/hooks/brief.ts)
+- 2026-12-25 — Judging "is this file in the diff" on cached data: Smart Diff groups come from the stored files and are not re-read with the PR detail, so a link to a new file said "not in this PR's diff". Wait for the detail AND the groups (src/lib/hooks/pull-files.ts, `useGroupsFollowFiles`)
 
 ## Codebase Patterns
 - 2026-11-22 — `FindingCard` reads `defaultExpanded` only on mount (`useState(defaultExpanded)`), and cards are keyed by `f.id`; after filtering, the new first card stays collapsed unless the filter is part of the key — `key={`${severity ?? "all"}:${f.id}`}` (src/app/repos/[repoId]/pulls/[number]/_components/FindingsPanel/FindingsPanel.tsx:90)
@@ -28,6 +30,7 @@ Entry format: `- YYYY-MM-DD — <insight> (<file:line>)`. Written via /engineeri
 ## Tool & Library Notes
 - 2026-11-22 — In the Claude Code browser pane `document.hasFocus()` is false, so `el.focus()` fires no focus events; verify focus-driven UI by dispatching `focusin`/`focus` (React's `onFocus` listens to `focusin`) or rely on the RTL test (src/components/findings/FindingsPopover/FindingsPopover.test.tsx)
 - 2026-12-08 — next-intl `format.relativeTime(date)` without a `now` throws/logs `ENVIRONMENT_FALLBACK` (no global `now` configured in this app) — pass it explicitly: `format.relativeTime(date, new Date())` (src/app/repos/[repoId]/conventions/_components/ConventionsView/ConventionsView.tsx:57)
+- 2026-12-25 — In a hidden Claude Code browser pane the page hardly runs between tool calls: after `navigate` it can stay on its skeleton for many seconds. Take a screenshot or run a script in a separate call before judging it (src/app/repos/[repoId]/pulls/[number]/page.tsx)
 
 ## Recurring Errors & Fixes
 - 2026-11-22 — Pre-existing React warning "Updating borderColor borderLeftColor" whenever a card's focus changes (j/k or filter): `FindingCard/styles.ts` mixes the `borderColor` shorthand with `borderLeftColor`; not fixed in HW1 (task forbids touching FindingCard) — fix by using per-side longhands (src/app/repos/[repoId]/pulls/[number]/_components/FindingCard/styles.ts:10)
@@ -41,5 +44,6 @@ Entry format: `- YYYY-MM-DD — <insight> (<file:line>)`. Written via /engineeri
 - 2026-12-24 — HW04 Blast radius card on the Overview tab: tree, hand-written SVG graph (`layout.ts`), index states, rebuild button (specs/hw04-blast-radius.md)
 - 2026-12-25 — SPEC-01: shared documents panel for the agent and skill Context tabs, `/repos/:repoId/context`, sizes and skips in the trace drawer, `useOrderedIds` shared with the Skills tab (specs/SPEC-01-project-context-folder.md)
 - 2026-12-25 — SPEC-02: `/repos/:repoId/onboarding`, five cards, polling hook that lets every open tab follow a generation (specs/SPEC-02-onboarding-generator.md)
+- 2026-12-25 — SPEC-03 PR Brief on Overview (`BriefCard`, `BriefRisks`, `ReviewFocus`), and Files changed opens at `?tab=diff&file=…&line=…` (specs/SPEC-03-pr-brief.md)
 
 ## Open Questions
