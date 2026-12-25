@@ -224,7 +224,9 @@ describe("ContextDocumentsPanel", () => {
     handle.focus();
     fireEvent.keyDown(handle, { key: "ArrowDown" });
     expect(layout().slice(0, 2)).toEqual(["+architecture.md", "+security.md"]);
-    expect(screen.getByText("Moved specs/security.md to position 2 of 2")).toBeInTheDocument();
+    const announcement = screen.getByText("Moved specs/security.md to position 2 of 2");
+    // absolutely positioned: without a positioned panel around it, it makes the whole page scroll
+    expect(announcement.parentElement).toHaveStyle({ position: "relative" });
     expect(screen.getByRole("button", { name: "Reorder specs/security.md" })).toHaveFocus();
     await waitFor(() => expect(paths(puts)).toEqual([["docs/architecture.md", "specs/security.md"]]));
 
