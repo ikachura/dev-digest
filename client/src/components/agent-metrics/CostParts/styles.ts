@@ -9,5 +9,4 @@ export const s = {
     color: "var(--text-secondary)",
   } satisfies CSSProperties,
   value: { margin: 0, fontWeight: 600, color: "var(--text-primary)" } satisfies CSSProperties,
-  explanation: { margin: "8px 0 0" } satisfies CSSProperties,
 } as const;

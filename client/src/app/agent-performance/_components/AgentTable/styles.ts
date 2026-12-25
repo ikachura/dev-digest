@@ -1,0 +1,68 @@
+import type { CSSProperties } from "react";
+
+const cell = {
+  padding: "12px 10px",
+  borderTop: "1px solid var(--border)",
+  textAlign: "left",
+  verticalAlign: "middle",
+  fontSize: 13,
+} satisfies CSSProperties;
+
+export const s = {
+  // `relative`: hidden text must not stretch the page from inside the scroller.
+  wrapper: {
+    position: "relative",
+    overflowX: "auto",
+    marginBottom: 24,
+    border: "1px solid var(--border)",
+    borderRadius: 10,
+    background: "var(--bg-elevated)",
+  } satisfies CSSProperties,
+  table: { width: "100%", borderCollapse: "collapse" } satisfies CSSProperties,
+  headRow: { background: "var(--bg-surface)" } satisfies CSSProperties,
+  th: {
+    padding: "10px",
+    textAlign: "left",
+    fontSize: 11,
+    fontWeight: 700,
+    letterSpacing: "0.04em",
+    textTransform: "uppercase",
+    color: "var(--text-muted)",
+    whiteSpace: "nowrap",
+  } satisfies CSSProperties,
+  sortButton: (active: boolean): CSSProperties => ({
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 5,
+    padding: 0,
+    border: "none",
+    background: "none",
+    cursor: "pointer",
+    font: "inherit",
+    letterSpacing: "inherit",
+    textTransform: "inherit",
+    color: active ? "var(--text-primary)" : "inherit",
+  }),
+  nameCell: { ...cell, fontWeight: 400, minWidth: 190 } satisfies CSSProperties,
+  nameLine: { display: "flex", alignItems: "center", gap: 8 } satisfies CSSProperties,
+  nameText: { minWidth: 0, overflowWrap: "anywhere" } satisfies CSSProperties,
+  name: { fontSize: 13.5, fontWeight: 600, color: "var(--text-primary)" } satisfies CSSProperties,
+  noRuns: { marginTop: 2, fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
+  expand: {
+    width: 22,
+    height: 22,
+    flexShrink: 0,
+    display: "inline-grid",
+    placeItems: "center",
+    padding: 0,
+    border: "none",
+    borderRadius: 5,
+    background: "none",
+    cursor: "pointer",
+    color: "var(--text-secondary)",
+  } satisfies CSSProperties,
+  td: cell,
+  lastRun: { ...cell, fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
+  view: { fontSize: 13, color: "var(--accent-text)" } satisfies CSSProperties,
+  runsCell: { padding: "0 18px 14px 40px" } satisfies CSSProperties,
+} as const;

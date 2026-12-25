@@ -2,7 +2,6 @@ import type { CSSProperties } from "react";
 
 export const s = {
   card: {
-    flex: "1 1 200px",
     minWidth: 0,
     padding: 16,
     borderRadius: 9,

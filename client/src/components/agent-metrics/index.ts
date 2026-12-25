@@ -1,10 +1,12 @@
 export { PeriodControl } from "./PeriodControl";
 export { MetricsView } from "./MetricsView";
 export { StatCard } from "./StatCard";
+export { StatCardRow } from "./StatCardRow";
 export { RunsCount } from "./RunsCount";
 export { RunsLine } from "./RunsLine";
 export { CostValue } from "./CostValue";
 export { CostParts } from "./CostParts";
+export { CostNote } from "./CostNote";
 export { AcceptRate } from "./AcceptRate";
 export { RunStatusLabel } from "./RunStatusLabel";
 export { DonutList } from "./DonutList";

@@ -6,6 +6,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { ErrorState, Skeleton } from "@devdigest/ui";
+import { StatCardRow } from "../StatCardRow";
 import { shared } from "../styles";
 import { s } from "./styles";
 
@@ -46,11 +47,11 @@ export function MetricsView<T>({ query, children }: MetricsViewProps<T>) {
   return (
     <div role="status" style={s.loading}>
       <span style={shared.srOnly}>{t("loading")}</span>
-      <div style={s.cards}>
+      <StatCardRow>
         {CARDS.map((key) => (
-          <Skeleton key={key} height={110} style={s.card} />
+          <Skeleton key={key} height={110} />
         ))}
-      </div>
+      </StatCardRow>
       <Skeleton height={260} />
     </div>
   );

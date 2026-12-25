@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import agentMetrics from "../../../messages/en/agentMetrics.json";
-import { AcceptRate, CostParts, CostValue, DonutList, RunsCount, RunsLine, RunStatusLabel, StatCard } from ".";
+import { AcceptRate, CostNote, CostParts, CostValue, DonutList, RunsCount, RunsLine, RunStatusLabel, StatCard } from ".";
 import { toSegments } from "./DonutList/helpers";
 
 afterEach(cleanup);
@@ -46,8 +46,15 @@ describe("agent metrics", () => {
     expect(textOf(<CostValue value={null} estimated />)).toBe("—");
   });
 
-  it("CostParts shows the three parts and what they mean (AC-14)", () => {
-    textOf(<CostParts metrics={{ billed_cost_usd: 1.5, estimated_cost_usd: 0.02, runs_without_cost: 3 }} />);
+  it("CostParts shows the three parts; CostNote says what they mean and describes the card (AC-14)", () => {
+    textOf(
+      <>
+        <StatCard label="Total cost" value="$1.52" describedBy="note">
+          <CostParts metrics={{ billed_cost_usd: 1.5, estimated_cost_usd: 0.02, runs_without_cost: 3 }} />
+        </StatCard>
+        <CostNote id="note" />
+      </>,
+    );
     const values = () => screen.getAllByRole("definition").map((d) => d.textContent);
     expect(screen.getAllByRole("term").map((d) => d.textContent)).toEqual([
       "Billed",
@@ -55,9 +62,9 @@ describe("agent metrics", () => {
       "Runs without a known cost",
     ]);
     expect(values()).toEqual(["$1.50", "~$0.0200", "3"]);
-    expect(
-      screen.getByText(/not in the total.*made by DevDigest.*not checked against an invoice.*Only review runs/),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Total cost" })).toHaveAccessibleDescription(
+      /not in the total.*made by DevDigest.*not checked against an invoice.*Only review runs/,
+    );
     textOf(<CostParts metrics={{ billed_cost_usd: 0, estimated_cost_usd: null, runs_without_cost: 0 }} />);
     expect(values()).toEqual(["$0.0000", "—", "0"]);
   });

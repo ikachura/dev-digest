@@ -53,6 +53,53 @@
       "ci": "CI"
     }
   },
+  "stats": {
+    "empty": "No runs in this period",
+    "noFindings": "No findings in this period",
+    "cards": {
+      "totalRuns": "Total runs",
+      "avgCost": "Avg cost / run",
+      "totalCost": "Total cost",
+      "avgDuration": "Avg duration",
+      "acceptRate": "Accept rate"
+    },
+    "skills": {
+      "title": "Most-used skills",
+      "notRecorded": "Skills are recorded only for new runs.",
+      "none": "No skill was used in these runs.",
+      "coverage": "{count} of {total} runs have this data"
+    },
+    "severity": {
+      "title": "Findings by severity",
+      "caption": "Findings by severity per interval, oldest first",
+      "interval": "Interval",
+      "critical": "Critical",
+      "warning": "Warning",
+      "suggestion": "Suggestion"
+    },
+    "categories": {
+      "title": "Findings by category"
+    },
+    "history": {
+      "title": "Run history",
+      "started": "Started",
+      "status": "Status",
+      "pr": "PR",
+      "prNumber": "#{number}",
+      "tokens": "Tokens",
+      "cost": "Cost",
+      "findings": "Findings",
+      "source": "Source",
+      "sources": {
+        "local": "Local",
+        "ci": "CI"
+      },
+      "trace": "Trace",
+      "viewTrace": "View trace",
+      "viewTraceOf": "View trace of the run started {when}",
+      "showMore": "Show more"
+    }
+  },
   "config": {
     "title": "Configuration",
     "enabled": "Enabled",

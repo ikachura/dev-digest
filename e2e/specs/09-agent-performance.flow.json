@@ -1,0 +1,12 @@
+{
+  "name": "Agent Performance opens from the menu and explains an empty workspace",
+  "description": "Follows the Agent Performance menu link and confirms the empty state: the seeded workspace has no finished agent runs, so no numbers are shown. Read-only seeded data (no model call).",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "home redirects to the active repo's pulls" },
+    { "cmd": ["wait", "--load", "networkidle"], "label": "pulls fetch settles" },
+    { "cmd": ["find", "role", "link", "click", "--name", "Agent Performance"], "label": "open Agent Performance from the menu" },
+    { "cmd": ["wait", "--url", "/agent-performance"], "label": "agent performance route reached" },
+    { "cmd": ["wait", "--text", "No finished agent runs yet"], "label": "the empty state is shown" }
+  ]
+}

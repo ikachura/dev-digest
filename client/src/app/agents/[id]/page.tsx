@@ -15,7 +15,7 @@ import { ApiError } from "../../../lib/api";
 import { neighbourAfterDelete } from "./helpers";
 import { useRevealOnLoad } from "../../../lib/use-reveal-on-load";
 
-const VALID_TABS = ["config", "skills", "context"];
+const VALID_TABS = ["config", "skills", "context", "stats"];
 
 /* Opening another agent changes the dynamic segment, so Next remounts this page
    and the sidebar list would jump back to the top. Its scroll position is kept
@@ -49,16 +49,23 @@ export default function AgentEditorPage() {
   useRevealOnLoad(id, agents ? agents.map((a) => a.id).join() : null, !fromSidebar);
 
   const tab = VALID_TABS.includes(search.get("tab") ?? "") ? search.get("tab")! : "config";
-  const setTab = (t: string) => {
-    const sp = new URLSearchParams(search.toString());
-    sp.set("tab", t);
-    router.replace(`/agents/${id}?${sp.toString()}`, { scroll: false });
-  };
+  // The other parameters stay, so a tab change or another agent keeps the chosen period.
+  const agentHref = React.useCallback(
+    (agentId: string, nextTab: string) => {
+      const sp = new URLSearchParams(search.toString());
+      sp.set("tab", nextTab);
+      return `/agents/${agentId}?${sp.toString()}`;
+    },
+    [search],
+  );
+  const setTab = (t: string) => router.replace(agentHref(id, t), { scroll: false });
+  // The Stats tab only reads saved data; the sidebar's PR list would sync from GitHub.
+  const syncPulls = tab !== "stats";
 
   const ids = React.useMemo(() => (agents ?? []).map((a) => a.id), [agents]);
   const openAgent = React.useCallback(
-    (next: string | null) => router.replace(next ? `/agents/${next}?tab=${tab}` : "/agents", { scroll: false }),
-    [router, tab],
+    (next: string | null) => router.replace(next ? agentHref(next, tab) : "/agents", { scroll: false }),
+    [router, agentHref, tab],
   );
   // Deleting the open agent moves to its neighbour (or the agents list when none is left).
   const onDeleted = () => openAgent(neighbourAfterDelete(ids, id));
@@ -74,9 +81,10 @@ export default function AgentEditorPage() {
     { label: agent?.name ?? "Agent" },
   ];
 
-  if (!gone && (isError || (!isLoading && !agent))) {
+  // Judge by the data first: isError is also true when only a refresh of the loaded agent failed.
+  if (!gone && !agent && !isLoading) {
     return (
-      <AppShell crumb={crumb}>
+      <AppShell crumb={crumb} syncPulls={syncPulls}>
         <ErrorState
           fullScreen
           title="Couldn’t load this agent"
@@ -88,7 +96,7 @@ export default function AgentEditorPage() {
   }
 
   return (
-    <AppShell crumb={crumb}>
+    <AppShell crumb={crumb} syncPulls={syncPulls}>
       {creating && <CreateAgentModal onClose={() => setCreating(false)} />}
       <div style={{ display: "flex", height: "calc(100vh - 52px)" }}>
         {/* left: agent list */}
@@ -132,7 +140,7 @@ export default function AgentEditorPage() {
                 skillCount={a.skill_count}
                 onClick={() => {
                   sidebarClick = { id: a.id, at: Date.now() };
-                  router.push(`/agents/${a.id}?tab=${tab}`, { scroll: false });
+                  router.push(agentHref(a.id, tab), { scroll: false });
                 }}
                 onToggle={(enabled) => update.mutate({ id: a.id, patch: { enabled } })}
               />

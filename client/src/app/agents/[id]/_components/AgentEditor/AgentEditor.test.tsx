@@ -6,6 +6,7 @@ import type { Agent } from "@devdigest/shared";
 import messages from "../../../../../../messages/en/agents.json";
 import contextMessages from "../../../../../../messages/en/context.json";
 import { ToastProvider } from "../../../../../lib/toast";
+import metricsMessages from "../../../../../../messages/en/agentMetrics.json";
 
 // Mock the data hooks so the editor renders without a network/query client.
 vi.mock("../../../../../lib/hooks/agents", () => ({
@@ -14,6 +15,11 @@ vi.mock("../../../../../lib/hooks/agents", () => ({
   useProviderModels: () => ({ data: [{ id: "gpt-4.1", provider: "openai" }] }),
   useAgentSkills: () => ({ data: [], isLoading: false, error: null }),
   useSetAgentSkills: () => ({ mutate: vi.fn() }),
+}));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/agents/ag1",
+  useRouter: () => ({ replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams("tab=stats"),
 }));
 vi.mock("../../../../../lib/hooks/skills", () => ({
   useSkills: () => ({ data: [], isLoading: false, error: null }),
@@ -81,6 +87,20 @@ describe("A2 Agent Editor (smoke)", () => {
     expect(screen.getByRole("heading", { name: "Project context" })).toBeInTheDocument();
     expect(screen.getByText(/Order matters/)).toHaveTextContent("## Project context");
     expect(await screen.findByText("No active repository")).toBeInTheDocument();
+    expect(screen.queryByText("Save agent")).toBeNull();
+  });
+
+  it("registers the Stats tab and renders it for tab=stats, without the Config form", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {}))); // still loading
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <NextIntlClientProvider locale="en" messages={{ agents: messages, agentMetrics: metricsMessages }}>
+          <AgentEditor agent={AGENT} tab="stats" onTab={() => {}} />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("Stats")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "30 days" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByText("Save agent")).toBeNull();
   });
 });
