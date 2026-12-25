@@ -19,6 +19,10 @@ import {
   Settings,
   Repo,
   PrDetail,
+  ContextDocumentContent,
+  DocumentAttachments,
+  ProjectContextList,
+  SetDocumentsBody,
 } from '@devdigest/shared';
 
 /**
@@ -206,6 +210,74 @@ describe('AI contracts parse fixtures', () => {
     expect(trace.tool_calls).toHaveLength(1);
     // Traces stored before M1 have no stats.cost_usd — they must still parse.
     expect(trace.stats.cost_usd).toBeUndefined();
+  });
+
+  it('RunTrace.context_documents: absent on older traces, checked when present', () => {
+    const old = {
+      config: { agent: 'Security Reviewer', model: 'gpt-4.1' },
+      stats: { duration_ms: 1, tokens_in: 1, tokens_out: 1, findings: 0, grounding: '0/0 passed' },
+      prompt_assembly: { system: 's', user: 'u' },
+      tool_calls: [],
+      raw_output: '{}',
+      memory_pulled: [],
+      specs_read: ['specs/api.md'],
+      log: [],
+    };
+    expect(RunTrace.parse(old).context_documents).toBeUndefined();
+    expect(RunTrace.parse({ ...old, context_documents: null }).context_documents).toBeNull();
+
+    const context_documents = {
+      read: [{ ref: 'specs/api.md', tokens: 317, cut: false }],
+      skipped: [{ path: 'docs/gone.md', reason: 'not_found' }],
+    };
+    expect(RunTrace.parse({ ...old, context_documents }).context_documents).toEqual(context_documents);
+    expect(
+      RunTrace.safeParse({
+        ...old,
+        context_documents: { read: [], skipped: [{ path: 'a.md', reason: 'other' }] },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('project context responses', () => {
+    const list = {
+      repo_id: 'r', has_clone: false, version: null, folders: ['specs'], documents: [], total: 0, hidden: 0,
+    };
+    expect(ProjectContextList.parse(list)).toEqual(list);
+
+    const tooLarge = {
+      path: 'docs/big.md', type: 'docs', size: 262_145, status: 'too_large',
+      content: null, injection_flags: [], used_by_agents: 0,
+    };
+    expect(ContextDocumentContent.parse(tooLarge)).toEqual(tooLarge);
+
+    const missing = {
+      path: 'docs/gone.md', type: null, size: null, status: 'not_found', tokens: null, suspicious: false,
+    };
+    const attachments = {
+      repo_id: 'r',
+      attached: [missing],
+      inherited: [{ ...missing, via_skill: { id: 's', name: 'api-rules' } }],
+      total_tokens: 0,
+      token_limit: 20_000,
+      over_limit: [{ path: 'docs/b.md', outcome: 'cut' }],
+    };
+    expect(DocumentAttachments.parse(attachments)).toEqual(attachments);
+    expect(DocumentAttachments.safeParse({ ...attachments, inherited: [missing] }).success).toBe(false);
+  });
+
+  it('SetDocumentsBody limits the paths of a request', () => {
+    const repo_id = '7b0f1a52-6c0e-4b39-9d57-0f6d3f1c2a11';
+    const ok = (paths: string[]) => SetDocumentsBody.safeParse({ repo_id, paths }).success;
+    expect(ok([])).toBe(true);
+    expect(ok(['specs/b.md', 'specs/a.md'])).toBe(true);
+    expect(ok(['specs/a.md', 'specs/a.md'])).toBe(false);
+    expect(ok([''])).toBe(false);
+    expect(ok(['a'.repeat(1024)])).toBe(true);
+    expect(ok(['a'.repeat(1025)])).toBe(false);
+    expect(ok(Array.from({ length: 500 }, (_, i) => `docs/${i}.md`))).toBe(true);
+    expect(ok(Array.from({ length: 501 }, (_, i) => `docs/${i}.md`))).toBe(false);
+    expect(SetDocumentsBody.safeParse({ repo_id: 'r', paths: [] }).success).toBe(false);
   });
 
   it('M1 cost fields: RunStats / RunSummary / PrMeta', () => {

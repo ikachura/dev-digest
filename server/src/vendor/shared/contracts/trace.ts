@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { RunContextDocuments } from './project-context.js';
 
 /**
  * Run trace. The ENTIRE trace of one run is persisted as a SINGLE
@@ -101,6 +102,11 @@ export const RunTrace = z.object({
   raw_output: z.string(),
   memory_pulled: z.array(MemoryPulled),
   specs_read: z.array(z.string()),
+  /**
+   * Sizes, cuts and skips of the project documents (SPEC-01). Nullish: older
+   * traces lack it and show `specs_read` only.
+   */
+  context_documents: RunContextDocuments.nullish(),
   log: z.array(RunLogLine),
 });
 export type RunTrace = z.infer<typeof RunTrace>;

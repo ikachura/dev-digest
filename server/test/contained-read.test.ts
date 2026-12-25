@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises';
+import { chmod, mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readContainedFile } from '../src/platform/contained-read.js';
+import { readContainedFile, readContainedFileResult } from '../src/platform/contained-read.js';
 import { parseChangedFiles } from '../src/adapters/astgrep/index.js';
 
 /**
@@ -54,5 +54,65 @@ describe('readContainedFile', () => {
     const okOnly = await parseChangedFiles(clone, ['src/ok.ts']);
     expect(both.symbols).toEqual(okOnly.symbols);
     expect(JSON.stringify(both)).not.toContain('leakedSecret');
+  });
+});
+
+describe('readContainedFileResult', () => {
+  let base: string;
+  let clone: string;
+
+  beforeAll(async () => {
+    base = await mkdtemp(join(tmpdir(), 'dd-contained-result-'));
+    clone = join(base, 'clone');
+    await mkdir(join(clone, 'docs'), { recursive: true });
+    await writeFile(join(base, 'secret.md'), 'secret');
+    await writeFile(join(clone, 'docs', 'a.md'), 'Привіт');
+    await writeFile(join(clone, 'docs', 'ten.md'), 'x'.repeat(10));
+    await symlink(join(base, 'secret.md'), join(clone, 'docs', 'evil.md'));
+  });
+
+  afterAll(async () => {
+    await rm(base, { recursive: true, force: true });
+  });
+
+  it('returns the text and its size in bytes', async () => {
+    expect(await readContainedFileResult(clone, 'docs/a.md')).toEqual({ ok: true, text: 'Привіт', size: 12 });
+  });
+
+  it('accepts a file of exactly maxBytes and refuses one byte more', async () => {
+    expect(await readContainedFileResult(clone, 'docs/ten.md', { maxBytes: 10 })).toMatchObject({ ok: true });
+    expect(await readContainedFileResult(clone, 'docs/ten.md', { maxBytes: 9 })).toEqual({
+      ok: false,
+      reason: 'too_large',
+    });
+  });
+
+  it('answers not_found for missing files, directories and every path outside the clone', async () => {
+    const paths = [
+      '', 'docs/missing.md', 'docs/a.md/b.md', 'docs', '.', 'docs/a.md\0',
+      '../secret.md', join(base, 'secret.md'), 'docs/evil.md',
+    ];
+    for (const path of paths) {
+      expect(await readContainedFileResult(clone, path), path).toEqual({ ok: false, reason: 'not_found' });
+    }
+    expect(await readContainedFileResult(join(base, 'gone'), 'docs/a.md')).toEqual({
+      ok: false,
+      reason: 'not_found',
+    });
+  });
+
+  it('does not reveal the size of a file outside the clone', async () => {
+    expect(await readContainedFileResult(clone, 'docs/evil.md', { maxBytes: 1 })).toEqual({
+      ok: false,
+      reason: 'not_found',
+    });
+  });
+
+  // root ignores file modes, so the read would succeed there.
+  it.skipIf(process.getuid?.() === 0)('answers unreadable when the file exists but cannot be read', async () => {
+    const file = join(clone, 'docs', 'locked.md');
+    await writeFile(file, 'locked');
+    await chmod(file, 0o000);
+    expect(await readContainedFileResult(clone, 'docs/locked.md')).toEqual({ ok: false, reason: 'unreadable' });
   });
 });
