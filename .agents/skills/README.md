@@ -19,6 +19,7 @@ Reusable AI skills that provide specialized knowledge and workflows. Canonical l
 | [security](security/SKILL.md) | Full-stack | OWASP Top 10:2025, auth, injection, uploads, secrets |
 | [pr-self-review](pr-self-review/SKILL.md) | Workflow | Pre-PR self-review: routes changed files to matching skills (UI→client, backend→server), runs checks, gates PR creation (project-specific) |
 | [run-plan](run-plan/SKILL.md) | Workflow | Executes an approved plan: gates, units by mode, reviews, tests, live check, verifier, a commit per stage (project-specific) |
+| [cross-model-review](cross-model-review/SKILL.md) | Workflow | Review of a plan by a model of another family, Codex CLI by default, before the user approves it (project-specific) |
 | [workflow-retro](workflow-retro/SKILL.md) | Workflow | Manual retro of a multi-agent session: cost, tokens, models, agents, order, duplication, difficulties, proposals (project-specific) |
 | [mermaid-diagram](mermaid-diagram/SKILL.md) | Shared | Mermaid diagrams in markdown (flowcharts, sequence, ERD, …) |
 

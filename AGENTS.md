@@ -54,8 +54,8 @@ Starter template: roadmap milestones M1–M8 add features back (see README.md).
     Afterwards the user may run `/workflow-retro` (manual-only skill): cost, agents and lessons of the session.
   - Cross-model review of the plan (a plan with a spec; ask the user before skipping it): a model of another
     family than the plan's author reads the plan, the spec and the code, read-only, and reports what would
-    fail, with evidence. The plan's text leaves this computer, so the user names the tool or model first
-    (for example their Codex CLI). `implementation-planner` checks each finding in the code, accepts or rejects
+    fail, with evidence. Follow the `cross-model-review` skill; Codex CLI is the default and needs no question
+    each time. `implementation-planner` checks each finding in the code, accepts or rejects
     it with a reason and updates the plan; its table goes into the plan as "Cross-model review". Then the
     user approves the plan together with that table.
   - After the code (both modes), in this order:
