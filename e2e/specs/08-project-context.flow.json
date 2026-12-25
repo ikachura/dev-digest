@@ -1,0 +1,12 @@
+{
+  "name": "Project Context page opens from the menu and explains a missing clone",
+  "description": "Opens the seeded repository, follows the Project Context menu link and confirms the page state for a repository without a local clone (the demo repository has none). Read-only seeded data (no git, no model call).",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "home redirects to the active repo's pulls" },
+    { "cmd": ["wait", "--load", "networkidle"], "label": "pulls fetch settles" },
+    { "cmd": ["find", "role", "link", "click", "--name", "Project Context"], "label": "open Project Context from the menu" },
+    { "cmd": ["wait", "--url", "/context"], "label": "project context route reached" },
+    { "cmd": ["wait", "--text", "No local clone"], "label": "the missing-clone state is shown" }
+  ]
+}
