@@ -52,8 +52,19 @@ export interface CaseInput {
   expect?: unknown;
 }
 
-export const caseVersion = (c: CaseInput, scoring = scoringVersion()): string =>
+/**
+ * The file with the cases, next to the eval file. A check is often a function inside it, and the text
+ * of a function does not show what it calls. `blocking` does not change a result, so it is left out.
+ */
+export function casesSource(evalFile: string): string {
+  const file = evalFile.replace(/\.eval\.ts$/, ".cases.ts");
+  if (!existsSync(file)) return "";
+  return readFileSync(file, "utf8").replace(/^[ \t]*blocking: (true|false),?[ \t]*\n/gm, "");
+}
+
+export const caseVersion = (c: CaseInput, source: string, scoring = scoringVersion()): string =>
   hash(
+    source,
     c.prompt,
     JSON.stringify((c.checks ?? []).map((k) => [k.name, String(k.test)])),
     JSON.stringify([c.practices ?? [], c.threshold ?? null, c.maxTurns ?? null, c.expect ?? null]),

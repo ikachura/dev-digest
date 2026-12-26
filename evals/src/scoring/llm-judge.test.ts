@@ -33,6 +33,16 @@ describe("llmJudge", () => {
     expect((await llmJudge(OUTPUT, PRACTICES)).passed).toBe(1);
   });
 
+  it("accepts a quote without the bold marks of the answer", async () => {
+    calls.replies = [reply({ n: 1, passed: true, evidence: "AgentsRepository is imported" }, { n: 2, passed: false })];
+    expect((await llmJudge("**AgentsRepository** is imported from another module", PRACTICES)).passed).toBe(1);
+  });
+
+  it.each(["const all = [...a, b];", "const llm = { complete: vi.fn() ... }"])("accepts code with dots: %s", async (evidence) => {
+    calls.replies = [reply({ n: 1, passed: true, evidence }, { n: 2, passed: false })];
+    expect((await llmJudge("const all = [...a, b];\nconst llm = { complete: vi.fn().mockResolvedValue('x') };", PRACTICES)).passed).toBe(1);
+  });
+
   const no = { n: 2, passed: false };
   it.each([
     ["a missing number", reply({ n: 1, passed: false })],
@@ -42,6 +52,9 @@ describe("llmJudge", () => {
     ["a verdict that is not a boolean", reply({ n: 1, passed: "false", evidence: "calls the" }, no)],
     ["a pass without a quote", reply({ n: 1, passed: true, evidence: "" }, no)],
     ["a pass with an invented quote", reply({ n: 1, passed: true, evidence: "calls the port" }, no)],
+    ["a pass with a quote of one letter", reply({ n: 1, passed: true, evidence: "a" }, no)],
+    ["a pass with pieces that say nothing", reply({ n: 1, passed: true, evidence: "the ... e ... r" }, no)],
+    ["a pass with pieces in another order", reply({ n: 1, passed: true, evidence: "never the repository … The route calls" }, no)],
     ["a provider error", { noResult: "503" }],
   ])("asks once more after %s, then has no result", async (_n, bad) => {
     calls.replies = [bad];

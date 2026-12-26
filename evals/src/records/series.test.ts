@@ -7,7 +7,7 @@ import { aggregate, type EvalRecord } from "./stats.js";
 const ID = "/evals/a.eval.ts > skill:a > case one";
 const rec = (o: Partial<EvalRecord> = {}): EvalRecord => ({
   schema: 2, series: "s1", run: 1, attempt: 1, recorded_at: "2026-12-27T01:00:00Z", git_sha: "abc", dirty: false, config: "candidate",
-  backend: "subscription", models: { task: "haiku", judge: "sonnet" }, artifact_version: "v1", artifact_version_after: "v1", case_version: "c1",
+  backend: "subscription", models: { task: "haiku", judge: "sonnet" }, artifact_version: "v1", artifact_version_after: "v1", case_version: "c1", case_version_after: "c1",
   nodeid: ID, label: "case one", status: "pass", num_turns: 1, hit_max_turns: false, output_file: "x",
   practices: [
     { practice: "has a clock", passed: true, evidence: "", by: "code" },
@@ -42,7 +42,8 @@ describe("seriesProblem", () => {
     ["a doubled record", [...two, rec()], [ID], /run 1 has 2 records/],
     ["a changed artifact", [rec(), rec({ run: 2, artifact_version: "v2", artifact_version_after: "v2" })], [ID], /artifact/],
     ["an artifact changed during a run", [rec(), rec({ run: 2, artifact_version_after: "v2" })], [ID], /artifact/],
-    ["a changed case", [rec(), rec({ run: 2, case_version: "c2" })], [ID], /the case/],
+    ["a changed case", [rec(), rec({ run: 2, case_version: "c2", case_version_after: "c2" })], [ID], /the case/],
+    ["a case changed during a run", [rec({ case_version_after: "c2" }), rec({ run: 2 })], [ID], /the case/],
     ["an unexpected case", [...two, rec({ nodeid: "x > y" })], [ID], /unexpected/],
     ["an empty pattern", [], [], /matches no case/],
   ])("refuses %s", (_n, records, cases, reason) => expect(seriesProblem(records, cases, 2)).toMatch(reason));

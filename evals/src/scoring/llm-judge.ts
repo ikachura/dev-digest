@@ -24,14 +24,24 @@ export interface Verdict {
   score: number;
 }
 
-/** Whitespace, quotation marks and the case of letters do not decide whether a quote is real. */
-const normalise = (s: string) => s.replace(/[\s"'`“”‘’«»\\]+/g, "").toLowerCase();
+/** Whitespace, quotation marks, bold marks and the case of letters do not decide whether a quote is real. */
+const normalise = (s: string) => s.replace(/[\s"'`“”‘’«»\\*]+/g, "").toLowerCase();
+const MIN_QUOTE = 6;
 
-/** A quote may skip a part of the answer with "..."; every piece must be there. */
+/** The quote is in the answer. It may skip a part with "...": then every piece is there, in this order. */
 function isQuoteOf(evidence: string, output: string): boolean {
   const text = normalise(output);
+  const saysSomething = (p: string) => p.length >= Math.min(MIN_QUOTE, text.length);
+  const whole = normalise(evidence);
+  if (whole && saysSomething(whole) && text.includes(whole)) return true; // code can have "..." of its own
   const parts = evidence.split(/\.{3}|…/).map(normalise).filter(Boolean);
-  return parts.length > 0 && parts.every((p) => text.includes(p));
+  let from = 0;
+  for (const p of parts) {
+    const at = text.indexOf(p, from);
+    if (at === -1) return false;
+    from = at + p.length;
+  }
+  return parts.some(saysSomething);
 }
 
 /** The verdicts of a judge reply in our order and with our texts, or the reason why it is not usable. */

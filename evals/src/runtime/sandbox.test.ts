@@ -47,6 +47,7 @@ describe("sandbox of a run", () => {
           "Read(~/.devdigest/**)",
           "Read(//proc/**)",
         ],
+        blockReadsOutsideWorkingDirectories: true,
       },
       disableAllHooks: true,
       disableSkillShellExecution: true,

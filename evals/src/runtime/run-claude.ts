@@ -73,7 +73,8 @@ export function buildOptions(opts: RunOptions, abortController: AbortController)
     permissionMode: "dontAsk",
     strictMcpConfig: true,
     settings: {
-      permissions: { deny: [...DENIED_READS] },
+      // Outside the repository there are other sessions, notes and keys, and the answers are in some of them.
+      permissions: { deny: [...DENIED_READS], blockReadsOutsideWorkingDirectories: true },
       disableAllHooks: true,
       disableSkillShellExecution: true,
     },
@@ -116,11 +117,12 @@ export async function runClaude(prompt: string, opts: RunOptions = {}): Promise<
         numTurns++;
         const m = msg.message as { id?: string; usage?: { input_tokens?: number; output_tokens?: number } };
         usage.set(m.id ?? `turn-${numTurns}`, { input: m.usage?.input_tokens ?? 0, output: m.usage?.output_tokens ?? 0 });
-        // Text of a subagent, or a synthetic API-error message, is not the answer under test.
-        const isAnswer = !msg.parent_tool_use_id && !(msg as { error?: unknown }).error;
+        // What a subagent says or reads is not the work of the session under test.
+        if (msg.parent_tool_use_id) continue;
+        const isApiError = !!(msg as { error?: unknown }).error;
         for (const block of msg.message.content as any[]) {
           if (block.type === "text") {
-            if (isAnswer) textParts.push(block.text);
+            if (!isApiError) textParts.push(block.text);
           } else if (block.type === "tool_use") {
             tools.push(block.name);
             const input = block.input ?? {};

@@ -74,6 +74,12 @@ describe("runClaude", () => {
     expect((await runClaude("x")).text).toBe("mine");
   });
 
+  it("does not count what a subagent reads", async () => {
+    const nested = { ...used("Read", { file_path: "server/AGENTS.md" }), parent_tool_use_id: "t1" };
+    session([used("Agent", { subagent_type: "helper" }), nested, end({ subtype: "success", result: "ok" })]);
+    expect(await runClaude("x")).toMatchObject({ filesRead: [], subagents: ["helper"] });
+  });
+
   it("stops early with the evidence and sums the tokens of the messages", async () => {
     session([said("a"), used("Agent", { subagent_type: "helper" }), said("never")]);
     const r = await runClaude("x", { stopWhen: (t) => t.subagents.includes("helper") });

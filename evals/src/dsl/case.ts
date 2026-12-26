@@ -16,7 +16,7 @@ import { runChecks, type CodeCheck, type Row } from "../scoring/checks.js";
 import { llmJudge, type Verdict } from "../scoring/llm-judge.js";
 import { logRows, logTrace } from "../logging/log.js";
 import { currentNodeId, record, SERIES, type Attempt } from "../records/record.js";
-import { artifactVersion, caseVersion, workflowVersion } from "../records/versions.js";
+import { artifactVersion, casesSource, caseVersion, workflowVersion } from "../records/versions.js";
 
 // --- Case shapes ------------------------------------------------------------
 
@@ -133,7 +133,7 @@ interface Plan {
   name: string;
   blocking: boolean;
   threshold?: number;
-  caseVersion: string;
+  caseVersion: (evalFile: string) => string;
   artifactVersion: () => string;
   run: () => Promise<Scored>;
 }
@@ -147,6 +147,8 @@ function writeVerdict(p: Plan, s: Settled<Scored>): void {
 }
 
 function defineCase(p: Plan): void {
+  // Read when the file loads, like the code that will score the answer, and again after every run.
+  const loaded = p.caseVersion(expect.getState().testPath ?? "");
   test(p.name, async () => {
     const runOnce = async (attempt: number): Promise<Scored> => {
       const before = p.artifactVersion();
@@ -158,7 +160,7 @@ function defineCase(p: Plan): void {
         attempt,
         threshold: p.threshold,
         artifactVersion: { before, after: p.artifactVersion() },
-        caseVersion: p.caseVersion,
+        caseVersion: { before: loaded, after: p.caseVersion(expect.getState().testPath ?? "") },
       });
       return scored;
     };
@@ -186,7 +188,7 @@ function runQualityCases(tier: "skill" | "agent", artifact: string, cases: Quali
       name: c.name,
       blocking: c.blocking ?? false,
       threshold: c.practices?.length ? (c.threshold ?? DEFAULT_THRESHOLD) : undefined,
-      caseVersion: caseVersion(c),
+      caseVersion: (file) => caseVersion(c, casesSource(file)),
       artifactVersion: () => artifactVersion(tier, artifact),
       run: () => runQualityCase(c, artifact, { task, judge: llmJudge }),
     });
@@ -203,7 +205,7 @@ export function runWorkflowCases(cases: WorkflowCase[]): void {
     defineCase({
       name,
       blocking: false,
-      caseVersion: caseVersion({ prompt, maxTurns, expect: expectations }),
+      caseVersion: (file) => caseVersion({ prompt, maxTurns, expect: expectations }, casesSource(file)),
       artifactVersion: () => workflowVersion(c.kind === "trace" ? c.expectFilesRead : []),
       run: () => runWorkflowCase(c),
     });

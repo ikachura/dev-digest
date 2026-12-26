@@ -40,7 +40,7 @@ export interface RecordData extends Attempt {
   threshold?: number;
   /** Read before the run and again now: a difference means the artifact changed meanwhile. */
   artifactVersion: { before: string; after: string };
-  caseVersion: string;
+  caseVersion: { before: string; after: string };
 }
 
 export const currentNodeId = (label: string): string => {
@@ -68,7 +68,8 @@ export function record(label: string, data: RecordData): void {
     models: { task: EVAL_MODEL, judge: EVAL_JUDGE_MODEL },
     artifact_version: data.artifactVersion.before,
     artifact_version_after: data.artifactVersion.after,
-    case_version: data.caseVersion,
+    case_version: data.caseVersion.before,
+    case_version_after: data.caseVersion.after,
     nodeid: currentNodeId(label),
     label,
     status: data.status,

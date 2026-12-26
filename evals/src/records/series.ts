@@ -29,7 +29,7 @@ export function seriesProblem(records: EvalRecord[], cases: string[], times: num
     const distinct = (f: (r: EvalRecord) => string[]) => new Set(own.flatMap(f)).size;
     if (distinct((r) => [r.artifact_version, r.artifact_version_after]) > 1)
       return `the artifact of "${shortId(id)}" changed during the series`;
-    if (distinct((r) => [r.case_version]) > 1) return `the case "${shortId(id)}" or a check changed during the series`;
+    if (distinct((r) => [r.case_version, r.case_version_after]) > 1) return `the case "${shortId(id)}" or a check changed during the series`;
   }
   const extra = records.find((r) => !cases.includes(r.nodeid));
   return extra ? `unexpected record of "${shortId(extra.nodeid)}"` : null;

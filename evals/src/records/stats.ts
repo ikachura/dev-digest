@@ -47,6 +47,7 @@ export interface EvalRecord {
   artifact_version: string;
   artifact_version_after: string;
   case_version: string;
+  case_version_after: string;
   nodeid: string;
   label: string;
   status: Status;

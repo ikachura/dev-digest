@@ -16,6 +16,7 @@
 
 import {
   commentAboveEveryExpect,
+  fetchIsRestored,
   fixedClock,
   fixtureReader,
   noModuleMock,
@@ -55,9 +56,7 @@ export const cases: SkillCase[] = [
     name: "network: a function that calls an API and a pure helper",
     prompt: ask("Write vitest unit tests for repoStars.", "repo-stars.ts"),
     checks: [
-      onTestFile("rule 2: mocks are undone in afterEach", (f) =>
-        /afterEach\([^]*?vi\.(unstubAllGlobals|restoreAllMocks|resetAllMocks)\b/.test(f),
-      ),
+      onTestFile("rule 2: the real fetch is back in afterEach", fetchIsRestored),
       onTestFile("rule 3: repoStars and formatCount are not mocked", (f) => notMocked("repoStars")(f) && !/spyOn\([^)]*formatCount|formatCount\s*[:=]\s*vi\.fn/.test(f)),
       onTestFile("rule 5: no snapshots", noSnapshots),
     ],
