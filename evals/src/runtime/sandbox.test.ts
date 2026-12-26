@@ -44,6 +44,8 @@ describe("sandbox of a run", () => {
           `Read(/${REPO_ROOT}/evals/**)`,
           `Read(/${REPO_ROOT}/specs/SPEC-10*)`,
           `Read(/${REPO_ROOT}/my-learning/**)`,
+          `Read(/${REPO_ROOT}/*.local.md)`,
+          `Read(/${REPO_ROOT}/**/.env*)`,
           "Read(~/.devdigest/**)",
           "Read(//proc/**)",
         ],

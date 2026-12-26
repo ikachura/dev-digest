@@ -43,7 +43,7 @@ export const WORKFLOW_ALLOWED_TOOLS = ["Read", "Grep", "Glob", "Task", "Agent", 
 /** Never available to a model under test, whatever a case or an agent definition asks for. */
 export const DISALLOWED_TOOLS = ["Bash", "Write", "Edit", "MultiEdit", "NotebookEdit", "WebFetch", "WebSearch"] as const;
 /** Not readable in an eval: the expected answers (cases, spec), private notes, secrets. */
-export const DENIED_IN_REPO = ["evals/**", "specs/SPEC-10*", "my-learning/**"];
+export const DENIED_IN_REPO = ["evals/**", "specs/SPEC-10*", "my-learning/**", "*.local.md", "**/.env*"];
 export const DENIED_ELSEWHERE = ["~/.devdigest/**", "//proc/**"];
 
 // --- Output verbosity -------------------------------------------------------

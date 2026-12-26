@@ -54,8 +54,8 @@ application/presentation — the container is the DI contract, a bag of ports.
 
 Accepted deviation, correct code: a service imports, constructs and calls the repository of its OWN module
 (`./repository.js`, `new AgentsRepository(container.db)` in `modules/agents/`). It is the module's persistence port.
-Data of ANOTHER module comes only through the service of that module: `modules/reviews/service.ts` calls
-`AgentsService`, and an import of `../agents/repository.js` there is a violation.
+Data of ANOTHER module comes only through the service of that module: an import of
+`../<other module>/repository.js` in a service is a violation.
 
 ## 3. Where does X go?
 

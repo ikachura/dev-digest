@@ -40,6 +40,13 @@ describe("fromChanges", () => {
     expect(plan(".agents/skills/unit-testing/SKILL.md", "evals/skills/unit-testing/x.ts", ".agents/agents/writer.md")).toEqual(["unit-testing", "writer", true, "", 0]);
   });
 
+  it("a rename selects the new name and reports the evals that stayed under the old one", () => {
+    const renamed = { ...repo, skills: ["unit-tests", "zod"] };
+    const p = fromChanges([".agents/skills/unit-testing/SKILL.md", ".agents/skills/unit-tests/SKILL.md"], renamed);
+    expect(p.noEvals).toEqual(["skills/unit-tests"]);
+    expect(p.errors.join()).toContain("evals/skills/unit-testing");
+  });
+
   it("is an error when evals are left without their skill or agent, whatever changed", () => {
     const left = { ...repo, skillEvals: ["unit-testing", "deleted"], agentEvals: ["writer", "old"] };
     const { errors } = fromChanges(["docs/x.md"], left);

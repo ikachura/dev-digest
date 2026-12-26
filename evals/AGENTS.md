@@ -31,7 +31,7 @@ Checks skills, subagents and project instructions of THIS repository. Not the pr
 - During a series do not edit its artifact, its cases or `src/`. A series whose artifact or case changed is not saved.
 - Any edit of a cases file, even a comment, changes the version of all its cases. Only a `blocking:` line does not.
 - `.claude/skills` and `.claude/agents` are links: a diff shows only `.agents/...`.
-- The model under test cannot read `evals/`, `specs/SPEC-10*`, `my-learning/` or anything outside the repository.
+- The model under test cannot read `evals/`, `specs/SPEC-10*`, `my-learning/`, `*.local.md`, `.env` files or anything outside the repository.
 - Under `EVAL_BACKEND=openrouter` the child process inherits nothing of the Claude session it was started from. Keep it
   so: otherwise the login of the session goes to OpenRouter instead of the key (`src/runtime/env.ts`).
 - `proxy/` (LiteLLM) comes with the course and is not used here.
