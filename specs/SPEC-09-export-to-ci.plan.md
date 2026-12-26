@@ -340,7 +340,7 @@ U6 — Update from main, real migration, wiring   agent: main   wave: 2
 depends_on: U2 to U5 with their reviews; SPEC-08 merged into `main`
 covers: AC-38; the merge order of the spec
 model: —
-owns: `server/src/db/migrations/**` [generated], `server/src/modules/index.ts` [edit], `client/src/vendor/ui/nav.ts` [edit], `client/src/vendor/ui/nav.test.tsx` [edit], `client/src/components/app-shell/helpers.test.ts` [edit], `e2e/specs/NN-ci-runs.flow.json` [new, next free number], `server/test/ci-export.it.test.ts` and `server/test/ci-runs.it.test.ts` [edit: remove the `hasRoute` guard]
+owns: `server/src/db/migrations/**` [generated], `server/src/modules/index.ts` [edit], `client/src/vendor/ui/nav.ts` [edit], `client/src/vendor/ui/nav.test.tsx` [edit], `client/src/components/app-shell/active-key.test.ts` [new; the case first planned for `helpers.test.ts`], `e2e/specs/NN-ci-runs.flow.json` [new, next free number], `server/test/ci-export.it.test.ts` and `server/test/ci-runs.it.test.ts` [edit: remove the `hasRoute` guard]
 reads: `client/messages/en/shell.json` and `client/src/components/app-shell/helpers.ts` (both already have `ci-runs`, no change), `e2e/AGENTS.md`
 provides: `/ci-runs` in the sidebar, the module in the API, the real migration
 skills: `drizzle-orm-patterns`

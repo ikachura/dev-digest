@@ -83,6 +83,7 @@ flowchart TB
     skills["skills<br/>/skills · /skills/:id/versions(/:v/restore)<br/>/skills/import/(preview|url)"]
     conventions["conventions<br/>/repos/:id/conventions(/extract|/skill)"]
     performance["agent-performance<br/>/agents/performance · /agents/:id/stats"]
+    ci["ci<br/>/agents/:id/(ci-export|ci-secret|export-ci) · /ci-runs"]
   end
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
@@ -106,7 +107,7 @@ flowchart TB
 | `DATABASE_URL` | `postgres://devdigest:devdigest@localhost:5432/devdigest` | required to migrate/serve |
 | `API_PORT` / `WEB_PORT` | `3001` / `3000` | API port; `WEB_PORT` also sets the allowed CORS origin |
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `OPENROUTER_API_KEY` | — | optional, per-provider; also settable via Settings UI |
-| `GITHUB_TOKEN` | — | optional; PAT with repo scope (`GITHUB_PAT` accepted as a fallback) |
+| `GITHUB_TOKEN` | — | optional; PAT with repo scope (`GITHUB_PAT` accepted as a fallback). Rights a fine-grained token needs for Export to CI: [`../docs/export-to-ci.md`](../docs/export-to-ci.md) |
 | `EMBEDDINGS_ENABLED` | `false` | memory/RAG embeddings (OpenAI); off → **zero** OpenAI calls |
 | `REPO_INTEL_ENABLED` | `true` | repo skeleton + callers in the prompt; `false` → ripgrep-only, and blast radius reports `flag_off` (impact unknown) |
 | `DEVDIGEST_CLONE_DIR` | `./clones` | imported-repo checkouts (git-ignored) |
@@ -122,7 +123,8 @@ Migrations are **not** applied on boot — run `pnpm db:migrate` (pgvector is
 enabled by migration `0000`; `./scripts/dev.sh` runs it on every start). An
 existing dev DB needs `0015_*` (the M3 `pr_intent` columns) before
 `/pulls/:id/intent` works, and `0017_*` (`agent_runs.skills`) and `0018_*` (multi-agent run
-columns) before review runs and run reads work. `pnpm db:seed` is idempotent demo data
+columns) before review runs and run reads work, and `0019_*` (`ci_installations` / `ci_runs`
+columns) before Export to CI and CI runs work. `pnpm db:seed` is idempotent demo data
 (`acme/payments-api`, PR #482 with its intent row, the two built-in agents).
 The seed also refreshes the demo PR's files (with patches) and findings in an
 existing DB, so re-run `pnpm db:seed` once to see the Smart Diff demo
@@ -220,7 +222,9 @@ Counting rules, shared by both routes (`modules/agent-performance/performance.do
 - Failed and cancelled runs have no saved cost or tokens, so the totals can be lower than what was
   spent.
 - Runs made before the skills record existed have none, and nothing fills it in.
-- CI runs are not saved yet; every saved run has `source: 'local'`.
+- An accepted CI result is saved as a run with `source: 'ci'`, without a PR link, findings rows or a
+  skills record. Its history row shows the saved findings count; the category and severity numbers
+  do not include CI findings.
 - Right after a bulk import of runs or findings, the first answers can be slow until Postgres has
   collected statistics on the new rows.
 
@@ -255,6 +259,25 @@ Multi-Agent Review (SPEC-08) routes, workspace scoped. The launch belongs to `mo
   Clones are shallow (depth 1) and a review does not fetch the PR head, so for an ordinary PR the
   stored patches are used and the commit stays unknown.
 - The total time stays unknown if the API restarted while an agent was running.
+
+Export to CI (SPEC-09) routes, workspace scoped (`modules/ci`). Setup of the target repository:
+[`../docs/export-to-ci.md`](../docs/export-to-ci.md).
+
+| Route | Answer | Errors (besides 404 and 422 validation) |
+|---|---|---|
+| `GET /agents/:id/ci-export?repo=&triggers=&post_as=` | `CiExportPreview`: files, runner name and size, fingerprint, the agent it replaces; no GitHub call | 409 `ci_provider_unsupported` |
+| `GET /agents/:id/ci-secret?repo=` | `CiSecretStatus`: `ready`, `not_set` or `cant_check` for `OPENROUTER_API_KEY` (names only) | — |
+| `POST /agents/:id/export-ci` (10/min) | `CiExportResult`: `pr`, `zip` (base64) or `up_to_date`; the installation is saved only on success | 409 `ci_provider_unsupported`, `ci_runner_not_built`, `ci_preview_outdated`, `ci_export_branch` · 422 `ci_workflow_invalid` · 502 `github_rights`, `github_error` |
+| `GET /ci-runs?agent_id=&limit=&refresh=` | `CiRunsView`: runs (50 by default), installations (only with `agent_id`), `read_failures` | 404 agent |
+
+- **Files.** `manifest.domain.ts` and `workflow.domain.ts` build them; the runner is the built
+  `agent-runner/dist/index.js` (`adapters/runner-bundle`), which also checks an edited workflow.
+- **Reading results.** `GET /ci-runs` first reads GitHub (`runs.service.ts`): per repository at most
+  50 runs of 30 days, once in 60 s unless `refresh=true`. A GitHub failure is listed in
+  `read_failures` and the saved runs are still returned. The read times are kept in memory.
+- **Trust.** A result is accepted only if `result.domain.ts` can match it to the repository, commit,
+  run, workflow, PR and an installed agent; otherwise the run is `rejected` and none of its values
+  are saved.
 
 ## Review context (non-obvious)
 

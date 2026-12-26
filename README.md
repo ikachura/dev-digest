@@ -40,6 +40,9 @@ flowchart LR
 
   MCPC["MCP client<br/>Claude Code · Inspector"] -->|"stdio"| MCP
 
+  CI["target repository<br/>GitHub Actions + agent-runner/"]
+  API -->|"export PR · read results (GitHub)"| CI
+
   CLONE["git clone (add repo)"] --> INDEX["repo-intel<br/>index symbols + import graph<br/>→ repo map"]
   API --> CLONE
   INDEX -->|"repo map = review context"| ENGINE
@@ -61,8 +64,9 @@ indexes it (the **Indexed** badge) → **import PRs** from GitHub → open a PR 
 **Review** → `reviewer-core` assembles a prompt from the diff + the repo map,
 calls the LLM, validates every finding against the diff (the **grounding gate**
 drops hallucinated line references), and persists structured findings with a
-severity and score. All local; the only outbound calls are to GitHub (PR data)
-and the LLM (via OpenRouter).
+severity and score. The studio runs locally; its outbound calls go to GitHub (PR data,
+and for Export to CI the export pull request and run results) and to the LLM (via
+OpenRouter). An exported agent also runs in the target repository's GitHub Actions.
 
 Each package has its own README with deeper diagrams:
 [`client`](client/README.md) (UI route map) ·
@@ -88,6 +92,7 @@ Each package has its own README with deeper diagrams:
 - **Onboarding tour** (M5) — a saved five-part tour of an unfamiliar repository: architecture overview, critical paths, how to run it, a reading order by import rank, and first tasks. Code picks every file and command; one model call explains them ([`specs/SPEC-02-onboarding-generator.md`](specs/SPEC-02-onboarding-generator.md)).
 - **PR Brief** (M5) — on request, the Overview tab gets a summary, risk areas and places to read first, with links into Files changed. One model call writes it from saved facts without seeing the diff's code; code checks every file and line, and the brief names what it was made without ([`specs/SPEC-03-pr-brief.md`](specs/SPEC-03-pr-brief.md)).
 - **Agent performance** (M7, M8) — the Agent Performance screen compares all agents over 1 day, 30 days or a custom range (runs, cost, accept rate, cost by agent and model), and each agent has a Stats tab with the same numbers, its findings, skills and run history. It reads saved runs only, with no model call ([`specs/SPEC-06-agent-performance.md`](specs/SPEC-06-agent-performance.md)).
+- **Export to CI** (M6) — a wizard on the agent's CI tab puts the agent and a runner into a repository through a pull request (or a zip); GitHub Actions then reviews every PR there, the check can block a merge, and the CI Runs page shows the results. Setup: [`docs/export-to-ci.md`](docs/export-to-ci.md), rationale: [`specs/SPEC-09-export-to-ci.md`](specs/SPEC-09-export-to-ci.md).
 - **MCP server** (M4) — an MCP client can list reviewers, run one on a PR, read findings and conventions, and get a PR's blast radius ([`mcp/README.md`](mcp/README.md)). `scripts/dev.sh` does not start it; the client does, and the API must be running.
 
 **Outside this repository:** the general part of our agent workflow is published as Claude Code plugins in
@@ -107,7 +112,7 @@ These are intentionally **not** in the starter — each milestone adds one back:
 | M3 | Intent layer (done: Intent card + `## PR intent (derived)` prompt slot, [`specs/m3-intent-layer.md`](specs/m3-intent-layer.md)) · Smart Diff (done: [`specs/hw03-smart-diff.md`](specs/hw03-smart-diff.md)) |
 | M4 | `devdigest-mcp` server (done: [`mcp/README.md`](mcp/README.md), [`specs/m4-mcp-server.md`](specs/m4-mcp-server.md)) · Blast Radius, reads `repo-intel` (done: [`specs/hw04-blast-radius.md`](specs/hw04-blast-radius.md)) |
 | M5 | Project Context Folder (done: [`specs/SPEC-01-project-context-folder.md`](specs/SPEC-01-project-context-folder.md)) · Onboarding generator (done: [`specs/SPEC-02-onboarding-generator.md`](specs/SPEC-02-onboarding-generator.md)) · PR Brief card (done: [`specs/SPEC-03-pr-brief.md`](specs/SPEC-03-pr-brief.md)) |
-| M6 | Eval pipeline · Secret/Phantom gates · Plan Verifier · Export to CI |
+| M6 | Eval pipeline · Secret/Phantom gates · Plan Verifier · Export to CI (done: [`specs/SPEC-09-export-to-ci.md`](specs/SPEC-09-export-to-ci.md), [guide](docs/export-to-ci.md)) |
 | M7 | Multi-agent review (done: [`specs/SPEC-08-multi-agent-review.md`](specs/SPEC-08-multi-agent-review.md)) · Run Trace / Live Log · Persistent memory · per-agent stats (done: the agent Stats tab, [`specs/SPEC-06-agent-performance.md`](specs/SPEC-06-agent-performance.md)) |
 | M8 | Plugin export/import · Agent performance dashboard (done: [`specs/SPEC-06-agent-performance.md`](specs/SPEC-06-agent-performance.md)) · weekly digest |
 
