@@ -1,82 +1,118 @@
 /**
- * @devdigest/agent-runner — CI runner CLI (T8).
+ * @devdigest/agent-runner — the command line.
  *
- * Invoked by the generated GitHub Actions workflow as
- * `node .devdigest/runner/index.js` (`server/src/modules/ci/constants.ts` /
- * `workflow.ts`) — bundled by `ncc` into a single self-contained
- * `dist/index.js` (T7) with no runtime dependency on `node_modules/@devdigest/*`.
+ * - `node .devdigest/runner/index.mjs` — the review, started by the generated workflow
+ *   (`server/src/modules/ci/workflow.domain.ts`). Exit 0 only for the outcomes
+ *   `reviewed` and `nothing_to_review`, also written to `GITHUB_OUTPUT`.
+ * - `node dist/index.js check-workflow` — for the studio: workflow text on stdin,
+ *   exit 0 = accepted, 2 = refused with the reason on stdout, else = could not check.
  *
- * Reads CI-injected env vars directly (OPENROUTER_API_KEY, GITHUB_TOKEN,
- * GITHUB_REPOSITORY, PR_NUMBER). This is intentional, not a `SecretsProvider`
- * bypass: the runner executes OUTSIDE the server DI graph (in the target
- * repo's own CI), so the `SecretsProvider`/`process.env` chokepoint — which is
- * scoped to `server/` — does not apply here (see `agent-runner/AGENTS.md`).
+ * Secrets come from `process.env` on purpose: the runner works outside the server and
+ * its `SecretsProvider`, in the CI of the target repository.
  *
- * All actual logic lives in `run.ts` (`runCi`), which takes every dependency
- * (fs, fetch, LLM provider, clock) as an injectable parameter so it can be
- * unit-tested hermetically. This file only wires those dependencies to the
- * real world and maps the result onto `process.exitCode`.
+ * The logic is in `run.ts`; this file wires it to the real world and is the only one
+ * that prints. Everything printed goes through `clean`.
  */
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, realpathSync } from 'node:fs';
+import type { LLMProvider } from '@devdigest/shared';
 import { OpenRouterProvider } from '@devdigest/reviewer-core';
-import { runCi, type PostAs } from './run.js';
+import { runCi, type Outcome, type RunCiResult } from './run.js';
+import type { CiEnv } from './context.js';
+import type { FetchLike } from './github.js';
+import { errorKind } from './errors.js';
+import { refuseWorkflow } from './workflow-check.js';
 
-function resolvePostAs(value: string | undefined): PostAs {
-  if (value === 'github_review' || value === 'pr_comment' || value === 'none') return value;
-  return 'github_review';
+/** Different for every build: the hash of the running file itself. */
+export function runnerVersion(file = fileURLToPath(import.meta.url)): string {
+  return createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 12);
 }
 
-export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number> {
-  const devdigestDir = env.DEVDIGEST_DIR ?? path.join(process.cwd(), '.devdigest');
-  const resultPath = env.DEVDIGEST_RESULT_PATH ?? path.join(process.cwd(), 'devdigest-result.json');
-  const postAs = resolvePostAs(env.DEVDIGEST_POST_AS);
+/** One line, without the secrets and without a start of another workflow command. */
+function clean(text: string, secrets: (string | undefined)[]): string {
+  let line = text;
+  for (const secret of secrets) {
+    for (const value of [secret, secret?.trim()]) if (value) line = line.replaceAll(value, '***');
+  }
+  return line.replace(/[\p{Cc}\u2028\u2029]+/gu, ' ').replaceAll('##[', '## [');
+}
 
-  // No global LLM client — always injected (reviewer-core invariant). An empty
-  // key still constructs the provider; the first `completeStructured` call
-  // will fail (and be caught by `runCi`'s hard-fail path) rather than the
-  // runner crashing before it can report a clear error.
-  const llm = new OpenRouterProvider(env.OPENROUTER_API_KEY ?? '');
+function summary(result: RunCiResult): { level: 'notice' | 'error'; text: string } {
+  switch (result.outcome) {
+    case 'nothing_to_review':
+      return { level: 'notice', text: "Nothing to review: only DevDigest's own files are changed." };
+    case 'failed':
+      return { level: 'error', text: result.error };
+    default: {
+      const { findings_count, blockers, grounding } = result.artifact;
+      return {
+        level: result.outcome === 'blocked' ? 'error' : 'notice',
+        text:
+          `Review finished: ${findings_count} finding(s), ${blockers} at or above the limit ` +
+          `"${result.failOn}" (grounding: ${grounding}).`,
+      };
+    }
+  }
+}
+
+const PASSING: readonly Outcome[] = ['reviewed', 'nothing_to_review'];
+
+export async function main(
+  env: CiEnv = process.env,
+  deps: { llm?: LLMProvider; fetchImpl?: FetchLike; print?: (line: string) => void } = {},
+): Promise<number> {
+  const secrets = [env.OPENROUTER_API_KEY, env.GITHUB_TOKEN];
+  const write = deps.print ?? ((line: string) => console.log(line));
+  const say = (text: string) => write(`[agent-runner] ${clean(text, secrets)}`);
+  const annotate = (level: 'notice' | 'error', text: string) =>
+    write(`::${level}::${clean(text, secrets).replaceAll('%', '%25')}`);
+
+  const version = runnerVersion();
+  say(`DevDigest runner ${version}, Node ${process.version}`);
 
   const result = await runCi({
-    devdigestDir,
+    devdigestDir: env.DEVDIGEST_DIR || path.join(process.cwd(), '.devdigest'),
+    resultPath: env.DEVDIGEST_RESULT_PATH || path.join(process.cwd(), 'devdigest-result.json'),
     env,
-    llm,
-    postAs,
-    resultPath,
-    readFile: readFileSync,
-    readDir: readdirSync,
-    writeFile: writeFileSync,
+    llm: deps.llm ?? new OpenRouterProvider(env.OPENROUTER_API_KEY?.trim() ?? ''),
+    runnerVersion: version,
+    ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
   });
 
-  if (result.artifact === null) {
-    console.error(`[agent-runner] FAILED: ${result.error}`);
-  } else {
-    console.log(
-      `[agent-runner] findings=${result.artifact.findings_count} blockers=${result.blockers} ` +
-        `gateTriggered=${result.gateTriggered} posted=${result.posted.kind}`,
-    );
-  }
-  return result.exitCode;
+  const { level, text } = summary(result);
+  annotate(level, text);
+  // The last step of the workflow passes only with a known outcome (AC-24).
+  if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `outcome=${result.outcome}\n`);
+  return PASSING.includes(result.outcome) ? 0 : 1;
 }
 
-// Only run when executed directly (CI), never on import (tests import `main`
-// / `runCi` directly and drive them with injected fixtures).
-// Both sides are real paths: `import.meta.url` is percent-encoded and has its
-// symlinks resolved, `argv[1]` is neither. A mismatch would exit 0 unreviewed.
+async function checkWorkflow(): Promise<number> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+  const reason = refuseWorkflow(Buffer.concat(chunks).toString('utf8'));
+  if (reason === null) return 0;
+  process.stdout.write(`${reason}\n`);
+  return 2;
+}
+
+// Only when executed directly, never on import by a test. Both sides are real paths:
+// `import.meta.url` is percent-encoded and has its symlinks resolved, `argv[1]` is
+// neither. A mismatch would exit 0 without a review.
 const isDirectRun =
   process.argv[1] != null &&
   realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
 
 if (isDirectRun) {
-  main().then(
+  // Until an outcome is known the exit code is a failure, also if Node ends early.
+  process.exitCode = 1;
+  (process.argv[2] === 'check-workflow' ? checkWorkflow() : main()).then(
     (code) => {
       process.exitCode = code;
     },
     (err) => {
-      console.error('[agent-runner] fatal error:', err);
-      process.exitCode = 1;
+      console.log(`::error::The DevDigest runner stopped (${errorKind(err)}).`);
     },
   );
 }

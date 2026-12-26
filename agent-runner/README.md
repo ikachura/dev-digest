@@ -4,35 +4,33 @@ The **DevDigest CI runner** — a standalone CLI that runs a DevDigest review ag
 inside a *target repository's own CI* (GitHub Actions), entirely outside this
 repo's server, its DI graph, and its Postgres instance.
 
-`src/index.ts` is `ncc`-bundled into a single self-contained `dist/index.js`,
-embedded as `.devdigest/runner/index.js` in the exported `devdigest/ci` PR, and
-executed by the target repo's workflow as `node .devdigest/runner/index.js`.
+`src/index.ts` is bundled by `ncc` into one self-contained file, `dist/index.js`. The
+studio exports it as `.devdigest/runner/index.mjs` (Node loads an `.mjs` file as ESM
+whatever the root `package.json` says), and the generated workflow starts it with
+`node .devdigest/runner/index.mjs`. Spec: [SPEC-09](../specs/SPEC-09-export-to-ci.md).
 
 ## What it does
 
-1. **Loads + validates** the checked-in manifest `.devdigest/agents/<slug>.yaml`
-   and skill bodies `.devdigest/skills/*.md` from the target repo's working tree
-   (validated against `AgentManifest` before use).
-2. **Resolves the PR context** (owner / repo / number / title / body / fork flag)
-   from CI env vars + the `pull_request` event payload.
-3. **Fetches the PR diff** via the GitHub REST API (native `fetch`, no octokit)
-   and strips DevDigest's own exported files (`.devdigest/**`,
-   `.github/workflows/devdigest-review.yml`) before parsing.
-4. **Runs the exact same `reviewer-core` pipeline** a local studio review uses —
-   `assemblePrompt` / `wrapUntrusted` / `completeStructured` / mandatory
-   `groundFindings` gate — via `reviewPullRequest`, with an injected
-   `OpenRouterProvider`.
-5. **Computes a deterministic verdict** from the *grounded* findings + the
-   manifest's `ci_fail_on` (`countBlockers` / `gateTriggered`), never from the
-   model's self-reported verdict.
-6. **Writes `devdigest-result.json`** (`CiResultArtifact`) — the artifact the
-   studio ingests — then **posts** to the PR (`github_review` | `pr_comment` |
-   `none`) and **exits non-zero iff** the gate triggered `REQUEST_CHANGES`.
+The order is part of the spec (AC-24): the first condition that applies decides.
 
-All orchestration lives in `src/run.ts` (`runCi`), which takes every side effect
-(fs, `fetch`, LLM provider, clock, diff retrieval) as an injectable dependency so
-it can be unit-tested hermetically. `src/index.ts` only wires those to the real
-world and maps the result onto `process.exitCode`.
+1. **API key.** Missing → failed. Nothing else is read.
+2. **Agent.** Reads `.devdigest/agents/$DEVDIGEST_AGENT.yaml`, validates it against
+   `AgentManifest`, and reads its skills. Other manifests are ignored.
+3. **Changed files** between the two commits of the event. Only DevDigest's own files
+   (`.devdigest/**`, `.github/workflows/devdigest-review.yml`) → nothing to review. A list
+   of 300 files may be cut, so it never counts as "only own files".
+4. **Diff.** HTTP 406 → too large, failed. Then the head commit is read: another one than
+   the commit of the event → outdated, failed.
+5. **Review** by `reviewPullRequest`, the engine of the studio, over the diff without the
+   own files. If a change has no parsed file (deleted, binary, renamed only) or a quoted
+   name, map-reduce would lose it, so the whole diff goes in one pass. Verdict and gate
+   come from the grounded findings and `ci_fail_on`.
+6. **Result file** `devdigest-result.json` (`CiResultArtifact`: numbers and versions only).
+7. **Post** on the reviewed commit: a review, a comment that names the commit, or nothing.
+8. **Outcome and exit code.**
+
+`src/run.ts` (`runCi`) holds this flow with injected dependencies; `src/index.ts` wires
+them to the real world and is the only file that prints.
 
 ## Requirements — sibling source packages
 
@@ -73,8 +71,8 @@ sibling requirement is a **build/dev-time** requirement only.
 ```bash
 npm install         # install deps (yaml, zod + dev tooling)
 npm run typecheck   # tsc --noEmit -p tsconfig.json
-npm test            # vitest run (hermetic; LLM stubbed, no network)
 npm run build       # ncc build src/index.ts -o dist  →  dist/index.js
+npm test            # vitest run (no network); the bundle tests need a build and are skipped without one
 ```
 
 `dist/` and `node_modules/` are git-ignored — `dist/index.js` is a generated
@@ -89,27 +87,42 @@ there is no `SecretsProvider` / DI graph to inject from (see `AGENTS.md`).
 | Variable | Required | Purpose |
 |----------|----------|---------|
 | `OPENROUTER_API_KEY` | yes | LLM credential → `OpenRouterProvider` |
-| `GITHUB_TOKEN` | when `post_as` ≠ `none` | fetch the diff + post the review/comment |
-| `GITHUB_REPOSITORY` | yes | `owner/name` of the target repo |
-| `PR_NUMBER` | yes¹ | PR to review |
-| `GITHUB_EVENT_PATH` | auto (GHA) | `pull_request` event payload (title/body/fork) |
+| `DEVDIGEST_AGENT` | yes | manifest to use: its file name without `.yaml` |
+| `GITHUB_TOKEN` | when posting | GitHub requests and the post |
+| `DEVDIGEST_POST_AS` | no | `github_review` (default) \| `pr_comment` \| `none`; anything else fails |
+| `GITHUB_REPOSITORY`, `GITHUB_REPOSITORY_ID`, `GITHUB_RUN_ID`, `GITHUB_RUN_ATTEMPT` | set by Actions | what the result belongs to |
+| `GITHUB_EVENT_PATH` | set by Actions | `pull_request` event: number, base and head commit, title, body |
+| `GITHUB_API_URL` | set by Actions | API address (default `https://api.github.com`) |
+| `GITHUB_OUTPUT` | set by Actions | file for the output `outcome` |
 | `DEVDIGEST_DIR` | no | override the `.devdigest` dir (default: `cwd/.devdigest`) |
-| `DEVDIGEST_RESULT_PATH` | no | override artifact path (default: `cwd/devdigest-result.json`) |
-| `DEVDIGEST_POST_AS` | no | `github_review` (default) \| `pr_comment` \| `none` |
+| `DEVDIGEST_RESULT_PATH` | no | override the result path (default: `cwd/devdigest-result.json`) |
 
-¹ Falls back to `pull_request.number` from the event payload if `PR_NUMBER` is unset.
+The log has only texts of the runner itself: what failed and an HTTP status or kind of
+error, never an answer of GitHub, OpenRouter or a parser. As a last step the values of the
+API key and the token are cut out of every printed line.
 
-Secrets are never logged and never written to `devdigest-result.json` or any
-posted comment.
+## Outcomes and exit codes
 
-## Exit codes
+| Output `outcome` | Exit | Meaning |
+|---|---|---|
+| `reviewed` | 0 | review finished, no finding at or above `ci_fail_on` |
+| `nothing_to_review` | 0 | only DevDigest's own files are changed |
+| `blocked` | 1 | at least one finding at or above `ci_fail_on` |
+| `failed` | 1 | any problem. Nothing is posted and there is no result, except when GitHub refused the post: then the result file exists |
 
-- `0` — review completed; the deterministic gate did **not** request changes.
-- `1` — gate triggered `REQUEST_CHANGES`, **or** a hard failure anywhere in the
-  pipeline (invalid manifest, missing skill file, unresolvable CI context,
-  diff-fetch error, or an LLM/model-call error). On hard failure the runner posts
-  nothing and writes no artifact — a failure upstream of "we have a grounded
-  review" produces **nothing**, never a synthetic review.
+The last step of the workflow fails unless the outcome is one of the first two, so a runner
+that ends without a word is a failed check.
+
+## `check-workflow`
+
+`node dist/index.js check-workflow` reads the text of a workflow from stdin; the studio uses
+it for a workflow edited by hand. It needs no environment.
+
+| Exit | Meaning |
+|---|---|
+| 0 | accepted |
+| 2 | refused: not valid YAML, not one mapping, or it runs on `pull_request_target`; the reason is on stdout |
+| else | could not check |
 
 ## Invariants (do not break)
 

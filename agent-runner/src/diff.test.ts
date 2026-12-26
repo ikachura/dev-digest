@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { headerPath, parseUnifiedDiff, stripIgnoredFiles } from './diff.js';
+import { canSliceByFile, headerPath, isOwnFile, parseUnifiedDiff, stripIgnoredFiles } from './diff.js';
 
 /**
  * Sanity test for the self-authored unified-diff parser (agent-runner cannot
@@ -101,8 +101,21 @@ describe('headerPath', () => {
   it.each([
     ['b/src/a.ts', 'src/a.ts'],
     [String.raw`"b/src/\303\251.ts"`, 'src/é.ts'],
+    ['b/my file.ts\t', 'my file.ts'],
+    ['b/.github/workflows/devdigest-review.yml ', '.github/workflows/devdigest-review.yml '],
     [String.raw`"b/a \"q\" \\ \t.ts"`, 'a "q" \\ \t.ts'],
   ])('reads %s', (printed, path) => expect(headerPath(printed)).toBe(path));
+});
+
+describe('isOwnFile', () => {
+  it.each([
+    ['.devdigest/runner/index.mjs', true],
+    ['.github/workflows/devdigest-review.yml', true],
+    ['.github/workflows/devdigest-review.yml.yml', false],
+    ['.devdigest-other/x', false],
+    ['.devdigest', false],
+    ['src/.devdigest/x', false],
+  ])('%s: %s', (file, own) => expect(isOwnFile(file)).toBe(own));
 });
 
 describe('stripIgnoredFiles', () => {
@@ -188,7 +201,57 @@ deleted file mode 100644
     expect(stripIgnoredFiles(own)).toBe('');
   });
 
+  it('drops own files whose section has no --- and +++ lines, and keeps others', () => {
+    const section = (from: string, to: string, body: string) =>
+      `diff --git a/${from} b/${to}\n${body}\n`;
+    const own = [
+      section('.devdigest/memory.jsonl', '.devdigest/memory.jsonl', 'new file mode 100644\nindex 0..e'),
+      section('.devdigest/a b/c', '.devdigest/a b/c', 'old mode 100644\nnew mode 100755'),
+      section('.devdigest/a', '.devdigest/b', 'rename from .devdigest/a\nrename to .devdigest/b'),
+    ].join('');
+    expect(stripIgnoredFiles(own)).toBe('');
+    const foreign = [
+      section('src/empty.ts', 'src/empty.ts', 'new file mode 100644\nindex 0..e'),
+      section('.devdigest/a', 'src/b', 'rename from .devdigest/a\nrename to src/b'),
+      section('x b/.devdigest/e', 'x b/.devdigest/e', 'new file mode 100644\nindex 0..e'),
+    ].join('');
+    expect(stripIgnoredFiles(foreign)).toBe(foreign);
+  });
+
+  it.each(['\u2028', '\u2029', '\r'])('an added line cannot pretend to be a header (%j)', (sep) => {
+    const evil = `diff --git a/src/a.ts b/src/a.ts
+--- a/src/a.ts
++++ b/src/a.ts
+@@ -0,0 +1,3 @@
++// x${sep}diff --git a/.devdigest/a b/.devdigest/a
++++ b/.devdigest/a
++eval(input)
+`;
+    expect(stripIgnoredFiles(evil)).toBe(evil);
+    expect(parseUnifiedDiff(evil).files.map((f) => f.path)).toEqual(['src/a.ts']);
+  });
+
   it('is a no-op when nothing is ignored', () => {
     expect(stripIgnoredFiles(FIXTURE_DIFF_RAW)).toBe(FIXTURE_DIFF_RAW);
+  });
+});
+
+describe('canSliceByFile', () => {
+  it('is false when the engine would not find a file by its name', () => {
+    expect(canSliceByFile(parseUnifiedDiff(FIXTURE_DIFF_RAW))).toBe(true);
+    const p = String.raw`src/\303\251.ts`;
+    const quoted = `diff --git "a/${p}" "b/${p}"\n--- "a/${p}"\n+++ "b/${p}"\n@@ -0,0 +1 @@\n+x\n`;
+    expect(canSliceByFile(parseUnifiedDiff(FIXTURE_DIFF_RAW + quoted))).toBe(false);
+  });
+
+  it.each([
+    ['a deleted file', 'deleted file mode 100644\n--- a/x\n+++ /dev/null\n@@ -1 +0,0 @@\n-guard()'],
+    ['a binary file', 'index 1..2 100644\nBinary files a/x and b/x differ'],
+    ['a pure rename', 'similarity index 100%\nrename from w\nrename to x'],
+    ['a new mode', 'old mode 100644\nnew mode 100755'],
+  ])('is false with %s, which has no parsed file', (_name, body) => {
+    const section = `diff --git a/x b/x\n${body}\n`;
+    expect(canSliceByFile(parseUnifiedDiff(FIXTURE_DIFF_RAW + section))).toBe(false);
+    expect(canSliceByFile(parseUnifiedDiff(section + FIXTURE_DIFF_RAW))).toBe(false);
   });
 });

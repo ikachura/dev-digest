@@ -27,5 +27,5 @@
       "@devdigest/reviewer-core/*": ["../reviewer-core/src/*"]
     }
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts"]
 }
