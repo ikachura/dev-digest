@@ -23,14 +23,6 @@ machine and on every day, and needs no Docker, network, key or model.
    argument the code already takes. Do not mock the module of an SDK.
 5. **No snapshots of dynamic output.** `toMatchSnapshot()` and `toMatchInlineSnapshot()` on text of a model, dates
    or ids break on every run or get updated without reading.
-6. **A comment directly above every `expect`.** The line directly above each `expect(...)` is a `//` comment
-   with the behaviour it proves, for example `// a review of exactly 7 days is already stale`. This holds for every
-   `expect`, also when several stand together: each has its own line. The reader sees what is promised without
-   decoding the assertion.
-7. **An LLM answer is checked by its structure.** The expected value of a field with text of the model is always
-   `expect.any(String)`, in every test: `expect(result).toMatchObject({ title: expect.any(String), files: 1 })`. This
-   also holds when a fake returned the text: to compare it with the text of the fake proves nothing about our code.
-   What our code computes, such as the count here, is compared exactly.
 
 ## Result
 
