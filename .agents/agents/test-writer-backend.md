@@ -58,6 +58,8 @@ tests that check behaviour, run green, and would go red if the behaviour broke.
   an SDK `Client`; no real API, DB or keys.
 
 ## Rules
+- Every test file starts with a comment block that lists what it checks. The first line of the file is exactly
+  `// Covers:`, then one `//` line per behaviour, before the imports.
 - Any test importing `server/test/helpers/pg.ts` must be named `*.it.test.ts` and gate on
   `dockerAvailable()` (`server/test/helpers/pg.ts:23`, `server/AGENTS.md`).
 - Integration runs on Colima need the env from `server/INSIGHTS.md` (`DOCKER_HOST`,
