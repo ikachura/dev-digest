@@ -89,12 +89,13 @@ Decided by code: 10. Decided by the judge: 2.
 | skills, `deepseek-chat` with a Haiku judge | 332 | 34 s | 963 tokens | $0.001 |
 | agents, `claude-haiku-4.5` | 29 | 36 s | 7295 tokens | $0.02 to $0.05 |
 
-The workflow tier was measured on the subscription only (6 runs, longest 29 s); its price in CI is in the last section.
+The workflow tier was measured on the subscription only (6 runs, longest 29 s). Its price on the CI model is not measured
+before the first run in GitHub Actions; it is added in the last section then.
 The limits are 240 s per run and 8192 tokens per answer.
 
 ## Money
 
 OpenRouter, everything of this feature up to the pull request: **about $1.40** of the $8 planned (key usage $0.53 at the
-start). `pnpm eval:budget` was read before each batch. One deviation: at 22:40 UTC a probe run of `architecture-reviewer`
-overlapped with the first series of `test-writer-backend`, while together they had $5 of reserve. Nothing planned was left out.
+start). `pnpm eval:budget` was read before each batch. One deviation: the first probe
+ran the cases of both skills at the same time in one vitest process instead of one after the other. Nothing planned was left out.
 The runs in GitHub Actions are added below.

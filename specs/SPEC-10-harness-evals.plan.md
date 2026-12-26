@@ -284,6 +284,7 @@ done when:
   U4.2 the trace of the sixth case, on Haiku 4.5, shows test-writer-backend: `eval:repeat workflow -t test-writer-backend -n 3`
   U4.3 no trace of an agent run contains a path in evals/ or specs/SPEC-10*
   U4.4 measured: longest run, largest answer, price per run for skills, agents and workflow
+       As built: the price of the workflow tier on the CI model is taken from its first run in GitHub Actions.
 verify: cd evals && ./node_modules/.bin/tsc --noEmit
   background: EVAL_MODEL=claude-haiku-4-5 ./node_modules/.bin/vitest run workflow; $CI_AGENT … vitest run agents/test-writer-backend
 ```
@@ -327,6 +328,8 @@ steps:
 done when:
   U5.1 tests for every row of the AC-24 table, a symlinked .claude path, a rename, a deletion with and without its eval
        folder, README.md, bad names, a fork, `all`, an unknown target
+       As built: the fork rule lives in `evals.yml` (first step of `changes` and the `if` of each model job), not in
+       detect(). It has no unit test; it is checked by reading (U5.3) and by a real run, CI only.
   U5.2 tests: blocking fail → 1; non-blocking fail or no result → 0 with warning; missing key per tier; an answer with
        `::error::` is printed inside stop-commands
   U5.3 grep on evals.yml: no pull_request_target, no upload-artifact, no `@v`, no `${{` inside `run:`; the fork
