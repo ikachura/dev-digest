@@ -341,6 +341,17 @@ d('agent performance (Testcontainers pg)', () => {
       expect(await saved()).toEqual(skills);
     });
 
+    it('SPEC-09 AC-43: the history shows the number saved with a CI run', async () => {
+      const id = await addAgent(ws, 'CI agent');
+      // Outside the common period, so the other cases do not see it.
+      const at = '2026-09-01T10:00:00Z';
+      const ci = await addRun(at, { agentId: id, prId: null, source: 'ci', findingsCount: 7 });
+      const { history } = await stats(id, 'from=2026-09-01T00:00:00Z&to=2026-09-02T00:00:00Z');
+      expect(history).toEqual([
+        expect.objectContaining({ run_id: ci, source: 'ci', findings_count: 7, pr_id: null }),
+      ]);
+    });
+
     it('AC-44: an agent of another workspace or an unknown one → 404', async () => {
       expect((await get(`/agents/${otherAgent}/stats`)).statusCode).toBe(404);
       expect((await get('/agents/00000000-0000-4000-8000-0000000000aa/stats')).statusCode).toBe(404);
