@@ -1,4 +1,4 @@
-# Spec: Catalog site design | Spec ID: SPEC-07 | Status: approved
+# Spec: Catalog site design | Spec ID: SPEC-07 | Status: implemented
 Supersedes: —
 
 Depends on [SPEC-05](./SPEC-05-marketplace-catalog-site.md), which defines the screens, data and behaviour of the site. This spec defines only how they look. If the two seem to differ, SPEC-05 wins.
