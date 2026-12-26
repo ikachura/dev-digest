@@ -1,4 +1,4 @@
-# Spec: Harness evals | Spec ID: SPEC-10 | Status: approved
+# Spec: Harness evals | Spec ID: SPEC-10 | Status: implemented
 Supersedes: —
 
 ## Problem and why
