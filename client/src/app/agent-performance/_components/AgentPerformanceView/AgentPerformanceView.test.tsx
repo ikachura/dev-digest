@@ -159,7 +159,7 @@ describe("Agent Performance screen", () => {
     expect(card("Total cost")).toHaveAccessibleDescription(/made by DevDigest.*not checked against an invoice/);
     expect(screen.getByText(/not checked against an invoice/)).toBeVisible();
     expect(card("Avg accept rate")).toHaveTextContent("69% · 9 of 13");
-    expect(card("Most-active agent")).toHaveTextContent("Security7 runs56% · 5 of 9");
+    expect(card("Most-active agent")).toHaveTextContent("Security7 runs 1 failed56% · 5 of 9");
 
     // Enough decisions first, although the small sample has the higher rate.
     expect(rowNames()).toEqual(["Security", EVIL, "Idle (disabled)No runs in this period", "Deleted agents"]);

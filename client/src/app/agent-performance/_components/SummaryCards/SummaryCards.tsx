@@ -40,7 +40,7 @@ export function SummaryCards({ data }: { data: AgentPerf }) {
         <StatCard label={t("mostActive")} value={active ? <span style={s.name}>{active.agent_name}</span> : "—"}>
           {active && (
             <div style={s.activeDetails}>
-              <span className="tnum">{t("runs", { count: active.runs })}</span>
+              <RunsCount metrics={active} label={t("runs", { count: active.runs })} />
               <AcceptRate metrics={active} />
             </div>
           )}
