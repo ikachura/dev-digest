@@ -1,4 +1,4 @@
-# Spec: AI marketplace and its four plugins | Spec ID: SPEC-04 | Status: approved
+# Spec: AI marketplace and its four plugins | Spec ID: SPEC-04 | Status: implemented
 Supersedes: —
 
 ## Problem and why
@@ -148,7 +148,7 @@ This is the lab and homework of lesson L08. DevDigest has no evals or traces fro
 - **AC-73** (US-6): For 1.0.0, 1.1.0 and the return to 1.0.0, a saved trace or telemetry record of a new session SHALL show the name and version of the active `sdd-engineering`. Published evidence SHALL hold no home paths, account data or secrets.
 
 ### Version 1.1.0 and the return to 1.0.0
-- **AC-74** (US-2): From 1.1.0, `spec-creator` SHALL list every mandatory requirement of the request and the user's answers with the criteria that cover it. IF one has no criterion, THEN it SHALL report the spec as not finished and name that requirement. IF a spec with such a requirement reaches `implementation-planner`, THEN that agent SHALL return no plan and name the requirement; a spec that only lacks the list SHALL not be refused.
+- **AC-74** (US-2): From 1.1.0, `spec-creator` SHALL list every mandatory requirement of the request and the user's answers with the criteria that cover it. IF one has no criterion, THEN it SHALL report the spec as not finished and name that requirement. IF a spec with such a requirement reaches `implementation-planner`, THEN that agent SHALL return no plan and name the requirement; a spec that only lacks the list SHALL not be refused. A recommendation of `spec-creator` that the user only accepted is a decision, not a mandatory requirement: it needs no line in the list, but still gets a criterion where it changes behaviour; a Non-goal needs no line either, while a requirement that the user states in an answer in their own words SHALL have a line.
 - **AC-75** (US-4): A new eval for AC-74 SHALL fail on 1.0.0 and pass on 1.1.0, and all earlier evals SHALL pass on 1.1.0. Version 1.0.0 SHALL not be weakened to make this difference.
 - **AC-76** (US-6): WHEN only the catalog is updated in the demo project, the installed version SHALL stay 1.0.0; WHEN the plugin is then updated and a new session started, version 1.1.0 SHALL be active. Both states SHALL be recorded.
 - **AC-77** (US-6): The stable catalog SHALL offer the four plugins with the plugin content of their 1.0.0 tags. Only the dependency ranges in the manifests, and text removed under AC-22, may differ from it.

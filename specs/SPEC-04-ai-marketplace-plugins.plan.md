@@ -738,8 +738,14 @@ Codex CLI 0.180.0, model gpt-6.3-astra, 2026-12-26, read-only. Its verdict: **no
 | 1.1.0 is merged but not tagged | direct installs already get it | tag right after the merge's CI; the site shows "Not tagged yet" |
 
 ### Open questions
-- How many tokens does each plugin add per session? Measured in S5 and after U9.
-- Real cost of one scenario run: measured by the pilot, then the limits are corrected before the freeze.
+Answered on 2026-12-26:
+- Tokens added per session: `engineering-paved-path` 1,437, `sdd-engineering` 1,513, `architecture-review` 181, `research-tools` 98.
+- One run of the fixed scenario: $0.66 to $0.82 before U9. All model runs together: $20.62 of $40.
+
+### Result, 2026-12-26
+- 1.0.0 of all four plugins, `sdd-engineering` 1.1.0 and `architecture-review` 1.0.1 are released; `stable` holds 1.0.0. `plan-verifier`: all 82 criteria met.
+- U9 was measured and reverted: 3 successful runs against 4, no saving shown.
+- Different from the plan: the loaded version is proven by the session trace, not by console telemetry (command `session`); `architecture-review` 1.0.1 was added for a guard fix and served as the newer tag of AC-78; the case `requirement-coverage` got one corrected check and ran again on both versions; the last sentence of AC-74 was added after the release and approved by the main session under the user's authority.
 
 ### Sources read
 - DD: `specs/SPEC-04-ai-marketplace-plugins.md`, `specs/SPEC-05-marketplace-catalog-site.md`, `specs/SPEC-05-marketplace-catalog-site.plan.md` (metadata, tags, workflows), the Codex review, `demo-video/l08/decisions.md`, `demo-video/l08/lms/lab.md`, `demo-video/l08/lms/homework.md`, `docs/retros/ledger.md`, `skills-lock.json`, `LICENSE`.

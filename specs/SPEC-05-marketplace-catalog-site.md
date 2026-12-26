@@ -1,4 +1,4 @@
-# Spec: Marketplace catalog site | Spec ID: SPEC-05 | Status: approved
+# Spec: Marketplace catalog site | Spec ID: SPEC-05 | Status: implemented
 Supersedes: —
 
 Depends on SPEC-04 (marketplace repository and its four plugins). The look of the site is SPEC-07.

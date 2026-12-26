@@ -88,6 +88,12 @@ Each package has its own README with deeper diagrams:
 - **Agent performance** (M7, M8) — the Agent Performance screen compares all agents over 1 day, 30 days or a custom range (runs, cost, accept rate, cost by agent and model), and each agent has a Stats tab with the same numbers, its findings, skills and run history. It reads saved runs only, with no model call ([`specs/SPEC-06-agent-performance.md`](specs/SPEC-06-agent-performance.md)).
 - **MCP server** (M4) — an MCP client can list reviewers, run one on a PR, read findings and conventions, and get a PR's blast radius ([`mcp/README.md`](mcp/README.md)). `scripts/dev.sh` does not start it; the client does, and the API must be running.
 
+**Outside this repository:** the general part of our agent workflow is published as Claude Code plugins in
+[dev-digest-ai-marketplace](https://github.com/ikachura/dev-digest-ai-marketplace), with a
+[catalog site](https://ikachura.github.io/dev-digest-ai-marketplace/)
+([`SPEC-04`](specs/SPEC-04-ai-marketplace-plugins.md), [`SPEC-05`](specs/SPEC-05-marketplace-catalog-site.md),
+[`SPEC-07`](specs/SPEC-07-catalog-site-design.md)). This repository keeps its own agents in `.agents/`.
+
 ## Roadmap
 
 These are intentionally **not** in the starter — each milestone adds one back:
