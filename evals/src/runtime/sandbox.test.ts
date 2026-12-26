@@ -63,6 +63,24 @@ describe("sandbox of a run", () => {
   });
 });
 
+describe("sdkEnv under openrouter", () => {
+  it("keeps nothing of the Claude session it was started from", async () => {
+    vi.stubEnv("OPENROUTER_API_KEY", "sk-or-test");
+    const { sdkEnv } = await import("./env.js");
+    const env = sdkEnv(
+      { PATH: "/bin", CLAUDE_CODE_OAUTH_TOKEN: "login", CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH: "1", CLAUDE_CONFIG_DIR: "/home/x/.claude", ANTHROPIC_API_KEY: "ak", ANTHROPIC_CUSTOM_HEADERS: "x" },
+      "openrouter",
+    );
+    vi.unstubAllEnvs();
+    expect(env).toMatchObject({ PATH: "/bin", ANTHROPIC_AUTH_TOKEN: "sk-or-test", ANTHROPIC_API_KEY: "" });
+    expect(Object.keys(env).filter((k) => /^(CLAUDE|ANTHROPIC)/.test(k)).sort()).toEqual([
+      "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL",
+      "ANTHROPIC_DEFAULT_SONNET_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CONFIG_DIR",
+    ]);
+    expect(env.CLAUDE_CONFIG_DIR).not.toBe("/home/x/.claude");
+  });
+});
+
 describe("scrubSecrets", () => {
   it("drops credentials but keeps the SDK's own auth and ordinary vars", async () => {
     const { scrubSecrets } = await import("./env.js");

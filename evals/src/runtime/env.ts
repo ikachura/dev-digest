@@ -8,8 +8,8 @@
  * Agent SDK; only the model inference is redirected. Select with EVAL_BACKEND=openrouter.
  */
 
-import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { EVAL_BACKEND, EVAL_MODEL } from "../config.js";
 
@@ -38,10 +38,17 @@ export function openRouterKey(): string {
   throw new Error("OPENROUTER_API_KEY is missing");
 }
 
-export function sdkEnv(): Record<string, string> {
-  const env = scrubSecrets(process.env);
+/** An empty settings folder: the child finds no Claude login there, on disk or in the keychain. */
+let ownConfig: string | undefined;
 
-  if (EVAL_BACKEND === "openrouter") {
+export function sdkEnv(source: NodeJS.ProcessEnv = process.env, backend = EVAL_BACKEND): Record<string, string> {
+  const env = scrubSecrets(source);
+
+  if (backend === "openrouter") {
+    // Started from a Claude Code session, the child would inherit how that session signs in, and send
+    // the user's Claude login to OpenRouter instead of the key. Nothing of it may stay.
+    for (const k of Object.keys(env)) if (/^(CLAUDE|ANTHROPIC)/i.test(k)) delete env[k];
+    env.CLAUDE_CONFIG_DIR = ownConfig ??= mkdtempSync(join(tmpdir(), "evals-claude-"));
     // No trailing slash: the SDK appends the path itself.
     env.ANTHROPIC_BASE_URL = (process.env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api").replace(/\/$/, "");
     env.ANTHROPIC_AUTH_TOKEN = openRouterKey();
