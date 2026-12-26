@@ -26,9 +26,11 @@ machine and on every day, and needs no Docker, network, key or model.
    with the behaviour it proves, for example `// a review of exactly 7 days is already stale`. This holds for every
    `expect`, also when several stand together: each has its own line. The reader sees what is promised without
    decoding the assertion.
-7. **An LLM answer is checked by its structure.** Fields that hold text of the model are checked by type, with
-   `toMatchObject({ title: expect.any(String) })`, and never compared with a concrete text, not even with the one
-   the fake returns. Fields that our code computes are compared exactly.
+7. **An LLM answer is checked by its structure.** A field that holds text of the model is checked by type,
+   `toMatchObject({ title: expect.any(String) })`, in every test of the file. Never `toBe`, `toEqual` or `toContain`
+   with a concrete text on it, not even with the text the fake returns: such a test only repeats the fake. If our
+   code changes that text, check the form: trimming is `expect(result.title).toMatch(/^\S(.*\S)?$/)`. Fields that
+   our code computes (counts, ids, dates) are compared exactly.
 
 ## Result
 

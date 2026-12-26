@@ -6,4 +6,6 @@ export class NoResultError extends Error {
   }
 }
 
+export const OUT_OF_TIME = "the time of the job is over";
+
 export const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err));

@@ -5,7 +5,7 @@
  */
 
 import { RED, GREEN, YELLOW, DIM, RESET } from "../ansi.js";
-import { QUIET } from "../config.js";
+import { IS_CI, QUIET } from "../config.js";
 import type { Result } from "../runtime/run-claude.js";
 import type { Row } from "../scoring/checks.js";
 
@@ -30,6 +30,11 @@ export function logTrace(label: string, result: Result): void {
     `    metrics:   ${result.numTurns} turns · ${m.durationMs}ms · ` +
       `${m.inputTokens}→${m.outputTokens} tok · ${m.toolCallCount} tool calls`,
   );
+  if (IS_CI) {
+    // The runner is thrown away after the job, so the log is the only place for the full answer.
+    console.log(`    answer:\n${result.text}\n    end of answer`);
+    return;
+  }
   const preview = result.text.slice(0, 300).replace(/\n/g, " ");
   console.log(`    ${DIM}text: ${preview}${result.text.length > 300 ? "…" : ""}${RESET}`);
 }

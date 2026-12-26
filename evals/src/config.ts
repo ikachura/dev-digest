@@ -15,6 +15,10 @@ export const EVAL_BACKEND = process.env.EVAL_BACKEND ?? "subscription";
 // --- Limits of one run --------------------------------------------------------
 export const RUN_TIMEOUT_MS = Number(process.env.EVAL_RUN_TIMEOUT_MS ?? "240000");
 export const OPENROUTER_MAX_TOKENS = 8192;
+/** End of the CI job (ms since 1970): after it no run starts, so the summary is still written. */
+export const DEADLINE = Number(process.env.EVAL_DEADLINE ?? "Infinity");
+/** Time a new run may take now. 0 = none left. */
+export const timeLeft = (limit = RUN_TIMEOUT_MS, now = Date.now()): number => Math.max(0, Math.min(limit, DEADLINE - now));
 
 // --- Configuration tag ------------------------------------------------------
 // "candidate" = artifact injected (normal). "baseline" = no artifact (benchmark lift baseline).

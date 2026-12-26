@@ -87,6 +87,19 @@ describe("runClaude", () => {
   });
 });
 
+it("no time left in the job is no result, and no call is made", async () => {
+  vi.stubEnv("EVAL_DEADLINE", String(Date.now() - 1));
+  vi.resetModules();
+  sdk.messages = [said("must not be read")];
+  const late = await import("./run-claude.js");
+  const lateChat = await import("./run-openrouter.js");
+  expect((await late.runClaude("x")).noResult).toMatch(/time of the job/);
+  expect((await lateChat.runOpenRouter("x")).noResult).toMatch(/time of the job/);
+  const { timeLeft } = await import("../config.js");
+  expect(timeLeft(500, Number(process.env.EVAL_DEADLINE) - 200)).toBe(200);
+  vi.unstubAllEnvs();
+});
+
 describe("runOpenRouter", () => {
   const reply = (content: string | null, finish_reason = "stop") => ({ choices: [{ message: { content }, finish_reason }] });
 

@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Writable } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { evalFile, missingKey, runGuarded } from "./run.js";
+import { REPO_ROOT } from "../artifacts/paths.js";
+import { evalFile, JOB_MINUTES, missingKey, runGuarded } from "./run.js";
 import { decide, renderSummary, type CaseVerdict } from "./summary.js";
 
 const row = (practice: string, passed: boolean) => ({ practice, passed, evidence: "SECRET QUOTE", by: "code" as const });
@@ -21,12 +24,26 @@ describe("decide", () => {
     ["the workflow is never red for a case", "workflow", [failed, none], 0, /^::warning::/],
     ["nothing ran", "workflow", [], 1, /no eval case ran/],
   ])("%s", (_n, tier, verdicts, code, text) => {
-    const d = decide(tier, verdicts);
+    const d = decide(tier, verdicts, []);
     expect(d.exitCode).toBe(code);
     expect(d.annotations[0]).toMatch(text);
   });
 
-  it("is green and silent when everything passes", () => expect(decide("skills", [verdict({})])).toEqual({ exitCode: 0, annotations: [] }));
+  it("is green and silent when everything passes", () => expect(decide("skills", [verdict({})], ["f > case one"])).toEqual({ exitCode: 0, annotations: [] }));
+});
+
+it("a case without a verdict is red, in the workflow a warning", () => {
+  const expected = ["f > case one", "f > case two"];
+  expect(decide("agents", [verdict({})], expected)).toEqual({ exitCode: 1, annotations: ["::error::case two — did not finish: see the log"] });
+  expect(decide("workflow", [verdict({})], expected)).toMatchObject({ exitCode: 0, annotations: [expect.stringMatching(/^::warning::case two/)] });
+});
+
+it("ends before the time limit of its job in evals.yml", () => {
+  const yml = readFileSync(join(REPO_ROOT, ".github/workflows/evals.yml"), "utf8");
+  for (const [tier, minutes] of Object.entries(JOB_MINUTES)) {
+    const limit = Number(yml.split(`\n  ${tier}:\n`)[1].match(/timeout-minutes: (\d+)/)![1]);
+    expect(limit - minutes).toBeGreaterThanOrEqual(3);
+  }
 });
 
 it("the summary has every run, failed checks, models and tokens, but no answer or quote", () => {

@@ -4,10 +4,10 @@
  */
 
 import { query, type Options } from "@anthropic-ai/claude-agent-sdk";
-import { DENIED_ELSEWHERE, DENIED_IN_REPO, DISALLOWED_TOOLS, EVAL_MODEL, MAX_TURNS, RUN_TIMEOUT_MS, SPAWN_TOOLS } from "../config.js";
+import { DENIED_ELSEWHERE, DENIED_IN_REPO, DISALLOWED_TOOLS, EVAL_MODEL, MAX_TURNS, SPAWN_TOOLS, timeLeft } from "../config.js";
 import { REPO_ROOT } from "../artifacts/paths.js";
 import { sdkEnv } from "./env.js";
-import { errorText } from "./no-result.js";
+import { errorText, OUT_OF_TIME } from "./no-result.js";
 
 export interface Metrics {
   durationMs: number;
@@ -85,9 +85,23 @@ export function buildOptions(opts: RunOptions, abortController: AbortController)
   };
 }
 
+/** A run that never started. */
+export const withoutResult = (noResult: string): Result => ({
+  text: "",
+  toolsUsed: [],
+  subagents: [],
+  skillsInvoked: [],
+  filesRead: [],
+  numTurns: 0,
+  hitMaxTurns: false,
+  noResult,
+  metrics: { durationMs: 0, inputTokens: 0, outputTokens: 0, toolCallCount: 0 },
+});
+
 /** Run one headless Claude turn-loop and extract what it ACTUALLY did (not its prose). */
 export async function runClaude(prompt: string, opts: RunOptions = {}): Promise<Result> {
-  const timeoutMs = opts.timeoutMs ?? RUN_TIMEOUT_MS;
+  const timeoutMs = timeLeft(opts.timeoutMs);
+  if (timeoutMs === 0) return withoutResult(OUT_OF_TIME);
   const abort = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {

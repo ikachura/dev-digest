@@ -10,9 +10,12 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { EVALS_DIR, RESULTS_DIR } from "../artifacts/paths.js";
 import { EVAL_JUDGE_MODEL, EVAL_MODEL } from "../config.js";
-import { VITEST } from "../run-vitest.js";
+import { listCases, VITEST } from "../run-vitest.js";
 import { NAME } from "./detect.js";
 import { decide, renderSummary, type CaseVerdict, type Tier } from "./summary.js";
+
+/** Minutes for the evals, a few below `timeout-minutes` of the job: a cancelled job writes no summary. */
+export const JOB_MINUTES: Record<Tier, number> = { skills: 11, agents: 16, workflow: 26 };
 
 /** The eval file of a job, or an error text. */
 export function evalFile(tier: string, name: string | undefined): { file: string } | { error: string } {
@@ -57,11 +60,13 @@ async function main(): Promise<number> {
     return exitCode;
   }
   const series = randomUUID();
-  await runGuarded([VITEST, "run", target.file], { EVAL_CI: "1", EVAL_SERIES: series });
+  const expected = listCases([target.file]);
+  const deadline = Date.now() + JOB_MINUTES[tier as Tier] * 60_000;
+  await runGuarded([VITEST, "run", target.file], { EVAL_CI: "1", EVAL_SERIES: series, EVAL_DEADLINE: String(deadline) });
 
   const lines = join(RESULTS_DIR, `ci-${series}.jsonl`);
   const verdicts = existsSync(lines) ? readFileSync(lines, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as CaseVerdict) : [];
-  const { exitCode, annotations } = decide(tier as Tier, verdicts);
+  const { exitCode, annotations } = decide(tier as Tier, verdicts, expected);
   annotations.forEach((a) => console.log(a));
   const summary = renderSummary(name ? `${tier}/${name}` : tier, { task: EVAL_MODEL, judge: EVAL_JUDGE_MODEL }, verdicts);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);

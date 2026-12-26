@@ -28,10 +28,16 @@ export const failedRows = (v: CaseVerdict): string[] => {
 };
 
 /** The job is red only for a blocking case. The workflow tier never is, unless nothing ran at all. */
-export function decide(tier: Tier, verdicts: CaseVerdict[]): { exitCode: number; annotations: string[] } {
+export function decide(tier: Tier, verdicts: CaseVerdict[], expected: string[]): { exitCode: number; annotations: string[] } {
   if (verdicts.length === 0) return { exitCode: 1, annotations: ["::error::no eval case ran: see the log"] };
   const annotations: string[] = [];
   let exitCode = 0;
+  // A crash in the middle leaves no verdict, and nobody knows what the case would have said.
+  for (const id of expected) {
+    if (verdicts.some((v) => v.nodeid === id)) continue;
+    if (tier !== "workflow") exitCode = 1;
+    annotations.push(`::${tier === "workflow" ? "warning" : "error"}::${plain(id.split(" > ").at(-1)!)} — did not finish: see the log`);
+  }
   for (const v of verdicts) {
     if (v.status === "pass") continue;
     const red = v.blocking && tier !== "workflow";

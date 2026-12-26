@@ -7,21 +7,20 @@
  */
 
 import OpenAI from "openai";
-import { EVAL_MODEL, OPENROUTER_MAX_TOKENS, RUN_TIMEOUT_MS } from "../config.js";
+import { EVAL_MODEL, OPENROUTER_MAX_TOKENS, timeLeft } from "../config.js";
 import { openRouterKey } from "./env.js";
-import { errorText } from "./no-result.js";
-import { NO_TOOLS_DIRECTIVE, type Result, type RunOptions } from "./run-claude.js";
+import { errorText, OUT_OF_TIME } from "./no-result.js";
+import { NO_TOOLS_DIRECTIVE, withoutResult, type Result, type RunOptions } from "./run-claude.js";
 
 const BASE_URL = (process.env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api/v1").replace(/\/$/, "");
 
 /** Run one content-only turn against an OpenAI-compatible endpoint and shape it as a Result. */
 export async function runOpenRouter(prompt: string, opts: RunOptions = {}): Promise<Result> {
-  const client = new OpenAI({
-    apiKey: openRouterKey(),
-    baseURL: BASE_URL,
-    timeout: opts.timeoutMs ?? RUN_TIMEOUT_MS,
-    maxRetries: 2,
-  });
+  const limit = timeLeft(opts.timeoutMs);
+  if (limit === 0) return withoutResult(OUT_OF_TIME);
+  const client = new OpenAI({ apiKey: openRouterKey(), baseURL: BASE_URL, timeout: limit, maxRetries: 2 });
+  // The timeout of the client counts per try; this one is for all tries together.
+  const signal = AbortSignal.timeout(limit);
 
   const started = Date.now();
   let text = "";
@@ -37,7 +36,7 @@ export async function runOpenRouter(prompt: string, opts: RunOptions = {}): Prom
         { role: "system", content: (opts.systemPrompt ?? "") + NO_TOOLS_DIRECTIVE },
         { role: "user", content: prompt },
       ],
-    });
+    }, { signal });
     inputTokens = res.usage?.prompt_tokens ?? 0;
     outputTokens = res.usage?.completion_tokens ?? 0;
     // OpenRouter can answer HTTP 200 without choices, or with an error inside the choice.
@@ -48,7 +47,7 @@ export async function runOpenRouter(prompt: string, opts: RunOptions = {}): Prom
     else if ((choice.finish_reason as string) === "error") noResult = `provider error${upstream ? `: ${upstream}` : ""}`;
     else if (!text.trim()) noResult = "empty answer";
   } catch (err) {
-    noResult = errorText(err);
+    noResult = signal.aborted ? `no answer in ${Math.round(limit / 1000)} s` : errorText(err);
   }
 
   return {

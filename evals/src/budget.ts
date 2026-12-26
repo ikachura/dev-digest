@@ -22,6 +22,7 @@ console.log(`usage of the key: $${usage.toFixed(4)}`);
 
 const since = arg("since");
 const limit = arg("limit");
+if (since === undefined && (limit !== undefined || arg("reserve") !== undefined)) throw new Error("--limit and --reserve need --since");
 if (since !== undefined) {
   const spent = usage - since;
   const reserve = arg("reserve") ?? 0;
