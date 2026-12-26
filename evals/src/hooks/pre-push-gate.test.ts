@@ -18,13 +18,14 @@ describe("classify", () => {
     "git push", "git push origin HEAD", "git push --dry-run", "git push origin v1", "git -C ../other push", "git -c user.name=x push",
     "/usr/bin/git push", "GIT_SSH=x git push", "cd server && git push", "git add .\ngit commit -m x\ngit push", "git push && gh pr create --fill",
     "git commit -m 'x' ; git push", "if true; then git push; fi", "echo $(git push)", "echo `git push`", "command git push", "env A=1 git push",
-    "git subtree push --prefix x origin y", "git lfs push origin main", "(git push)", "git \\\n  push", 'git "push"', "git commit -m $'fix: a' && git push # don't wait", 'git commit -m $"x" && git push', "git push <<< y",
+    "git subtree push --prefix x origin y", "git lfs push origin main", "(git push)", "git \\\n  push", 'git "push"', 'grep "x$" f && git push # 5" wide', "git commit -m $'fix: a' && git push # don't wait", 'git commit -m $"x" && git push', "git push <<< y",
   ])("push: %j", (c) => expect(classify(c)).toBe("push"));
 
   it.each([
     "git stash push -m x", 'git commit -m "do not git push yet"', "git log --grep='git push'", "echo 'git push'", "grep -rn 'git push' docs",
     "git commit -F - <<'EOF'\nfix: run tests before git push\nEOF", 'gh pr create --body "blocked git push"', "git status # then git push",
     "git commit -m \"$(cat <<'EOF'\nadd a gate before git push\nEOF\n)\"", "git branch push", "git checkout push",
+    'git add . && git commit -m "fix: run tests before git push"', "grep -rn 'git push' .", "git stash push -m wip -- .",
     "git commit -m \"$(cat <<'EOF'\nfix: don't run git push twice :) 1)\nEOF\n)\"",
     "git stash push -m wip && git rebase origin/main && git stash pop", "git stash push; git bisect start",
     "git commit -m $'fix: don\\'t git push'",
@@ -33,7 +34,7 @@ describe("classify", () => {
   it.each([
     "bash -c 'git push'", 'eval "git push"', "echo origin | xargs git push", "ssh host git push", "X=push; git $X", "$GIT push",
     "git -c alias.p=push p", "git publish push", "sh <<EOF\ngit push\nEOF", "git push 'unclosed", "find . -exec git push \\;", "node -e 'run(`git push`)'",
-    'echo "git push" | sh', "cat <<'EOF' | bash\ngit push\nEOF", "cat > /tmp/p.sh <<'EOF'\ngit push\nEOF\nbash /tmp/p.sh",
+    "eval 'git push'", ". ./push-to-git.sh git push", 'echo "git push" | sh', "cat <<'EOF' | bash\ngit push\nEOF", "cat > /tmp/p.sh <<'EOF'\ngit push\nEOF\nbash /tmp/p.sh",
     "git submodule foreach 'git push'", "git rebase --exec 'git push' main",
   ])("unsure or push: %j", (c) => expect(["unsure", "push"]).toContain(classify(c)));
 });

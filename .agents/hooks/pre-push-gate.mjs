@@ -90,7 +90,7 @@ export function parseShell(source) {
       commands.push(...parseShell(source.slice(i + 1, end)));
       i = end + 1;
     } else {
-      const name = /^\$(\{[^}]*\}|\w+|.)?/.exec(source.slice(i))[0];
+      const name = /^\$(\{[^}]*\}|\w+|[^"'\s])?/.exec(source.slice(i))[0];
       i += name.length;
       add(name, name.length > 1);
       return;
@@ -182,10 +182,16 @@ const GIT_TEXT = new Set(['add', 'am', 'apply', 'archive', 'blame', 'branch', 'c
 const GIT_OTHER = new Set(['bisect', 'bundle', 'commit-graph', 'difftool', 'fast-export', 'fast-import', 'filter-branch', 'format-patch', 'fsck', 'hash-object', 'interpret-trailers', 'maintenance', 'mergetool', 'name-rev', 'prune', 'range-diff', 'read-tree', 'rebase', 'repack', 'rerere', 'sparse-checkout', 'submodule', 'update-ref', 'var', 'verify-commit', 'whatchanged', 'write-tree']);
 const GIT_OPTIONS_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--super-prefix', '--config-env']);
 
-/** One simple command: "push", "text" or "unsure". */
-function judge(words) {
+/** Index of the program among the words: after `env A=1`, `sudo -E`, `if` and the like. */
+function programAt(words) {
   let i = 0;
   while (i < words.length && (PREFIX.has(words[i].text) || /^\w+=/.test(words[i].text) || (i > 0 && words[i].text.startsWith('-')))) i++;
+  return i;
+}
+
+/** One simple command: "push", "text" or "unsure". */
+function judge(words) {
+  const i = programAt(words);
   const program = words[i];
   if (!program) return 'text';
   const rest = words.slice(i + 1);
@@ -209,8 +215,10 @@ function judge(words) {
 }
 
 /** A shell can run text that another command prints or writes: `echo "…" | sh`. */
-const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish', 'eval', 'source', '.']);
-const startsShell = (words) => words.some((w) => SHELLS.has(w.text.split('/').at(-1) || w.text));
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish']);
+const BUILTINS = new Set(['eval', 'source', '.']); // only as the program: `git add .` starts nothing
+const startsShell = (words) =>
+  words.some((w) => SHELLS.has(w.text.split('/').at(-1))) || BUILTINS.has(words[programAt(words)]?.text);
 
 export function classify(command) {
   try {
