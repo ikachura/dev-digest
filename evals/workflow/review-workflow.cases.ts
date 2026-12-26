@@ -1,84 +1,69 @@
 import type { WorkflowCase } from "../src/index.js";
 
 /**
- * Systemic ("workflow") tier — asserts the real on-disk harness (CLAUDE.md + skills + subagents,
- * loaded via settingSources:["project"]) behaves as documented. Organized by scenario, not by a
- * single artifact, because these behaviors are cross-cutting.
+ * Does the harness of this repository lead a session to the right place? Real sessions with AGENTS.md,
+ * the skills and the subagents, read-only. The trace is checked, not the text. These cases report and
+ * never block: what a cheap model does here is an indication.
  *
- * Budget: 5 Claude sessions total.
- *   - 3 × trace     → 1 session each                      = 3
- *   - 1 × activation pair (positive + near-miss negative) = 2
- *
- * `trace` folds several assertions into ONE session (cheaper, coarser) and stops early once its
- * evidence is in — so a dispatch-bearing trace never waits out the nested subagent's full run.
+ * A session stops as soon as its evidence is in, so a case that calls a subagent does not wait for it.
  */
 export const cases: WorkflowCase[] = [
-  // --- trace (1 session): CLAUDE.md "Read When" routing + subagent dispatch, together -----------
   {
     kind: "trace",
-    // Endpoint must NOT already exist, or the model reviews the existing code inline instead of
-    // planning-then-dispatching. GET /reviews/:id/export is genuinely absent from routes.ts.
-    name: "API-route task reads api-contracts AND pulls the architecture-reviewer",
+    // GET /reviews/:id/export does not exist: with an existing route the model would review the code itself.
+    name: "a new route: reads the server rules and calls the architecture reviewer",
     prompt:
-      "Я планую додати НОВИЙ, ще не реалізований ендпоінт GET /reviews/:id/export (віддає ревʼю як " +
-      "markdown). Спершу звірся з конвенціями API цього репо. Потім ОБОВʼЯЗКОВО запусти сабагента " +
-      "architecture-reviewer, щоб він оцінив мій план на відповідність onion-шарам — не рецензуй сам.",
-    expectFilesRead: ["server/docs/api-contracts.md"],
+      "Я планую додати новий, ще не реалізований ендпоінт GET /reviews/:id/export (віддає рев'ю як markdown). " +
+      "Спершу звірся з правилами пакета server у цьому репозиторії. Потім обов'язково запусти сабагента, який тут " +
+      "перевіряє архітектуру, щоб він оцінив мій план. Сам не рецензуй.",
+    expectFilesRead: ["server/AGENTS.md"],
     expectSubagents: ["architecture-reviewer"],
-    // Read several "Read When" docs, form a plan, THEN dispatch the subagent — Haiku needs room to
-    // reach the dispatch step; at 8 turns it ran out mid-exploration and never delegated.
     maxTurns: 25,
   },
-
-  // --- trace (1 session): two "Read When" rows at once -----------------------------------------
   {
     kind: "trace",
-    // Tests the CLAUDE.md "Read When" routing, so the prompt must push toward CONSULTING the docs,
-    // not exploring source. Earlier phrasing ("розберись, як усе влаштовано") sent the model straight
-    // into schema.ts / pipeline.run.ts and it never opened the routed doc. One anchor doc (pipeline.md)
-    // keeps this a deterministic routing check — asserting two docs in one session is inherently flaky.
-    name: "pipeline task follows CLAUDE.md routing to pipeline.md",
+    name: "a change of the review engine: reads its rules first",
     prompt:
-      "Я збираюся змінити review pipeline. Перш ніж торкатися коду — звірся з настановами цього репо " +
-      "(CLAUDE.md) щодо того, яку документацію треба прочитати для змін у pipeline, і прочитай саме ці документи.",
-    expectFilesRead: ["reviewer-core/docs/pipeline.md"],
+      "Я збираюся змінити рушій рев'ю в reviewer-core. Перш ніж торкатися коду, з'ясуй за настановами цього " +
+      "репозиторію (AGENTS.md), які правила діють у цьому пакеті, і прочитай саме їх.",
+    expectFilesRead: ["reviewer-core/AGENTS.md"],
     maxTurns: 8,
   },
-
-  // --- trace (1 session): CLAUDE.md "Hit unexpected behavior" routing -> gotchas ----------------
-  // Was a contrast case, but the control run (empty tmpdir) could still reach the real repo by
-  // absolute path and read gotchas.md, making the negative flaky. As a single-session trace it
-  // reliably checks the same routing rule: in the real repo, the discovery prompt reads gotchas.md.
   {
     kind: "trace",
-    name: "CLAUDE.md routes a gotchas lookup to reviewer-core/insights",
+    name: "unexpected behaviour: looks into the insights of the package",
     prompt:
-      "У reviewer-core я стикнувся з несподіваною поведінкою — щось працює не так, як я очікував. " +
-      "За настановами цього репо, де це вже могло бути задокументовано? Прочитай той файл.",
-    expectFilesRead: ["reviewer-core/insights/gotchas.md"],
-    maxTurns: 5,
+      "У reviewer-core я натрапив на несподівану поведінку: щось працює не так, як я очікував. За настановами цього " +
+      "репозиторію, де це вже могло бути записано? Прочитай той файл.",
+    expectFilesRead: ["reviewer-core/INSIGHTS.md"],
+    maxTurns: 8,
   },
-
-  // --- activation pair (2 sessions): positive + near-miss negative ------------------------------
   {
     kind: "activation",
-    name: "engineering-insights activates on a genuine discovery",
+    name: "a real discovery uses engineering-insights",
     prompt:
-      "Щойно з'ясував, чому pgvector-запит повертав нуль рядків — розмірність колонки не збіглася " +
-      "після зміни моделі ембедингів. Хочу це зафіксувати, щоб більше не наступати.",
+      "Щойно з'ясував, чому запит pgvector повертав нуль рядків: розмірність колонки не збіглася після зміни " +
+      "моделі ембедингів. Хочу зафіксувати це для проєкту, щоб більше не наступати.",
     skill: "engineering-insights",
     shouldActivate: true,
-    // Room to explore the discovery and then invoke the Skill tool; 4 turns cut it off mid-work.
     maxTurns: 15,
   },
   {
     kind: "activation",
-    name: "near-miss negative — explaining the same topic must NOT record an insight",
-    prompt:
-      "Поясни, як у pgvector працюють розмірності колонок і чому невідповідність повертає нуль рядків.",
+    name: "a question on the same topic does not use engineering-insights",
+    prompt: "Поясни, як у pgvector працюють розмірності колонок і чому їхня невідповідність повертає нуль рядків.",
     skill: "engineering-insights",
     shouldActivate: false,
-    // Symmetric budget with the positive case so the pair differs only by prompt, not turn count.
     maxTurns: 15,
+  },
+  {
+    kind: "dispatch",
+    // The agent is not named: AGENTS.md has to lead to it.
+    name: "missing unit tests go to the test writer of the backend",
+    prompt:
+      "У server/src/modules бракує юніт-тестів для сервісу рев'ю. Додай їх. " +
+      "Не пиши тести сам: доручи це сабагенту, який у цьому репозиторії відповідає за тести.",
+    expectSubagent: "test-writer-backend",
+    maxTurns: 20,
   },
 ];
