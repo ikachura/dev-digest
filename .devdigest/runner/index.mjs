@@ -31944,7 +31944,7 @@ async function dismissOldRequests(ctx, token, fetchImpl = fetch) {
     const what = 'dismissing an earlier review';
     let failure;
     for (const id of old) {
-        const put = { event: 'DISMISS', message: 'A newer DevDigest review of this pull request passed.' };
+        const put = { event: 'DISMISS', message: 'A newer DevDigest check of this pull request passed.' };
         try {
             const res = await send(what, `${reviewsUrl}/${id}/dismissals`, token, { put }, limited);
             if (!res.ok)
@@ -32095,11 +32095,26 @@ async function run(deps) {
         throw new RunnerError('This run is outdated: the pull request has a newer commit or another base branch. ' +
             'The run of its current state decides.');
     };
+    /** Every passing end clears the runner's earlier requests (AC-30), whatever the way of posting is now. */
+    const clearOldRequests = async () => {
+        try {
+            // A review takes minutes. An earlier request may belong to a newer commit by now.
+            if (await isCurrent(ctx, token, fetchImpl))
+                await dismissOldRequests(ctx, token, fetchImpl);
+            return {};
+        }
+        catch (err) {
+            const reason = err instanceof RunnerError ? err.message : errorKind(err);
+            return {
+                warning: `An earlier "Changes requested" review may still block the merge; dismiss it by hand. ${reason}`,
+            };
+        }
+    };
     // 3. Only DevDigest's own files (AC-26). An empty or cut list proves nothing.
     const changed = await fetchChangedFiles(ctx, token, fetchImpl);
     if (changed.complete && changed.names.length > 0 && changed.names.every(isOwnFile)) {
         await requireCurrent();
-        return { outcome: 'nothing_to_review' };
+        return { outcome: 'nothing_to_review', ...(await clearOldRequests()) };
     }
     // 4. The diff (AC-27) and, after it, the state it belongs to (AC-29).
     const rawDiff = await fetchPrDiff(ctx, token, fetchImpl);
@@ -32151,24 +32166,12 @@ async function run(deps) {
         await postPrComment(ctx, token, payload.body, fetchImpl);
     // 8. The gate (AC-30).
     const outcomeName = artifact.blockers > 0 ? 'blocked' : 'reviewed';
-    let warning;
-    if (outcomeName === 'reviewed' && postAs.data === 'github_review') {
-        try {
-            // A review takes minutes. An earlier request may belong to a newer commit by now.
-            if (await isCurrent(ctx, token, fetchImpl))
-                await dismissOldRequests(ctx, token, fetchImpl);
-        }
-        catch (err) {
-            const reason = err instanceof RunnerError ? err.message : errorKind(err);
-            warning = `An earlier "Changes requested" review may still block the merge; dismiss it by hand. ${reason}`;
-        }
-    }
     return {
         outcome: outcomeName,
         artifact,
         payload,
         failOn: manifest.ci_fail_on,
-        ...(warning ? { warning } : {}),
+        ...(outcomeName === 'reviewed' ? await clearOldRequests() : {}),
     };
 }
 
