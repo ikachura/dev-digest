@@ -52,9 +52,10 @@ application and infrastructure, never by domain.
 Allowed exception: `import type { Container } from '../../platform/container.js'` in
 application/presentation — the container is the DI contract, a bag of ports.
 
-Accepted deviation (documented, not a violation): a service may construct and call its
-OWN module's repository (`new AgentsRepository(container.db)`); the repository class is
-the module's persistence port. Never call another module's repository — call its service.
+Accepted deviation, correct code: a service imports, constructs and calls the repository of its OWN module
+(`./repository.js`, `new AgentsRepository(container.db)` in `modules/agents/`). It is the module's persistence port.
+Data of ANOTHER module comes only through the service of that module: `modules/reviews/service.ts` calls
+`AgentsService`, and an import of `../agents/repository.js` there is a violation.
 
 ## 3. Where does X go?
 
