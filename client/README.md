@@ -27,7 +27,10 @@ flowchart TD
   ONB["/onboarding<br/>add repo"] -->|"POST /repos"| API[("Fastify API")]
   PULLS --> PR["/pulls/:number<br/>review detail<br/>(overview · diff · findings)"]
 
-  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills · context)"]
+  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills · context · stats)"]
+  PERF["/agent-performance<br/>all agents"] -->|"GET /agents/performance"| API
+  PERF -->|"View: ?tab=stats"| AGENT
+  AGENT -->|"stats tab: GET /agents/:id/stats<br/>View trace: GET /runs/:id/trace · /pulls/:id/reviews"| API
   TOUR["/repos/:repoId/onboarding<br/>Onboarding Tour"] -->|"GET · POST /repos/:id/onboarding"| API
   CTX["/repos/:repoId/context<br/>Project Context"] -->|"GET /repos/:id/context · /context/document<br/>POST /repos/:id/context/refresh"| API
   AGENT -->|"context tab: GET · PUT /agents/:id/documents"| API
@@ -122,6 +125,23 @@ banners, `TourSections` the five cards. `useOnboarding` (`src/lib/hooks/onboardi
 follows a generation started in another one. Model and repository texts are plain text, never the
 shared `Markdown`, which would make links and images of them. Server side:
 [`../server/README.md`](../server/README.md) ("API map").
+
+**Agent performance** (SPEC-06). The GLOBAL menu entry opens `/agent-performance`
+(`AgentPerformanceView`: four cards, a sortable table of agents, cost by agent and by model); an
+agent's **Stats** tab is `/agents/:id?tab=stats` (`StatsTab`). Both keep the period in the address
+(`period=1d`, `period=30d`, or `period=custom&from=YYYY-MM-DD&to=YYYY-MM-DD`; anything else is
+30 days) through `usePeriod` (`src/lib/hooks/usePeriod.ts`, rules in `src/lib/period.ts`), and read
+again on every opening through `useAgentPerformance` / `useAgentStats`
+(`src/lib/hooks/agent-performance.ts`). Shared parts live in `src/components/agent-metrics`; the
+trace drawer, used here and on the PR page, is `src/components/run-trace`. Strings:
+`messages/en/agentPerformance.json`, `agentMetrics.json` and the `stats` block of `agents.json`.
+Server side: [`../server/README.md`](../server/README.md) ("API map", with the counting rules and
+known limits).
+
+Both views only read, so they pass `syncPulls={false}` to `AppShell`: the frame does not load
+`/repos/:id/pulls` there (that route calls GitHub and writes). **Known limit:** the pull-request
+badge in the menu is not refreshed on these two views; it shows the last loaded number, or none
+when the view is opened directly.
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated
