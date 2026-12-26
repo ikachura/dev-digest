@@ -193,6 +193,7 @@ describe("ExportWizard: choosing", () => {
     expect(await editor()).toHaveValue("types: [opened,synchronize]");
     expect(screen.getByText(/Not exported: project documents, repo-intel context, PR intent and memory/)).toBeVisible();
     expect(screen.queryByText(/manual edits/)).not.toBeInTheDocument();
+    expect(screen.getByText(/a changed base branch must be reviewed again/)).toBeVisible();
 
     click(MANIFEST);
     expect(screen.getByRole("region", { name: MANIFEST })).toHaveTextContent("version: 1");
@@ -223,6 +224,8 @@ describe("ExportWizard: choosing", () => {
     click("pull_request:synchronize");
     expect(button("Continue")).toBeDisabled();
     expect(screen.getByText("Select at least one trigger.")).toBeVisible();
+    // Not a choice: an edit of the PR always starts a review.
+    expect(screen.getByText(/a changed base branch must be reviewed again/)).toBeVisible();
     click("pull_request:reopened");
     fireEvent.click(screen.getByRole("radio", { name: "PR comment" }));
     await next();
@@ -423,6 +426,19 @@ describe("ExportWizard: installing", () => {
       reader.readAsArrayBuffer(blobs[0]!);
     });
     expect([...new Uint8Array(read)]).toEqual(bytes);
+  });
+
+  it("says that the open export PR is up to date, and links to it", async () => {
+    succeed({ status: "up_to_date", pr_url: "https://github.com/acme/api/pull/7" });
+    open();
+    await toInstall();
+    click("Install");
+    expect(await screen.findByText(/open pull request in acme\/api is up to date/)).toBeVisible();
+    expect(screen.queryByText(/default branch/)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open the pull request" })).toHaveAttribute(
+      "href",
+      "https://github.com/acme/api/pull/7",
+    );
   });
 
   it("says that the repository is up to date, without a PR", async () => {

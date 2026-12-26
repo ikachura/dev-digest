@@ -3,7 +3,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import type { Agent, CiInstallation, CiRunsView } from "@devdigest/shared";
 import { useAgent } from "@/lib/hooks/agents";
@@ -71,20 +71,23 @@ const api = {
   agent: AGENT,
   gets: [] as string[],
   puts: [] as unknown[],
-  release: null as null | (() => void),
+  /** Held saves, in the order they reached the server. */
+  held: [] as (() => void)[],
   holdPut: false,
+  /** `meta` of each failed save, as the app's global error toast sees it. */
+  failedMeta: [] as unknown[],
 };
 
 beforeEach(() => {
   Object.assign(api, {
-    view: view(), status: 200, putStatus: 200, agent: AGENT, gets: [], puts: [], release: null, holdPut: false,
+    view: view(), status: 200, putStatus: 200, agent: AGENT, gets: [], puts: [], held: [], holdPut: false, failedMeta: [],
   });
   wizard.props = null;
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const { pathname, search } = new URL(url);
     if (init?.method === "PUT") {
       api.puts.push(JSON.parse(String(init.body)));
-      if (api.holdPut) await new Promise<void>((resolve) => (api.release = resolve));
+      if (api.holdPut) await new Promise<void>((resolve) => api.held.push(resolve));
       if (api.putStatus !== 200)
         return new Response(JSON.stringify({ error: { message: "No rights" } }), { status: api.putStatus });
       api.agent = { ...api.agent, ...JSON.parse(String(init.body)) };
@@ -107,7 +110,10 @@ function Harness() {
 }
 
 function renderTab() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+    mutationCache: new MutationCache({ onError: (_e, _v, _c, mutation) => api.failedMeta.push(mutation.meta) }),
+  });
   render(
     <QueryClientProvider client={qc}>
       <NextIntlClientProvider locale="en" messages={{ ci }}>
@@ -117,6 +123,7 @@ function renderTab() {
       </NextIntlClientProvider>
     </QueryClientProvider>,
   );
+  return qc;
 }
 
 const row = (repo: string) => screen.getByRole("group", { name: repo });
@@ -222,7 +229,7 @@ describe("CI tab", () => {
     fireEvent.change(failOn(), { target: { value: "warning" } });
     await waitFor(() => expect(api.puts).toEqual([{ ci_fail_on: "warning" }]));
     expect(failOn().value).toBe("warning");
-    api.release!();
+    api.held[0]!();
     expect(await screen.findByText(/only after you update their CI config/)).toBeInTheDocument();
     expect(failOn().value).toBe("warning");
     await waitFor(() => expect(api.gets).toHaveLength(2));
@@ -236,5 +243,27 @@ describe("CI tab", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t save: No rights");
     expect(failOn().value).toBe("critical");
     expect(screen.queryByText(/only after you update/)).not.toBeInTheDocument();
+    // The error is shown here, so the global toast stays away.
+    expect(api.failedMeta).toEqual([{ skipGlobalErrorToast: true }]);
+  });
+
+  it("sends quick changes one after another, and the last choice wins on screen and in the cache", async () => {
+    const qc = renderTab();
+    await screen.findByText("Active in 0 repos");
+    api.holdPut = true;
+    fireEvent.change(failOn(), { target: { value: "warning" } });
+    await waitFor(() => expect(api.held).toHaveLength(1));
+    fireEvent.change(failOn(), { target: { value: "any" } });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(api.puts).toEqual([{ ci_fail_on: "warning" }]); // the second save waits
+    expect(failOn().value).toBe("any");
+
+    api.held[0]!();
+    await waitFor(() => expect(api.puts).toEqual([{ ci_fail_on: "warning" }, { ci_fail_on: "any" }]));
+    expect(failOn().value).toBe("any");
+    api.held[1]!();
+    expect(await screen.findByText(/only after you update their CI config/)).toBeInTheDocument();
+    expect(failOn().value).toBe("any");
+    expect(qc.getQueryData<Agent>(["agent", "a1"])?.ci_fail_on).toBe("any");
   });
 });

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { RunTrace } from '@devdigest/shared';
 import type { CiResultArtifact, WorkflowRun } from '@devdigest/shared';
 import { listZipEntries, readZipEntry } from '../src/modules/skills/zip.js';
+import { namesAgent } from '../src/modules/ci/edited-workflow.domain.js';
+import { buildWorkflow } from '../src/modules/ci/workflow.domain.js';
 import { buildZip } from '../src/modules/ci/zip.domain.js';
 import { MAX_RESULT_BYTES, WORKFLOW_PATH } from '../src/modules/ci/constants.js';
 import {
@@ -210,6 +212,25 @@ it('the trace passes RunTrace and holds every value of the result and the link',
   const text = JSON.stringify(trace);
   for (const value of Object.values(full)) expect(text).toContain(String(value));
   expect(text).toContain('https://github.com/acme/api/actions/runs/900');
+});
+
+describe('namesAgent', () => {
+  const generated = buildWorkflow({ agentSlug: 'main', triggers: ['opened'], postAs: 'none' });
+  it.each([
+    ['the generated text', generated, true],
+    ['single quotes', "env:\n  DEVDIGEST_AGENT:   'main'  # mine", true],
+    ['no quotes, quoted key, flow', 'env: { "DEVDIGEST_AGENT": main, X: 1 }', true],
+    ['the value on the next line', 'env:\n  DEVDIGEST_AGENT:\n    main\n', true],
+    ['an old name in a comment', `# DEVDIGEST_AGENT: "old"\n${generated}`, true],
+    ['an old name', generated.replaceAll('"main"', '"old"'), false],
+    ['an old name in one place', generated.replace('"main"', '"old"'), false],
+    ['a name that only starts the same', 'env:\n  DEVDIGEST_AGENT: main-2', false],
+    ['only in a comment', '# DEVDIGEST_AGENT: main\non: pull_request', false],
+    ['another variable', 'env:\n  MY_DEVDIGEST_AGENT: main', false],
+    ['nothing', 'on: pull_request', false],
+  ])('%s', (_name, text, expected) => {
+    expect(namesAgent(text, 'main')).toBe(expected);
+  });
 });
 
 describe('buildZip', () => {

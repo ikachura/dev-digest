@@ -6,7 +6,8 @@ import React from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Badge, Icon } from "@devdigest/ui";
 import type { CiInstallation } from "@devdigest/shared";
-import { CiRunStatus, isGithubUrl } from "@/components/ci-runs";
+import { CiRunStatus } from "@/components/ci-runs";
+import { isGithubUrl } from "@/lib/github-urls";
 import { s } from "./styles";
 
 export function InstallationRow({ installation }: { installation: CiInstallation }) {

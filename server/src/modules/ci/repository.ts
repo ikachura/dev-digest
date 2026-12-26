@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import type {
   CiResultArtifact,
   CiRun,
@@ -132,7 +132,11 @@ export class CiRepository {
         })
         .onConflictDoUpdate({
           target: [t.ciRuns.workspaceId, t.ciRuns.githubRepoId, t.ciRuns.githubRunId],
-          set: values,
+          set: {
+            ...values,
+            // A re-run without a result may not name its PR; the known number stays.
+            prNumber: sql`coalesce(excluded.pr_number, ${t.ciRuns.prNumber})`,
+          },
           setWhere: or(
             lt(t.ciRuns.runAttempt, run.attempt),
             and(eq(t.ciRuns.runAttempt, run.attempt), eq(t.ciRuns.status, 'running')),
@@ -147,7 +151,7 @@ export class CiRepository {
         ranAt: startedAt,
         ...accepted,
       });
-      await tx.update(t.ciRuns).set({ agentRunId }).where(eq(t.ciRuns.id, saved.id));
+      await tx.update(t.ciRuns).set({ agentRunId }).where(and(eq(t.ciRuns.id, saved.id), eq(t.ciRuns.workspaceId, workspaceId)));
       // Kept apart from the run: a failed re-run clears its row, not this.
       await tx
         .update(t.ciInstallations)
@@ -179,7 +183,7 @@ export class CiRepository {
       .where(
         and(
           eq(t.ciRuns.workspaceId, workspaceId),
-          isNotNull(t.ciRuns.status),
+          listed(),
           opts.agentId ? eq(t.ciRuns.agentId, opts.agentId) : undefined,
         ),
       )
@@ -225,7 +229,7 @@ export class CiRepository {
         and(
           eq(t.ciRuns.workspaceId, workspaceId),
           eq(t.ciInstallations.agentId, agentId),
-          isNotNull(t.ciRuns.status),
+          listed(),
         ),
       )
       .orderBy(t.ciInstallations.id, sql`${t.ciRuns.ranAt} desc nulls last`, desc(t.ciRuns.id));
@@ -240,6 +244,22 @@ export class CiRepository {
       ]),
     );
   }
+}
+
+const RUNNING_LIMIT_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Null status = read, but not listed. A job ends after 15 minutes, so a row that is
+ * "running" for a day is one that is no longer read: its end is not known.
+ */
+function listed() {
+  return and(
+    isNotNull(t.ciRuns.status),
+    or(
+      ne(t.ciRuns.status, 'running'),
+      gt(t.ciRuns.ranAt, new Date(Date.now() - RUNNING_LIMIT_MS)),
+    ),
+  );
 }
 
 /** The transaction handle has the query methods of `Db`. */

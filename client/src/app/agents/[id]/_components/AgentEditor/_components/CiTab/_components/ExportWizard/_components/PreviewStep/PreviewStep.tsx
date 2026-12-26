@@ -22,6 +22,7 @@ export function PreviewStep({
   update: boolean;
 }) {
   const t = useTranslations("ciExport.preview");
+  const tWizard = useTranslations("ciExport");
   const { files, runner } = preview;
   const [path, setPath] = React.useState(() => files.find((f) => f.editable)?.path);
   const file = files.find((f) => f.path === path) ?? files[0];
@@ -100,6 +101,7 @@ export function PreviewStep({
       <p style={s.hint}>
         {t(runner ? "runner" : "runnerMissing")} {t("notExported")}
       </p>
+      <p style={s.hint}>{tWizard("alwaysOnEdit")}</p>
     </div>
   );
 }

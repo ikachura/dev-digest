@@ -11,6 +11,7 @@ import type {
   CiTrigger,
 } from "@devdigest/shared";
 import { api } from "../api";
+import { ciRunsKeys } from "./ci-runs";
 
 export interface CiPreviewInput {
   agentId: string;
@@ -57,7 +58,7 @@ export function useExportCi(agentId: string) {
     // Not awaited: this read asks GitHub and may take seconds. A first load that is still
     // running is dropped, because its answer may be older than the export.
     onSuccess: () => {
-      void qc.cancelQueries({ queryKey: ["ci-runs"] }).then(() => qc.invalidateQueries({ queryKey: ["ci-runs"] }));
+      void qc.cancelQueries({ queryKey: ciRunsKeys.all }).then(() => qc.invalidateQueries({ queryKey: ciRunsKeys.all }));
     },
   });
 }

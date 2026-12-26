@@ -117,12 +117,13 @@ describe('buildWorkflow (U1.3)', () => {
   const scriptsOf = (text: string) =>
     [...text.matchAll(/^ {8}run: (?:\|\n((?: {10}.*\n)+)|(.*)\n)/gm)].map((m) => m[1] ?? m[2]!);
 
-  it.each(all)('$triggers $postAs: trigger, rights, pins, key and name', (w) => {
+  it.each(all)('$triggers $postAs: triggers and `edited`, rights, pins, key and name', (w) => {
     const { text } = w;
     expect(text).toContain(
-      `\non:\n  pull_request:\n    types: [${w.triggers.join(', ')}]\n\npermissions:\n` +
+      `    types: [${[...w.triggers, 'edited'].join(', ')}]\n\npermissions:\n` +
         `  contents: read\n  pull-requests: write\n\n`,
     );
+    expect(text).toMatch(/\non:\n {2}pull_request:\n(?: {4}#.*\n)+ {4}types:/);
     expect(text).not.toContain('pull_request_target');
     expect(text.match(/permissions:/g)).toHaveLength(1);
 

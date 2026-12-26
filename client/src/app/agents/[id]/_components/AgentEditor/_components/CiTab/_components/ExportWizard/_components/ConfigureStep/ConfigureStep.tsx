@@ -39,6 +39,7 @@ export function ConfigureStep({
   onReset: () => void;
 }) {
   const t = useTranslations("ciExport.configure");
+  const tWizard = useTranslations("ciExport");
   const secret = useCiSecret(agentId, repo);
   const keyStatus: SecretState = secret.isError ? "cant_check" : (secret.data?.status ?? "checking");
   const secrets: { name: string; text: string; status: SecretState }[] = [
@@ -80,6 +81,7 @@ export function ConfigureStep({
             );
           })}
         </div>
+        <p style={{ ...s.hint, marginTop: 8 }}>{tWizard("alwaysOnEdit")}</p>
         {triggers.length === 0 && (
           <p role="status" style={{ ...s.hint, marginTop: 8 }}>
             {t("noTrigger")}

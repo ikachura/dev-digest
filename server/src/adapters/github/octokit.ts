@@ -312,8 +312,6 @@ export class OctokitGitHubClient implements GitHubClient {
 
       const headOf = async (name: string) =>
         (await g.getRef({ ...target, ref: `heads/${name}` })).data.object.sha;
-      const treeOf = async (sha: string) =>
-        (await g.getCommit({ ...target, commit_sha: sha })).data.tree.sha;
 
       const baseSha = await headOf(base);
       const branchSha = await headOf(branch).catch((err: { status?: number }) => {
@@ -321,27 +319,24 @@ export class OctokitGitHubClient implements GitHubClient {
         throw err;
       });
 
-      // Blobs are uploaded once and used by id in both trees.
       const entries: { path: string; mode: '100644'; type: 'blob'; sha: string }[] = [];
       for (const f of payload.files) {
         const blob = await g.createBlob({ ...target, content: f.contents, encoding: 'utf-8' });
         entries.push({ path: f.path, mode: '100644', type: 'blob', sha: blob.data.sha });
       }
-      // Layered on the parent's tree, so unrelated files are kept.
-      const treeOnTopOf = async (parentTree: string) =>
-        (await g.createTree({ ...target, base_tree: parentTree, tree: entries })).data.sha;
-
-      const baseTree = await treeOf(baseSha);
-      const treeOnBase = await treeOnTopOf(baseTree);
-      if (treeOnBase === baseTree) return { branch, changed: false };
 
       const onTopOfBranch = !payload.start_from_base && branchSha !== null;
       const parent = onTopOfBranch ? branchSha : baseSha;
-      const tree = onTopOfBranch ? await treeOnTopOf(await treeOf(parent)) : treeOnBase;
+      const { data: parentCommit } = await g.getCommit({ ...target, commit_sha: parent });
+      const parentTree = parentCommit.tree.sha;
+      // Layered on the parent's tree, so unrelated files are kept.
+      const { data: tree } = await g.createTree({ ...target, base_tree: parentTree, tree: entries });
+      if (tree.sha === parentTree) return { branch, changed: false };
+
       const commit = await g.createCommit({
         ...target,
         message: payload.message,
-        tree,
+        tree: tree.sha,
         parents: [parent],
       });
 

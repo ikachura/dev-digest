@@ -138,7 +138,7 @@ export interface CommitFile {
 export interface CommitFilesPayload {
   /** Branch to create-or-update with the commit (e.g. "devdigest/ci"). */
   branch: string;
-  /** Branch the files are compared with and, if needed, `branch` starts from. */
+  /** Branch that `branch` starts from, see `start_from_base`. */
   base: string;
   /**
    * true: `branch` starts again from the latest commit of `base` (force).
@@ -232,8 +232,8 @@ export interface GitHubClient {
   openPullRequest(repo: RepoRef, payload: OpenPrPayload): Promise<{ url: string }>;
   /**
    * Commit `files` onto `branch` as ONE commit (Git Data API: blobs → tree →
-   * commit → ref), see `start_from_base`. When `base` already has the same files
-   * nothing is committed and `changed` is false. Refuses `branch` = `base`.
+   * commit → ref), see `start_from_base`. When the commit it would go on top of
+   * already has the same files, nothing is committed and `changed` is false. Refuses `branch` = `base`.
    */
   commitFiles(
     repo: RepoRef,

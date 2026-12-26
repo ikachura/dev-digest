@@ -36,7 +36,9 @@ name: ${CHECK_NAME}
 
 on:
   pull_request:
-    types: [${opts.triggers.join(', ')}]
+    # "edited" is always here: a new base branch sends only this event, and without
+    # a new run the check made for the old base would stay green.
+    types: [${[...opts.triggers, 'edited'].join(', ')}]
 
 permissions:
   contents: read

@@ -5,7 +5,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import type { CiExportResult } from "@devdigest/shared";
 import { SECRET_NAME } from "../../constants";
-import { isGithubUrl } from "../../helpers";
+import { isGithubUrl } from "@/lib/github-urls";
 import { s } from "../../styles";
 
 export function DoneStep({ repo, result }: { repo: string; result: CiExportResult }) {
@@ -13,7 +13,8 @@ export function DoneStep({ repo, result }: { repo: string; result: CiExportResul
   const { status, pr_url: prUrl } = result;
   return (
     <div style={s.column}>
-      <p style={{ ...s.text, ...s.strong }}>{t(status, { repo })}</p>
+      <p style={{ ...s.text, ...s.strong }}>{/* Up to date with an address: the files are in an export PR that is still open. */}
+        {t(status === "up_to_date" && prUrl ? "openPrUpToDate" : status, { repo })}</p>
       {prUrl &&
         (isGithubUrl(prUrl) ? (
           <a href={prUrl} target="_blank" rel="noopener noreferrer" style={{ ...s.text, ...s.link }}>

@@ -48,35 +48,35 @@ The author of the task asks for a deliberately simple first version.
 - **AC-3** (US-1): IF the latest export to the chosen repository was of another agent, THEN step Target SHALL warn that this agent will be replaced, naming it.
 - **AC-4** (US-1): Step Preview SHALL list every file of the export with its content: the manifest, one file for each skill, an empty `.devdigest/memory.jsonl`, and the workflow. The runner SHALL be listed by name and size only. The step SHALL say which local context is not exported (see Non-goals).
 - **AC-5** (US-3): The manifest SHALL be valid by the shared `AgentManifest` schema, which the runner also uses, and SHALL hold the agent's id and version. The skill files SHALL be exactly the skills that a local run of the agent would send, in the same order, each with its own file name.
-- **AC-6** (US-1): Only the workflow SHALL be editable. IF the edited text is not valid YAML or uses `pull_request_target`, THEN the server SHALL refuse the export and the wizard SHALL show the reason.
-- **AC-7** (US-1): Step Configure SHALL offer the triggers opened, synchronize (both on at first) and reopened (off at first), and "Post results as": GitHub review (at first), PR comment, or None (exit code only). IF no trigger is selected, THEN Continue SHALL be disabled.
+- **AC-6** (US-1): Only the workflow SHALL be editable. IF the edited text is not valid YAML, uses `pull_request_target`, or does not name the exported agent, THEN the server SHALL refuse the export and the wizard SHALL show the reason.
+- **AC-7** (US-1): Step Configure SHALL offer the triggers opened, synchronize (both on at first) and reopened (off at first), and "Post results as": GitHub review (at first), PR comment, or None (exit code only). IF no trigger is selected, THEN Continue SHALL be disabled. Preview and Configure SHALL say in one line that the workflow also always runs when a PR is edited (AC-19); this is not offered as a choice.
 - **AC-8** (US-1): WHILE the workflow has manual edits, the controls of AC-7 SHALL be locked, with the text that the workflow was edited by hand and a "Reset to generated" button, which removes the edits and unlocks them.
 - **AC-9** (US-4): Step Configure SHALL show `GITHUB_TOKEN` as "ready" and `OPENROUTER_API_KEY` as "ready" or "not set", by asking GitHub only whether a secret with this name exists, or as "can't check" when GitHub does not answer that. No status SHALL block the export.
 - **AC-10** (US-3): Step Configure SHALL explain how to block merges: set Fail CI on, then make the check required in the repository's branch rules.
 
 ### Install
 - **AC-11** (US-2): WHEN the user installs with "Open a PR with these files", the system SHALL put all files in one commit on the export branch and open a PR titled "Add DevDigest CI review" to the repository's default branch. It SHALL never write to the default branch.
-- **AC-12** (US-2): IF a PR from the export branch is already open, THEN the system SHALL add the commit to that PR; otherwise the export branch SHALL start again from the latest commit of the default branch.
+- **AC-12** (US-2): IF a PR from the export branch is already open, THEN the system SHALL add the commit to that PR, also when the files are the same as in the default branch but not as in the export branch; otherwise the export branch SHALL start again from the latest commit of the default branch.
 - **AC-13** (US-2): WHEN the user installs with "Copy files as a zip", the system SHALL download a zip with the same files and paths as the PR would have.
 - **AC-14** (US-1): IF the agent or its skills changed after Preview was made, THEN Install SHALL export nothing and ask the user to look at the new Preview, so that the exported files are always the ones shown.
 - **AC-15** (US-2): IF the runner has not been built, THEN Install SHALL be disabled and show the command that builds it. The studio SHALL not build it.
 - **AC-16** (US-2): IF GitHub refuses a request, THEN the wizard SHALL stay on Install with all choices kept, a Retry button, and the reason. For missing rights it SHALL name the ones that the token needs: Contents, Pull requests and Workflows (write) and Actions (read).
-- **AC-17** (US-2): IF all files are already the same in the default branch, THEN the wizard SHALL say that the repository is up to date and open no PR.
+- **AC-17** (US-2): IF all files are already the same in the export branch when a PR from it is open, or in the default branch when none is open, THEN the wizard SHALL say that this PR (with its link) or the repository is up to date, and make no commit and no PR.
 - **AC-18** (US-2): WHEN an export succeeds, the wizard SHALL show the PR link (or that the zip was downloaded) and a reminder to add `OPENROUTER_API_KEY`, and the system SHALL save the installation with GitHub's numeric repository id, the agent's version, the triggers and "Post results as". IF an export fails, THEN no installation SHALL be saved or changed.
 
 ### Workflow and check
-- **AC-19** (US-4): The generated workflow SHALL run only on `pull_request`; have only the permissions `contents: read` and `pull-requests: write`; pin each external action to a full commit SHA; refer to no DevDigest marketplace action; give the API key only to the runner's step; and never put text of the PR into a shell command.
+- **AC-19** (US-4): The generated workflow SHALL run only on `pull_request`, with the types chosen in AC-7 and always also `edited`, without a job-level `if`, because GitHub counts a skipped required check as passed; have only the permissions `contents: read` and `pull-requests: write`; pin each external action to a full commit SHA; refer to no DevDigest marketplace action; give the API key only to the runner's step; and never put text of the PR into a shell command.
 - **AC-20** (US-4): The job SHALL take the runner, manifest and skills from the base commit, and SHALL never check out or execute the PR's code.
-- **AC-21** (US-3): The check SHALL have the same name in every export, so that it can be required. A new push SHALL cancel the unfinished run of the same PR. A job SHALL end as failed after 15 minutes.
+- **AC-21** (US-3): The check SHALL have the same name in every export, so that it can be required. A new push or edit SHALL cancel the unfinished run of the same PR. A job SHALL end as failed after 15 minutes.
 - **AC-22** (US-3): The exported runner SHALL start in a repository whose root `package.json` says `"type": "commonjs"`, says `"type": "module"`, or does not exist.
 - **AC-23** (US-3): The workflow SHALL name its agent, and the runner SHALL use the manifest of that agent also when other manifests are in the repository.
 - **AC-24** (US-3): The check SHALL pass only in three cases: a review finished below the Fail CI on limit, AC-25, or AC-26. In every other case, also when the runner ends without reporting an outcome, it SHALL fail. The conditions SHALL be checked in this order: AC-25, AC-28, AC-26, AC-27, AC-29; the first one that applies decides.
 - **AC-25** (US-3): IF the base commit has no runner or no manifest of the named agent, and the PR comes from the export branch of the same repository, THEN the check SHALL pass with the message that the reviewer is not installed on the base branch yet. For any other PR it SHALL fail with the message to update the PR's branch.
-- **AC-26** (US-3): IF the PR changes only DevDigest's own files, THEN the check SHALL pass without requesting the diff and without a model call, and say that there was nothing to review.
+- **AC-26** (US-3): IF the PR changes only DevDigest's own files, THEN the check SHALL pass without requesting the diff and without a model call, and say that there was nothing to review. This holds only while the PR still has the head commit and the base branch that started the job; otherwise the check SHALL fail as outdated, for example when an old job is run again after the base branch was changed.
 - **AC-27** (US-3): IF GitHub refuses the diff because it is too large (over 20,000 lines or 300 files), THEN the check SHALL fail without a model call and say that the PR is too large to review and must be split or merged by an owner.
 - **AC-28** (US-3): IF the API key is missing, as in a PR from a fork or from Dependabot, THEN the check SHALL fail without a model call, naming `OPENROUTER_API_KEY` and this possible cause.
-- **AC-29** (US-3): IF the PR's head commit, read after the diff was fetched, is not the commit that started the job, THEN the runner SHALL fail as outdated, without a model call, a post or a result. A posted review SHALL be attached to the reviewed commit, and a PR comment SHALL name it.
-- **AC-30** (US-3): WHEN a review finishes, the runner SHALL post it as configured (review, comment or nothing), and the check SHALL fail if at least one finding is at or above Fail CI on, for all three ways of posting.
+- **AC-29** (US-3): IF the PR's head commit, read after the diff was fetched, is not the commit that started the job, or its base branch is another one, THEN the runner SHALL fail as outdated, without a model call, a post or a result. A posted review SHALL be attached to the reviewed commit, and a PR comment SHALL name it.
+- **AC-30** (US-3): WHEN a review finishes, the runner SHALL post it as configured (review, comment or nothing), and the check SHALL fail if at least one finding is at or above Fail CI on, for all three ways of posting. WHEN the runner passes the check, it SHALL dismiss the change requests that it posted earlier on this PR: only reviews that have DevDigest's marker in the body and the GitHub Actions bot as author. IF a dismissal fails, THEN the runner SHALL show a notice, and the outcome of the check SHALL not change.
 - **AC-31** (US-5): WHEN a review finishes, the job SHALL upload a result with only: repository id, PR number, commit SHA, workflow run id and attempt, agent id, name and version, provider, model, runner version, Node version, verdict, number of findings in total, by severity and at or above the limit, grounding summary, tokens, cost and whether it is an estimate, and duration. The runner version SHALL be different for different runner builds.
 
 ### Getting the results
@@ -91,7 +91,7 @@ The author of the task asks for a deliberately simple first version.
   7. its agent has an installation in this repository.
 - **AC-34** (US-5): IF a result fails a check, THEN its run SHALL be listed as "Rejected" with the failed check, and no value of the result SHALL be saved.
 - **AC-35** (US-5): Each GitHub run SHALL have one row, also when two tabs read at once. A new attempt SHALL update that row.
-- **AC-36** (US-5): The status SHALL be separate from the verdict: "Succeeded" or "No findings" for an accepted result, "Running" for an unfinished job, "Failed" for a job that failed without a result, and "Rejected". A run that was cancelled, or passed without a result (AC-25, AC-26), SHALL not be listed.
+- **AC-36** (US-5): The status SHALL be separate from the verdict: "Succeeded" or "No findings" for an accepted result, "Running" for an unfinished job, "Failed" for a job that failed without a result, and "Rejected". A run that was cancelled, or passed without a result (AC-25, AC-26), SHALL not be listed; neither SHALL a run still saved as "Running" more than 24 hours after its start, because its real end can no longer be read.
 - **AC-37** (US-5): WHEN a result is accepted, the system SHALL also save it in `agent_runs` with `source = 'ci'`, linked to the agent and not to a PR, with a run trace that holds the values of AC-31 and the link to the job. The PR page and PR list SHALL not change.
 
 ### CI Runs, CI tab and statistics
@@ -112,6 +112,8 @@ The author of the task asks for a deliberately simple first version.
 The user must be told these in the setup guide (AC-48), because the workflow cannot prevent them.
 - GitHub takes the workflow file from the PR itself. Someone with write access can change it in a PR, make the check pass, or read the API key. The author of a fork PR can also make the check pass this way, but gets no key. So changes of the workflow need a human review.
 - A PR that changes only DevDigest's own files is not reviewed by the agent (AC-26), also when it weakens the gate.
+- A completely deleted file is shown to the model, but a finding about it cannot block the merge, because findings must point to lines of the diff.
+- A workflow edited by hand in the wizard can lose its protections, for example the run on `edited`; only its YAML, trigger kind and agent are checked (AC-6).
 - In a public repository anyone signed in to GitHub can download the result, with its cost and model.
 
 **AC-48** (US-4): The link "GitHub Action setup docs" on step Install SHALL open a guide in this repository with: adding the secret, the token's rights, making the check required, the behaviour for forks and very large PRs, and the limits above.
@@ -124,6 +126,10 @@ The user must be told these in the setup guide (AC-48), because the workflow can
 | Replacing an agent: the new manifest is not on the base commit yet | AC-25 |
 | The PR that adds the files from a zip has another branch name: its own check fails; expected and described in the guide | AC-25, AC-48 |
 | A PR opened before the installation | AC-25 |
+| The base branch of a PR is changed: GitHub sends only `edited`, and the PR is reviewed again, so an old green check does not stay for unreviewed changes | AC-19 |
+| The agent was renamed after the workflow was edited by hand | AC-6 |
+| An open export PR holds an older configuration than the default branch | AC-12, AC-17 |
+| An earlier run requested changes and the new one passes: GitHub does not let a comment replace the old request | AC-30 |
 | An agent was renamed or replaced: the old manifest stays in the repository unused | AC-3, AC-23 |
 | The old export branch still exists after its PR was merged | AC-12 |
 | The commit was made but opening the PR failed | AC-12, AC-16 |
@@ -142,7 +148,7 @@ The user must be told these in the setup guide (AC-48), because the workflow can
 
 ## Non-functional
 - **Secrets:** the studio never reads, stores, logs or sends the value of `OPENROUTER_API_KEY` to GitHub. No secret is in the manifest, workflow, result, log, trace or posted text.
-- **LLM cost:** one review for each trigger, paid by the repository's own OpenRouter key. The studio's part makes 0 model calls.
+- **LLM cost:** one review for each trigger, also when only the title or description of a PR is edited, paid by the repository's own OpenRouter key. The studio's part makes 0 model calls.
 - **Workspace:** all routes return only data of the user's workspace.
 - **Accessibility:** the wizard works with the keyboard, keeps focus inside and closes with Esc; a status is text, not only colour.
 - **Texts:** all labels are in `client/messages/en/`.
@@ -246,6 +252,17 @@ The user delegated the answers to the main session on 2026-12-26 ("decide yourse
 | Fail CI on moves to the CI tab | AC-42 |
 | The runner skips only DevDigest's own files | AC-26; the runner PR already does it |
 | A diff that is too large fails the check | AC-27 |
+
+Added after a bug review of the code, also chosen by the main session under the same delegation:
+
+| Decision | Where |
+|---|---|
+| The workflow always runs on `edited` too; the price is one more review when a title or description is edited | AC-7, AC-19, AC-21 |
+| A passing run dismisses DevDigest's own earlier change requests | AC-30 |
+| With an open export PR, "up to date" is compared with the export branch | AC-12, AC-17 |
+| A "Running" run older than 24 hours is not listed | AC-36 |
+| An edited workflow that does not name the exported agent is refused | AC-6 |
+| Findings about a completely deleted file, and protections removed by hand in the wizard, are accepted as known limits | Known limits |
 
 ## Assumptions
 Made while writing, without a question. The approver confirms them.

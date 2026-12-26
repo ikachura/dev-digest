@@ -7,11 +7,10 @@ import { useTranslations } from "next-intl";
 import { Button, EmptyState } from "@devdigest/ui";
 import type { CiRun } from "@devdigest/shared";
 import { formatDuration, formatUsd } from "@/lib/format";
-import { githubPrUrl } from "@/lib/github-urls";
+import { githubPrUrl, isGithubUrl } from "@/lib/github-urls";
 import { formatMoment } from "@/lib/period";
 import { CiRunStatus } from "../CiRunStatus";
 import { s } from "../styles";
-import { isGithubUrl } from "./helpers";
 
 const COLUMNS = ["started", "repo", "pr", "agent", "verdict", "findings", "cost", "duration", "status", "job"] as const;
 

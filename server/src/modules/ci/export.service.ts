@@ -20,6 +20,7 @@ import {
   SECRET_NAME,
   WORKFLOW_PATH,
 } from './constants.js';
+import { namesAgent } from './edited-workflow.domain.js';
 import { buildAgentFiles, fingerprintOf } from './manifest.domain.js';
 import { CiRepository } from './repository.js';
 import { githubReason } from './result.domain.js';
@@ -91,6 +92,13 @@ export class ExportService {
     if (!check.ok) {
       if (check.reason === null) throw runnerNotBuilt('The built runner is broken or too old.');
       throw new AppError('ci_workflow_invalid', check.reason, 422);
+    }
+    if (input.workflow !== null && !namesAgent(input.workflow, agentSlug)) {
+      throw new AppError(
+        'ci_workflow_invalid',
+        `The edited workflow does not run this agent: DEVDIGEST_AGENT must be "${agentSlug}". Reset the workflow to the generated one and edit it again.`,
+        422,
+      );
     }
     const files: Files = [
       ...agentFiles.map(({ path, contents }) => ({ path, contents })),
@@ -204,7 +212,8 @@ async function openPr(
     message: PR_TITLE,
     files,
   });
-  if (!changed) return { status: 'up_to_date', pr_url: null, zip: null };
+  // With an open PR: that PR already has these files and still has to be merged.
+  if (!changed) return { status: 'up_to_date', pr_url: open?.url ?? null, zip: null };
   const { url } =
     open ??
     (await github.openPullRequest(ref, { title: PR_TITLE, head: EXPORT_BRANCH, base, body: PR_BODY }));

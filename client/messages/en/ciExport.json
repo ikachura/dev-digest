@@ -8,6 +8,7 @@
   "close": "Close",
   "retry": "Retry",
   "recommended": "recommended",
+  "alwaysOnEdit": "A review also always runs when the PR's title, description or base branch is edited: a changed base branch must be reviewed again.",
   "heading": "Step {step} of {total}: {label}",
   "steps": {
     "target": "Target",
@@ -84,6 +85,7 @@
     "pr": "The pull request in {repo} is ready. Review it and merge it to start the reviews.",
     "openPr": "Open the pull request",
     "zip": "The zip was downloaded. Add its files to {repo} with a pull request, keeping their paths.",
+    "openPrUpToDate": "The open pull request in {repo} is up to date: it already has these files. Merge it to start the reviews.",
     "up_to_date": "{repo} is up to date. All files are already the same in its default branch, so no pull request was opened.",
     "secret": "Add <key></key> to the repository's Actions secrets if it is not there yet. Without it the check fails."
   }

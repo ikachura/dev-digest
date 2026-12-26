@@ -160,7 +160,7 @@ d('Export to CI (Testcontainers pg)', () => {
       expect(res.files[0]!.contents).toContain(agent);
       expect(res.files[1]!.contents).toBe('### Rules\nBody 0');
       expect(res.files[2]!.contents).toBe('### Rules\nBody 1');
-      expect(res.files[4]!.contents).toContain('types: [opened, synchronize]');
+      expect(res.files[4]!.contents).toContain('types: [opened, synchronize, edited]');
       expect(res.files[4]!.contents).toContain('DEVDIGEST_POST_AS: "none"');
       expect(res.runner).toEqual({ path: '.devdigest/runner/index.mjs', size: 12 });
       expect(res.replaces).toBeNull();
@@ -269,8 +269,17 @@ d('Export to CI (Testcontainers pg)', () => {
       expect(await saved()).toHaveLength(1);
     });
 
+    it('AC-12, AC-17: the open PR already has the files → up to date with its link, which is kept', async () => {
+      await install();
+      const url = 'https://github.com/acme/api/pull/9';
+      mock({ foundPr: { url, base: 'trunk' }, commit: { branch: 'devdigest/ci', changed: false } });
+      expect((await install()).json()).toEqual({ status: 'up_to_date', pr_url: url, zip: null });
+      expect(calls('openPullRequest')).toEqual([]);
+      expect(await saved()).toEqual([expect.objectContaining({ prUrl: url })]);
+    });
+
     it('AC-13: the zip has the paths and texts of the commit, and writes nothing to GitHub', async () => {
-      const workflow = 'on: pull_request # edited ї\n';
+      const workflow = `${(await shown()).files.at(-1)!.contents}# edited ї\n`;
       await install({ workflow });
       const committed = (github.committed[0] as CommitFilesPayload).files;
       expect(committed.find((f) => f.path.endsWith('.yml'))!.contents).toBe(workflow);
@@ -340,6 +349,20 @@ d('Export to CI (Testcontainers pg)', () => {
       expect(checkedTexts).toEqual([]);
       expect(github.calls).toEqual([]);
       expect(await saved()).toEqual([]);
+    });
+
+    it('an edited workflow that names another agent, as after a rename → 422, nothing written', async () => {
+      const workflow = (await shown()).files.at(-1)!.contents;
+      await db().update(t.agents).set({ name: 'Renamed' }).where(eq(t.agents.id, agent));
+      const old = [await install({ workflow }), await install({ workflow, action: 'files' })];
+      const reset = await install();
+      await db().update(t.agents).set({ name: 'Main reviewer' }).where(eq(t.agents.id, agent));
+      for (const res of old) {
+        expect([res.statusCode, res.json().error.code]).toEqual([422, 'ci_workflow_invalid']);
+        expect(res.json().error.message).toMatch(/"renamed".*Reset the workflow/);
+      }
+      expect(reset.statusCode).toBe(200);
+      expect(calls('getRepository')).toHaveLength(1);
     });
 
     it('D6: the export branch is the default one, or its PR goes elsewhere → 409, no writes', async () => {

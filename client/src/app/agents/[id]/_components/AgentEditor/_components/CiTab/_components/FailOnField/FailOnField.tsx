@@ -14,7 +14,7 @@ import { s } from "./styles";
 export function FailOnField({ agent }: { agent: Agent }) {
   const t = useTranslations("ci.failOn");
   const qc = useQueryClient();
-  const update = useUpdateAgent();
+  const update = useUpdateAgent({ agentId: agent.id, skipGlobalErrorToast: true });
   // The new value while it is saved; after a failure the agent still has the old one.
   const value = (update.isPending && update.variables.patch.ci_fail_on) || agent.ci_fail_on;
 
@@ -22,8 +22,9 @@ export function FailOnField({ agent }: { agent: Agent }) {
     update.mutate(
       { id: agent.id, patch: { ci_fail_on } },
       {
-        // "Update available" depends on it; a read that is still running is older.
-        onSuccess: async () => {
+        // "Update available" depends on it; a read that is still running is older. Also after
+        // a failure: this runs for the last save only, and an earlier one may have applied.
+        onSettled: async () => {
           await qc.cancelQueries({ queryKey: ciRunsKeys.all });
           await qc.invalidateQueries({ queryKey: ciRunsKeys.all });
         },

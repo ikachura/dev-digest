@@ -15,7 +15,7 @@ function clientWith(rest: Record<string, unknown>): OctokitGitHubClient {
 const httpError = (status: number) => Object.assign(new Error(`HTTP ${status}`), { status });
 
 /** A tiny Git Data API: a tree is its base plus the entries, so equal trees get equal ids. */
-function gitStub(opts: { branch?: string | Error; sameAsBase?: boolean }) {
+function gitStub(opts: { branch?: string | Error; /** Commits whose tree already has the files. */ upToDate?: string[] }) {
   const refs: Record<string, string | Error> = {
     'heads/main': 'main-commit',
     'heads/devdigest/ci': opts.branch ?? httpError(404),
@@ -33,7 +33,9 @@ function gitStub(opts: { branch?: string | Error; sameAsBase?: boolean }) {
       data: { sha: `blob-${content.length}` },
     })),
     createTree: vi.fn(async ({ base_tree }: { base_tree: string; tree: unknown[] }) => ({
-      data: { sha: opts.sameAsBase ? base_tree : `${base_tree}+files` },
+      data: { sha: opts.upToDate?.some((c) => base_tree === `tree-of-${c}`)
+          ? base_tree
+          : `${base_tree}+files` },
     })),
     createCommit: vi.fn(async (_: { tree: string; parents: string[] }) => ({
       data: { sha: 'new-commit' },
@@ -63,7 +65,7 @@ const payload = (patch: Partial<CommitFilesPayload> = {}): CommitFilesPayload =>
 
 describe('commitFiles (U1.4)', () => {
   it('commits nothing when the base branch already has the same files', async () => {
-    const git = gitStub({ sameAsBase: true, branch: 'old-commit' });
+    const git = gitStub({ upToDate: ['main-commit'], branch: 'old-commit' });
     const res = await clientWith({ git }).commitFiles(repo, payload());
     expect(res).toEqual({ branch: 'devdigest/ci', changed: false });
     expect(git.createCommit).not.toHaveBeenCalled();
@@ -113,6 +115,22 @@ describe('commitFiles (U1.4)', () => {
       tree: 'tree-of-pr-commit+files',
     });
     expect(git.updateRef.mock.calls[0]![0]).toMatchObject({ force: false });
+  });
+
+  it('with an open PR commits also when only the base branch has the same files', async () => {
+    const git = gitStub({ branch: 'pr-commit', upToDate: ['main-commit'] });
+    const res = await clientWith({ git }).commitFiles(repo, payload({ start_from_base: false }));
+    expect(res.changed).toBe(true);
+    expect(git.createCommit.mock.calls[0]![0].parents).toEqual(['pr-commit']);
+    expect(git.updateRef.mock.calls[0]![0]).toMatchObject({ sha: 'new-commit', force: false });
+  });
+
+  it('with an open PR commits nothing when its branch already has the same files', async () => {
+    const git = gitStub({ branch: 'pr-commit', upToDate: ['pr-commit'] });
+    const res = await clientWith({ git }).commitFiles(repo, payload({ start_from_base: false }));
+    expect(res.changed).toBe(false);
+    expect(git.createCommit).not.toHaveBeenCalled();
+    expect(git.updateRef).not.toHaveBeenCalled();
   });
 
   it('a 500 of getRef is an error, not "no branch"', async () => {

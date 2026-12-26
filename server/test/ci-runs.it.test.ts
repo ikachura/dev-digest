@@ -322,7 +322,7 @@ d('CI runs (Testcontainers pg)', () => {
   });
 
   it('AC-36: status of runs without a result; a cancelled or quietly passed run is not listed', async () => {
-    addRun(1, { status: 'in_progress', conclusion: null });
+    addRun(1, { status: 'in_progress', conclusion: null, started_at: new Date().toISOString() });
     addRun(2, { conclusion: 'failure' });
     const expired = addRun(3, { conclusion: 'failure' });
     upload(expired, new Uint8Array(), { expired: true });
@@ -331,10 +331,10 @@ d('CI runs (Testcontainers pg)', () => {
     uploadResult(addRun(6), { findings_count: 0, critical: 0, warning: 0, verdict: 'approve' });
     const res = await view();
     expect(statuses(res)).toEqual([
+      ['running', null],
       ['no_findings', null],
       ['failed', 'expired'],
       ['failed', null],
-      ['running', null],
     ]);
     expect(await rows()).toHaveLength(6);
 
@@ -343,9 +343,26 @@ d('CI runs (Testcontainers pg)', () => {
     expect(calls('listRunArtifacts')).toBe(0); // only the running one is looked at, and it still runs
   });
 
+  it('a run that is "running" for more than a day is not listed and is no last run', async () => {
+    const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+    addRun(1, { conclusion: 'failure', started_at: hoursAgo(40) });
+    addRun(2, { conclusion: 'failure', started_at: hoursAgo(30) });
+    addRun(3, { status: 'in_progress', conclusion: null, started_at: hoursAgo(25) });
+    await view();
+    const tab = await view(`agent_id=${agent}&limit=2`);
+    expect(tab.runs.map((r) => r.run_url.at(-1))).toEqual(['2', '1']);
+    expect(tab.has_more).toBe(false);
+    expect(tab.installations![0]!.last_run).toMatchObject({ status: 'failed', ran_at: world().runs.find((r) => r.id === 2)!.started_at });
+
+    addRun(4, { status: 'in_progress', conclusion: null, started_at: hoursAgo(23) });
+    const later = await view(`agent_id=${agent}&refresh=true`);
+    expect(later.runs[0]!.status).toBe('running');
+    expect(later.installations![0]!.last_run!.status).toBe('running');
+  });
+
   it('AC-32, AC-35: parallel reads → one read of GitHub and one row; 60 s of memory; refresh asks again', async () => {
     uploadResult(addRun(1));
-    const both = await Promise.all([view(''), view(`agent_id=${agent}`), view('refresh=true')]);
+    const both = await Promise.all([view(), view(`agent_id=${agent}&refresh=true`), view()]);
     for (const res of both) expect(res.runs).toHaveLength(1);
     expect(calls('listWorkflowRuns')).toBe(1);
     expect([(await rows()).length, (await agentRuns()).length]).toEqual([1, 1]);
@@ -379,6 +396,15 @@ d('CI runs (Testcontainers pg)', () => {
     expect((await view()).runs).toEqual([expect.objectContaining({ status: 'succeeded', findings_count: 9 })]);
     expect(await agentRuns()).toEqual([expect.objectContaining({ id: accepted!.id, findingsCount: 9 })]);
     expect((await installations())[0]).toMatchObject({ lastAcceptedVersion: 4 });
+  });
+
+  it('a failed re-run that names no PR keeps the known number; a new number replaces it', async () => {
+    addRun(1, { conclusion: 'failure' });
+    expect((await view()).runs[0]!.pr_number).toBe(7);
+    Object.assign(world().runs[0]!, { attempt: 2, pr_number: null });
+    expect((await view()).runs[0]!.pr_number).toBe(7);
+    Object.assign(world().runs[0]!, { attempt: 3, pr_number: 8 });
+    expect((await view()).runs[0]!.pr_number).toBe(8);
   });
 
   describe('D28: writers in reverse order, without SingleFlight', () => {
