@@ -1,0 +1,166 @@
+# Regression evals of our own development harness: skills, subagents and project instructions.
+# A pull request runs only the evals of what it changed. What the jobs do: evals/README.md, "CI".
+#
+# The evals read the skills and agents of the pull request itself, so a pull request from a fork gets
+# the free checks only: it has no secrets, and its files are not run against a model.
+name: evals
+
+on:
+  pull_request:
+    paths:
+      - '.agents/skills/**'
+      - '.agents/agents/**'
+      - '.claude/**'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - 'evals/**'
+      - '.github/workflows/evals.yml'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'skills/<name>, agents/<name>, workflow or all (all costs the most)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: evals
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      skills: ${{ steps.detect.outputs.skills }}
+      agents: ${{ steps.detect.outputs.agents }}
+      workflow: ${{ steps.detect.outputs.workflow }}
+    steps:
+      # First, so that a red check below cannot hide it.
+      - name: Say that a fork is not evaluated
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        working-directory: .
+        run: |
+          echo "::notice::not evaluated: PR from a fork"
+          echo "**not evaluated: PR from a fork.** Only the free checks run." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the merge base with the target branch
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          version: 10
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm eval:quality
+      - name: Select the evals
+        id: detect
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          TARGET: ${{ inputs.target }}
+        run: pnpm exec tsx src/ci/detect.ts
+
+  skills:
+    name: skills (${{ matrix.skill }})
+    needs: changes
+    if: needs.changes.outputs.skills != '[]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        skill: ${{ fromJSON(needs.changes.outputs.skills) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          version: 10
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Run the evals
+        env:
+          NAME: ${{ matrix.skill }}
+          EVAL_BACKEND: openrouter
+          EVAL_MODEL: deepseek/deepseek-chat
+          EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: pnpm exec tsx src/ci/run.ts skills "$NAME"
+
+  agents:
+    name: agents (${{ matrix.agent }})
+    needs: changes
+    if: needs.changes.outputs.agents != '[]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        agent: ${{ fromJSON(needs.changes.outputs.agents) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          version: 10
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Run the evals
+        env:
+          NAME: ${{ matrix.agent }}
+          EVAL_BACKEND: openrouter
+          EVAL_MODEL: anthropic/claude-haiku-4.5
+          EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: pnpm exec tsx src/ci/run.ts agents "$NAME"
+
+  # Reports only: what a cheap model does with the whole harness is an indication.
+  workflow:
+    name: workflow
+    needs: changes
+    if: needs.changes.outputs.workflow == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          version: 10
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Run the evals
+        env:
+          EVAL_BACKEND: openrouter
+          EVAL_MODEL: anthropic/claude-haiku-4.5
+          EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: pnpm exec tsx src/ci/run.ts workflow
