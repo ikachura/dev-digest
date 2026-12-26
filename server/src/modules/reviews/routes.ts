@@ -9,7 +9,7 @@ import { ReviewService } from './service.js';
 
 /**
  * reviews module.
- *   POST   /pulls/:id/review  {agentId} | {all:true}  → run review(s); returns runs
+ *   POST   /pulls/:id/review  {agentId} | {agentIds} | {all:true}  → run review(s); returns runs
  *   GET    /runs/:id/events                            → SSE stream of RunEvent (replay-first)
  *   GET    /runs/:id/trace                             → the single-document RunTrace
  *   GET    /pulls/:id/reviews                          → persisted reviews + findings for a PR
@@ -23,7 +23,7 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
 
   // ---- Run a review (manual trigger) -------------------------------
   // Tight per-route limit: each call can fan out to expensive LLM runs.
-  // Body validated by the route schema (both fields optional; `{}` is valid).
+  // Body validated by the route schema (all fields optional; `{}` is valid).
   // `.nullish()`: Fastify hands a bodiless POST to the validator as `null`
   // (not `undefined`, so `.default({})` wouldn't fire) — accept it as `{}`.
   app.post(
@@ -35,17 +35,11 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
     async (req) => {
     const { workspaceId } = await getContext(container, req);
     const body = req.body ?? {};
-    const targets = await service.resolveTargets(workspaceId, {
-      ...(body.agentId !== undefined ? { agentId: body.agentId } : {}),
-      ...(body.all !== undefined ? { all: body.all } : {}),
+    const targets = await service.resolveTargets(workspaceId, body);
+    const launched = await service.runReview(workspaceId, req.params.id, targets, req.log, {
+      asMultiAgentRun: body.agentIds !== undefined,
     });
-    const { runs, reviews } = await service.runReview(
-      workspaceId,
-      req.params.id,
-      targets,
-      req.log,
-    );
-    return { pr_id: req.params.id, runs, reviews };
+    return { pr_id: req.params.id, ...launched };
   });
 
   // ---- SSE: live run events (replay buffer first, then live; ends on done) -

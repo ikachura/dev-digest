@@ -267,9 +267,13 @@ export const IndexStatus = z.object({
 export type IndexStatus = z.infer<typeof IndexStatus>;
 
 // ---- Run request (review trigger; owned by A2, contract lives here) ----
+// `agentIds` is sent alone. It has no min/max here: the server answers a mix, an
+// empty or a too long list with 400 `invalid_run_request`, not 422. With `agentId`
+// and `all` together, `all` wins.
 export const RunRequest = z.object({
   agentId: z.string().uuid().optional(),
   all: z.boolean().optional(),
+  agentIds: z.array(z.string().uuid()).optional(),
 });
 export type RunRequest = z.infer<typeof RunRequest>;
 

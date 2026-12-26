@@ -54,6 +54,13 @@ export const s = {
   branchMono: {
     fontSize: 12,
   } satisfies CSSProperties,
+  latestRun: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
+    color: "var(--accent-text)",
+    fontWeight: 500,
+  } satisfies CSSProperties,
   actions: {
     display: "flex",
     gap: 10,

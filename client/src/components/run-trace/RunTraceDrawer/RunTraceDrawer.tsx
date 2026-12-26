@@ -24,7 +24,8 @@ export interface RunTraceDrawerProps {
   prNumber?: number | null;
   /** Persisted findings of this run; null = unknown, the Findings section is hidden. */
   findings?: FindingRecord[] | null;
-  /** When true, the drawer defaults to the live log and streams SSE. */
+  /** The status of the run, from the caller. While true, the live log is streamed and
+      opened first, and the trace is not read yet. */
   running?: boolean;
   onClose: () => void;
 }
@@ -44,10 +45,9 @@ export function RunTraceDrawer({
 }: RunTraceDrawerProps) {
   const t = useTranslations("runs");
   const [tab, setTab] = React.useState<string>(running ? "log" : "trace");
-  const { events, running: liveRunning } = useRunEvents(running ? [runId] : []);
-  // Load the persisted trace once we're not (or no longer) running.
-  const stillRunning = running && liveRunning;
-  const { data: trace, isLoading, error, refetch } = useRunTrace(runId, !stillRunning);
+  // Its `running` flag is not used: it is false on the first render.
+  const { events } = useRunEvents(running ? [runId] : []);
+  const { data: trace, isLoading, error, refetch } = useRunTrace(runId, !running);
 
   // Copy the model's raw output to the clipboard (footer button), with a brief
   // visual confirmation. Disabled until the trace (and its raw output) loads.
@@ -59,13 +59,11 @@ export function RunTraceDrawer({
     setTimeout(() => setRawCopied(false), 1500);
   };
 
-  const log: LogLine[] = eventsToLog(events);
-  // When historical, fall back to the trace's persisted log for the Live-log tab.
-  const persistedLog: LogLine[] = traceLog(trace);
-  const shownLog = running ? log : persistedLog;
+  // The streamed log stays after the end of the run until its saved one is there.
+  const shownLog: LogLine[] = !running && trace ? traceLog(trace) : eventsToLog(events);
 
   const prCtx = prNumber != null ? `${t("drawer.pr", { number: prNumber })} · ` : "";
-  const subtitle = `${prCtx}${stillRunning ? t("drawer.running") : t("drawer.completed")}`;
+  const subtitle = `${prCtx}${running ? t("drawer.running") : t("drawer.completed")}`;
 
   return (
     <Drawer
@@ -92,7 +90,7 @@ export function RunTraceDrawer({
         {tab === "trace" ? (
           trace ? (
             <TraceBody trace={trace} findings={findings} />
-          ) : stillRunning ? (
+          ) : running ? (
             <div style={s.emptyNote}>{t("drawer.tracePending")}</div>
           ) : isLoading ? (
             <div style={s.emptyNote}>{t("drawer.loadingTrace")}</div>
@@ -106,7 +104,7 @@ export function RunTraceDrawer({
             </div>
           )
         ) : (
-          <LiveLogStream log={shownLog} running={stillRunning} height={LOG_HEIGHT} />
+          <LiveLogStream log={shownLog} running={running} height={LOG_HEIGHT} />
         )}
       </div>
     </Drawer>

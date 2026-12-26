@@ -111,11 +111,11 @@ async function run(
   const traces: RunTrace[] = [];
   const statuses: string[] = [];
   const repo = {
-    insertReview: async () => ({ id: 'review-1' }),
-    insertFindings: async () => [],
-    markReviewed: async () => undefined,
     saveRunSkills: async () => undefined,
-    completeAgentRun: async (_runId: string, row: { status: string }) => statuses.push(row.status),
+    completeAgentRun: async (_runId: string, row: { status: string }) => {
+      statuses.push(row.status);
+      return { review: { id: 'review-1' }, findings: [] };
+    },
     saveRunTrace: async (_runId: string, trace: RunTrace) => traces.push(trace),
   } as unknown as ReviewRepository;
   const intentProvider: IntentProvider | undefined = opts.intent && {

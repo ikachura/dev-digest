@@ -12,6 +12,7 @@ import {
   CategoryTag,
   MonoLink,
   ConfidenceNum,
+  SEV,
   Button,
   Markdown,
   type Severity,
@@ -20,7 +21,7 @@ import {
 import type { FindingRecord, FindingActionKind } from "@devdigest/shared";
 import { SEV_COLOR, SEV_COLOR_FALLBACK } from "./constants";
 import { lineLabel } from "./helpers";
-import { githubBlobUrl } from "../../../../../../../lib/github-urls";
+import { githubBlobUrl } from "@/lib/github-urls";
 import { s } from "./styles";
 
 export function FindingCard({
@@ -54,12 +55,15 @@ export function FindingCard({
   return (
     <div data-finding-id={f.id} style={s.card(!!focused, sevColor, muted)}>
       <div onClick={() => setExpanded((e) => !e)} style={s.header}>
-        <div style={s.badgeWrap}>
+        <div role="img" aria-label={SEV[f.severity].label} style={s.badgeWrap}>
           <SeverityBadge severity={f.severity as Severity} compact />
         </div>
         <div style={s.headerMain}>
           <div style={s.titleRow}>
-            <span style={s.title(muted, dismissed)}>{f.title}</span>
+            {/* No handler: the click bubbles to the header, so one click toggles once. */}
+            <button type="button" aria-expanded={expanded} style={s.titleButton}>
+              <span style={s.title(muted, dismissed)}>{f.title}</span>
+            </button>
             <CategoryTag category={f.category as Category} />
             {accepted && <span style={s.acceptedTag}>{t("finding.accepted")}</span>}
             {dismissed && <span style={s.dismissedTag}>{t("finding.dismissed")}</span>}

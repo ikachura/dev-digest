@@ -16,6 +16,7 @@ import { RepoNotFound } from "@/components/repo-not-found";
 import { usePulls, useRefreshRepo } from "@/lib/hooks";
 import { useActiveRepo, useRepoNotFound } from "@/lib/repo-context";
 import { ApiError } from "@/lib/api";
+import { sortPullsByUpdated } from "@/lib/pulls-order";
 import { COLUMN_KEYS, SKELETON_ROWS } from "./constants";
 import { s } from "./styles";
 import { PRRow } from "./_components/PRRow";
@@ -47,15 +48,10 @@ export default function PullsPage() {
   const [sort, setSort] = React.useState("newest");
 
   const q = query.trim().toLowerCase();
-  const filtered = (pulls ?? [])
+  const matching = (pulls ?? [])
     .filter((p) => status === "all" || p.status === status)
-    .filter((p) => !q || p.title.toLowerCase().includes(q) || String(p.number).includes(q))
-    .slice()
-    .sort((a, b) => {
-      const ta = Date.parse(a.updated_at ?? "") || 0;
-      const tb = Date.parse(b.updated_at ?? "") || 0;
-      return sort === "oldest" ? ta - tb : tb - ta;
-    });
+    .filter((p) => !q || p.title.toLowerCase().includes(q) || String(p.number).includes(q));
+  const filtered = sortPullsByUpdated(matching, sort === "oldest" ? "oldest" : "newest");
   const repoName = activeRepo?.full_name ?? repoId;
   const openCount = (pulls ?? []).filter((p) => OPEN_STATUSES.has(p.status)).length;
   const needsReviewCount = (pulls ?? []).filter((p) => p.status === "needs_review").length;

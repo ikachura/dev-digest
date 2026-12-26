@@ -162,11 +162,9 @@ async function execute(links: LinkedSkillRow[], opts: RunOptions = {}) {
   const statuses: string[] = [];
   const saved: { runId: string; skills: RunSkill[] }[] = [];
   const repo = {
-    insertReview: async () => ({ id: 'review-1' }),
-    insertFindings: async () => [],
-    markReviewed: async () => undefined,
     completeAgentRun: async (_runId: string, row: { status: string }) => {
       statuses.push(row.status);
+      return { review: { id: 'review-1' }, findings: [] };
     },
     saveRunSkills: async (_workspaceId: string, runId: string, skills: RunSkill[]) => {
       saved.push({ runId, skills });

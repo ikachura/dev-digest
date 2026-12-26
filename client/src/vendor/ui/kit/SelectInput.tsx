@@ -1,5 +1,5 @@
 import React from "react";
-import { Icon } from "../icons";
+import { Icon, type IconName } from "../icons";
 
 /** REAL controlled <select>. */
 export function SelectInput({
@@ -7,12 +7,15 @@ export function SelectInput({
   onChange,
   options,
   mono = true,
+  iconRight = "ChevronsUpDown",
 }: {
   value: string;
   onChange?: (v: string) => void;
   options: (string | { value: string; label: string })[];
   mono?: boolean;
+  iconRight?: IconName;
 }) {
+  const IR = Icon[iconRight];
   return (
     <div
       style={{
@@ -32,6 +35,9 @@ export function SelectInput({
         onChange={(e) => onChange?.(e.target.value)}
         style={{
           flex: 1,
+          // Else the longest option sets the width and pushes the icon out of the box.
+          minWidth: 0,
+          textOverflow: "ellipsis",
           fontSize: 14,
           color: "var(--text-primary)",
           background: "transparent",
@@ -51,7 +57,7 @@ export function SelectInput({
           );
         })}
       </select>
-      <Icon.ChevronsUpDown size={14} style={{ color: "var(--text-muted)", pointerEvents: "none" }} />
+      <IR size={14} style={{ color: "var(--text-muted)", pointerEvents: "none", flexShrink: 0 }} />
     </div>
   );
 }

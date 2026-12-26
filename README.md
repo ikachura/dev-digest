@@ -80,6 +80,7 @@ Each package has its own README with deeper diagrams:
 - **View diff** — GitHub-like diff in the browser.
 - **Agents** — two built-in reviewers (General + Security); create/edit your own (model + system prompt).
 - **Run a review** — single-pass analysis returning structured findings (severity + score), with the grounding gate and repo-map context working from the start.
+- **Multi-agent review** (M7) — choose up to 10 agents on the PR page or on the Multi-Agent Review screen and run them in parallel; the results page shows them in columns or tabs, with total time and cost and the places where they agree or disagree. Findings are matched by file, lines, category and title words, with no model call ([`specs/SPEC-08-multi-agent-review.md`](specs/SPEC-08-multi-agent-review.md)).
 - **Smart Diff** (M3) — the Files changed tab groups files by role (core → tests → wiring → docs → boilerplate), shows review findings on their diff lines, and keeps the original GitHub order one click away ([`specs/hw03-smart-diff.md`](specs/hw03-smart-diff.md)). An existing dev DB needs `pnpm db:seed` once for the new demo PR #482 data.
 - **PR intent** (M3) — the Overview tab shows why the PR exists (intent, scope, risk areas, basis/confidence, sources incl. linked issues and plans/specs), derived by one cheap-model call and cached; every review prompt gets it as `## PR intent (derived)`.
 - **Blast radius** (M4) — the Overview tab shows which symbols the PR's files declare, who calls them (`file:line`) and which endpoints and crons depend on them, read from the ready `repo-intel` index without a model call ([`specs/hw04-blast-radius.md`](specs/hw04-blast-radius.md)).
@@ -107,7 +108,7 @@ These are intentionally **not** in the starter — each milestone adds one back:
 | M4 | `devdigest-mcp` server (done: [`mcp/README.md`](mcp/README.md), [`specs/m4-mcp-server.md`](specs/m4-mcp-server.md)) · Blast Radius, reads `repo-intel` (done: [`specs/hw04-blast-radius.md`](specs/hw04-blast-radius.md)) |
 | M5 | Project Context Folder (done: [`specs/SPEC-01-project-context-folder.md`](specs/SPEC-01-project-context-folder.md)) · Onboarding generator (done: [`specs/SPEC-02-onboarding-generator.md`](specs/SPEC-02-onboarding-generator.md)) · PR Brief card (done: [`specs/SPEC-03-pr-brief.md`](specs/SPEC-03-pr-brief.md)) |
 | M6 | Eval pipeline · Secret/Phantom gates · Plan Verifier · Export to CI |
-| M7 | Multi-agent review · Run Trace / Live Log · Persistent memory · per-agent stats (done: the agent Stats tab, [`specs/SPEC-06-agent-performance.md`](specs/SPEC-06-agent-performance.md)) |
+| M7 | Multi-agent review (done: [`specs/SPEC-08-multi-agent-review.md`](specs/SPEC-08-multi-agent-review.md)) · Run Trace / Live Log · Persistent memory · per-agent stats (done: the agent Stats tab, [`specs/SPEC-06-agent-performance.md`](specs/SPEC-06-agent-performance.md)) |
 | M8 | Plugin export/import · Agent performance dashboard (done: [`specs/SPEC-06-agent-performance.md`](specs/SPEC-06-agent-performance.md)) · weekly digest |
 
 ## Prerequisites

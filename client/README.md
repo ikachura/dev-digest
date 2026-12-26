@@ -3,7 +3,7 @@
 The DevDigest UI: import repos, browse pull requests, run and read AI reviews,
 and author agents. App Router + React Server/Client components, data via
 **TanStack Query** hooks over the Fastify API. (This is the starter surface;
-later milestones add the Skills, Memory, Eval, multi-agent, CI, and
+later milestones add the Skills, Memory, Eval, CI, and
 dashboard screens.)
 
 - **Stack:** Next.js 15 (App Router), React 19, TanStack Query, `next-intl`
@@ -43,6 +43,12 @@ flowchart TD
   PR -->|"Overview IntentCard: GET /pulls/:id/intent<br/>POST /pulls/:id/intent/regenerate"| API
   PR -->|"Overview BlastCard: GET /pulls/:id/blast · /pulls/:id/history<br/>Rebuild: GET /repos/:id/index-state · POST /repos/:id/resync"| API
   AGENTS -->|"/agents · /agents/:id"| API
+  MULTI["/repos/:repoId/multi-agent<br/>menu address"] -->|"GET /repos/:id/multi-agent-runs/latest"| API
+  MULTI -->|"no run yet"| CONF["…/multi-agent/configure<br/>PR and agents"]
+  MULTI -->|"latest run"| RUN["…/multi-agent/:runId<br/>columns · tabs"]
+  CONF -->|"GET /agents/run-estimates<br/>POST /pulls/:id/review"| API
+  RUN -->|"GET /multi-agent-runs/:id"| API
+  PR -->|"GET /pulls/:id/multi-agent-runs/latest"| API
   SETTINGS -->|"/settings · /providers"| API
 ```
 
@@ -142,6 +148,16 @@ Both views only read, so they pass `syncPulls={false}` to `AppShell`: the frame 
 `/repos/:id/pulls` there (that route calls GitHub and writes). **Known limit:** the pull-request
 badge in the menu is not refreshed on these two views; it shows the last loaded number, or none
 when the view is opened directly.
+
+**Multi-agent review** (SPEC-08). The GLOBAL menu entry opens `/repos/:repoId/multi-agent`, which
+moves on to the latest run or to `…/multi-agent/configure` (`?pr=<id>&agents=<id,id>` sets the first
+choice). `…/multi-agent/:runId` shows the results as columns or tabs (`?view=tabs&agent=<run id>`),
+with the agreement block below, and reads again every 2 s while an agent runs (`useMultiAgentRun`,
+`src/lib/hooks/multi-agent.ts`). Configure and the PR page's **Run Review** list share the agent
+choice and launch in `src/components/agent-picker`. `FindingCard`, used by the PR page and the
+results, lives in `src/components/findings`. Strings: the `runReview` and `configureRun` blocks of
+`messages/en/prReview.json`, and `runs.json`. Server side:
+[`../server/README.md`](../server/README.md) ("API map", with the grouping rule and known limits).
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated

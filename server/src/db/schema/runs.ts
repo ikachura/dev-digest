@@ -1,4 +1,14 @@
-import { pgTable, uuid, text, integer, jsonb, timestamp, doublePrecision, boolean } from 'drizzle-orm/pg-core';
+import {
+  pgTable,
+  uuid,
+  text,
+  integer,
+  jsonb,
+  timestamp,
+  doublePrecision,
+  boolean,
+  index,
+} from 'drizzle-orm/pg-core';
 // Type-only (erased at runtime), so drizzle-kit never has to resolve the alias.
 import type { RunSkill } from '@devdigest/shared';
 import { workspaces } from './core';
@@ -36,7 +46,11 @@ export const agentRuns = pgTable('agent_runs', {
   blockers: integer('blockers'),
   /** Skills whose text was sent to the model: [] = none, null = no record (older run, or it ended before reading them). */
   skills: jsonb('skills').$type<RunSkill[]>(),
-});
+  /** The launch this run belongs to; null for `agentId`, `all`, CI and older runs. */
+  multiAgentRunId: uuid('multi_agent_run_id').references(() => multiAgentRuns.id, {
+    onDelete: 'set null',
+  }),
+}, (t) => ({ multiAgentRunIdx: index('agent_runs_multi_agent_run_idx').on(t.multiAgentRunId) }));
 
 /** Whole trace of one run as a SINGLE jsonb document. */
 export const runTraces = pgTable('run_traces', {
@@ -55,4 +69,8 @@ export const multiAgentRuns = pgTable('multi_agent_runs', {
     .notNull()
     .references(() => pullRequests.id, { onDelete: 'cascade' }),
   ranAt: timestamp('ran_at', { withTimezone: true }).defaultNow().notNull(),
+  /** When the last agent run ended; null while one is running or when it was not seen (restart). */
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+  /** The reviewed head commit; null when the diff did not come from git. */
+  commitSha: text('commit_sha'),
 });
