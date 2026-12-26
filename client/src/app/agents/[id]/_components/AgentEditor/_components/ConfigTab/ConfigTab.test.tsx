@@ -34,10 +34,12 @@ const AGENT: Agent = {
 
 function setup() {
   const calls: string[] = [];
+  const bodies: unknown[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push(`${init?.method ?? "GET"} ${url}`);
+      if (init?.method === "PUT") bodies.push(JSON.parse(String(init.body)));
       const body = url.endsWith("/models") ? [] : { ok: true };
       return new Response(JSON.stringify(body), { status: 200 });
     }),
@@ -53,7 +55,7 @@ function setup() {
       </NextIntlClientProvider>
     </QueryClientProvider>,
   );
-  return { calls, confirmSpy, onDeleted };
+  return { calls, bodies, confirmSpy, onDeleted };
 }
 const deleteBtn = () => screen.getByRole("button", { name: "Delete" });
 const deletes = (calls: string[]) => calls.filter((c) => c.startsWith("DELETE"));
@@ -85,5 +87,16 @@ describe("ConfigTab delete", () => {
     await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(await screen.findByText("Agent “Security Reviewer” deleted")).toBeInTheDocument();
+  });
+});
+
+describe("ConfigTab save", () => {
+  it("has no CI gate and does not send ci_fail_on, so an old form cannot write it back", async () => {
+    const { bodies } = setup();
+    expect(screen.queryByText("CI gate")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save agent" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toHaveProperty("name", "Security Reviewer");
+    expect(bodies[0]).not.toHaveProperty("ci_fail_on");
   });
 });

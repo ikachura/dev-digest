@@ -210,6 +210,33 @@ describe("StatsTab", () => {
     expect(screen.queryByRole("list", { name: "Findings by category" })).not.toBeInTheDocument();
   });
 
+  it("says that findings of CI runs are missing from the severity and category cards", async () => {
+    const note = "Findings of CI runs are not included.";
+    // Only CI runs: the cards have nothing to draw, but there may be findings.
+    api.stats = stats({
+      intervals: [interval(23, 0, 0, 0)],
+      findings_by_category: [],
+      history: [historyRun(1, { source: "ci", findings_count: 7 })],
+    });
+    renderTab();
+    expect(await screen.findAllByText(note)).toHaveLength(2);
+    expect(screen.queryByText("No findings in this period")).not.toBeInTheDocument();
+    cleanup();
+
+    // Both kinds: the findings of the local runs are still drawn.
+    api.stats = stats({ history: [historyRun(1), historyRun(2, { source: "ci" })] });
+    renderTab();
+    expect(await screen.findAllByText(note)).toHaveLength(2);
+    expect(screen.getAllByTestId("severity-bar")).toHaveLength(3);
+    expect(screen.getByRole("list", { name: "Findings by category" })).toBeInTheDocument();
+    cleanup();
+
+    api.stats = stats();
+    renderTab();
+    await screen.findByRole("group", { name: "Total runs" });
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+  });
+
   it("shows 20 runs at first and 20 more per click, without a further request", async () => {
       api.stats = stats({
       history: [
