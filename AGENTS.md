@@ -95,7 +95,7 @@ Starter template: roadmap milestones M1–M8 add features back (see README.md).
 ## Stack
 Node 22+ · TypeScript 5 (ESM) · Fastify 5 · Drizzle ORM + postgres-js ·
 Postgres 16 + pgvector (Docker) · Next.js 15 / React 19 · TanStack Query ·
-Zod 3 · Vitest 2. pnpm for `server/` + `client/`, npm for `reviewer-core/`, `agent-runner/`,
+Zod 3 · Vitest 2. pnpm for `server/`, `client/` + `evals/`, npm for `reviewer-core/`, `agent-runner/`,
 `mcp/` + `e2e/`.
 
 ## Commands
@@ -111,6 +111,7 @@ Zod 3 · Vitest 2. pnpm for `server/` + `client/`, npm for `reviewer-core/`, `ag
 - `agent-runner/` — the reviewer for GitHub Actions: one bundled script copied into a target repo → agent-runner/AGENTS.md
 - `mcp/` — local stdio MCP server, HTTP client of the API (not started by dev.sh) → mcp/AGENTS.md
 - `e2e/` — deterministic browser flows on seeded data → e2e/AGENTS.md
+- `evals/` — regression evals of our skills, subagents and project instructions → evals/AGENTS.md
 - `docs/agent-prompts/` — reviewer system prompts (human-readable originals)
 - `specs/` — cross-package feature specs; one-package specs go to `<package>/specs/` → specs/README.md
 - `.github/workflows/` — one CI workflow per package, path-filtered
@@ -126,6 +127,11 @@ Zod 3 · Vitest 2. pnpm for `server/` + `client/`, npm for `reviewer-core/`, `ag
 - Before opening a PR (`gh pr create`) the user runs `/pr-self-review` (manual-only skill)
   on all open changes and its blockers get fixed; Claude Code enforces this with a
   PreToolUse hook (`.claude/settings.json`) — if it blocks you, ask the user to run it.
+
+- After a change of a skill, a subagent or this file, measure it: `evals/README.md`. CI runs the evals of what a PR
+  changed (`evals.yml`).
+- A Claude Code hook (`.agents/hooks/pre-push-gate.sh`) runs the unit tests of changed packages before `git push` and
+  blocks it when they fail; fix the cause, do not work around it.
 
 ## Insights loop
 - After the user's prompt and BEFORE answering or starting work, read the `INSIGHTS.md` of every

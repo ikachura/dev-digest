@@ -32,6 +32,7 @@ If a test wouldn't catch a class of regression we care about, we don't write it.
 | reviewer-core | `reviewer-core/` | unit (engine) | vitest | `reviewer-core.yml` | no |
 | agent-runner | `agent-runner/` | unit (hermetic) + bundle build | vitest, ncc | `agent-runner.yml` | no |
 | mcp | `mcp/` | unit + stdio (hermetic) | vitest | `mcp.yml` | no |
+| evals | `evals/` | unit (hermetic) + model evals of skills, agents, instructions | vitest | `evals.yml` | no |
 | e2e web | `e2e/` | browser e2e (deterministic) | agent-browser + `run.ts` | `e2e-web.yml` | yes (stack) |
 
 ## What each suite covers
@@ -114,6 +115,11 @@ strict inputs), the run wait loop with its cost guards, and a stdio test
 that starts the real process with the command from `.mcp.json`. The API is a
 fake (in-process or on loopback): no DB, GitHub, LLM or keys.
 
+**evals** — `pnpm test` is hermetic: the sandbox of a run, results without an answer, code checks with good and bad
+samples, the judge's quotes, versions and series, the 2-of-3 vote, the selection of evals in CI, and the gate before
+`git push` in a temporary repository. The model evals (`*.eval.ts`) are a separate thing: they need the Claude Code
+subscription or an OpenRouter key and never run in `pnpm test`. See `evals/README.md`.
+
 **e2e web** — see `e2e/README.md`. Deterministic agent-browser flows over the
 main journeys (boot → PR list → PR detail; agents) against a real seeded stack.
 No `chat`, no model key.
@@ -126,6 +132,7 @@ cd client        && pnpm test           # + pnpm typecheck
 cd reviewer-core && npm test
 cd agent-runner  && npm test            # + npm run typecheck, npm run build
 cd mcp           && npm test            # + npm run typecheck
+cd evals         && pnpm test           # + pnpm typecheck, pnpm eval:quality
 
 # server — the unit/integration split (see note below)
 cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'   # unit, no Docker
@@ -137,6 +144,11 @@ cd server && pnpm test                                          # both
 npm i -g agent-browser && agent-browser install
 cd e2e && npm install && npm test
 ```
+
+### Gate before git push
+
+An agent in Claude Code cannot push while the unit tests of the packages it changed fail: `.agents/hooks/pre-push-gate.sh`
+runs them (no Docker, no model, at most 120 seconds). Details and an example: `evals/README.md`.
 
 ## Conventions
 

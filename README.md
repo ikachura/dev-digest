@@ -16,6 +16,7 @@ aliases, not published modules):
 | `reviewer-core/` | `@devdigest/reviewer-core`  | Pure review engine: diff → prompt → LLM → findings    | —    |
 | `e2e/`           | `@devdigest/e2e`            | Deterministic browser e2e (agent-browser)             | —    |
 | `agent-runner/`  | `@devdigest/agent-runner`   | Reviewer for GitHub Actions, bundled into one script  | —    |
+| `evals/`         | `@devdigest/evals`          | Regression evals of our skills, subagents and instructions | —    |
 | `mcp/`           | `@devdigest/mcp`            | Local stdio MCP server, HTTP client of the API        | —    |
 | `server/src/vendor/shared` | `@devdigest/shared` | Zod contracts shared across every package             | —    |
 
@@ -182,6 +183,7 @@ path filter — full strategy in **[`TESTING.md`](TESTING.md)**.
 | reviewer-core (engine) | `reviewer-core.yml` | no |
 | agent-runner (GitHub Actions reviewer) | `agent-runner.yml` | no |
 | mcp (MCP server) | `mcp.yml` | no |
+| evals (skills, agents, instructions) | `evals.yml` | no |
 | web e2e (agent-browser, real stack) | `e2e-web.yml` | yes |
 
 Server tests split by filename: `*.it.test.ts` are DB-backed (testcontainers
