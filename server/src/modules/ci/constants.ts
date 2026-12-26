@@ -1,4 +1,3 @@
-import { CI_WORKFLOW_MAX_BYTES } from '@devdigest/shared';
 
 /** Export to CI (SPEC-09): names shared by the export, the workflow and the reading of results. */
 
@@ -25,7 +24,6 @@ export const artifactName = (attempt: number | string): string => `devdigest-res
 /** Run from the root of the DevDigest checkout. */
 export const BUILD_COMMAND = 'cd agent-runner && npm run build';
 
-export const MAX_WORKFLOW_BYTES = CI_WORKFLOW_MAX_BYTES;
 export const WORKFLOW_CHECK_TIMEOUT_MS = 10_000;
 /** For the artifact's zip and for the result inside it. */
 export const MAX_RESULT_BYTES = 64 * 1024;

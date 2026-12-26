@@ -405,9 +405,13 @@ describe("ExportWizard: installing", () => {
     const bytes = [0x50, 0x4b, 0, 255, 128, 10];
     succeed({ status: "zip", zip: { name: "devdigest-ci.zip", base64: btoa(String.fromCharCode(...bytes)) } });
     const blobs: Blob[] = [];
+    // A subclass, so the real URL stays as it is for the next tests.
     vi.stubGlobal(
       "URL",
-      Object.assign(URL, { createObjectURL: (b: Blob) => (blobs.push(b), "blob:zip"), revokeObjectURL: () => {} }),
+      class extends URL {
+        static override createObjectURL = (b: Blob) => (blobs.push(b), "blob:zip");
+        static override revokeObjectURL = () => {};
+      },
     );
     const names: string[] = [];
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
