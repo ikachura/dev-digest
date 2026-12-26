@@ -11,7 +11,8 @@
           {
             "type": "command",
             "command": "h=\"$CLAUDE_PROJECT_DIR/.agents/hooks/pre-push-gate.sh\"; if [ -x \"$h\" ]; then exec \"$h\"; fi; i=$(cat); case \"$i\" in *git*push*|*push*git*) echo \"pre-push-gate.sh is missing: the push is blocked\" >&2; exit 2;; esac",
-            "timeout": 150
+            "timeout": 150,
+            "onFailure": "block"
           }
         ]
       }

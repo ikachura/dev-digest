@@ -18,18 +18,22 @@ describe("classify", () => {
     "git push", "git push origin HEAD", "git push --dry-run", "git push origin v1", "git -C ../other push", "git -c user.name=x push",
     "/usr/bin/git push", "GIT_SSH=x git push", "cd server && git push", "git add .\ngit commit -m x\ngit push", "git push && gh pr create --fill",
     "git commit -m 'x' ; git push", "if true; then git push; fi", "echo $(git push)", "echo `git push`", "command git push", "env A=1 git push",
-    "git subtree push --prefix x origin y", "git lfs push origin main", "(git push)", "git \\\n  push", 'git "push"', "git push <<< y",
+    "git subtree push --prefix x origin y", "git lfs push origin main", "(git push)", "git \\\n  push", 'git "push"', "git commit -m $'fix: a' && git push # don't wait", 'git commit -m $"x" && git push', "git push <<< y",
   ])("push: %j", (c) => expect(classify(c)).toBe("push"));
 
   it.each([
     "git stash push -m x", 'git commit -m "do not git push yet"', "git log --grep='git push'", "echo 'git push'", "grep -rn 'git push' docs",
     "git commit -F - <<'EOF'\nfix: run tests before git push\nEOF", 'gh pr create --body "blocked git push"', "git status # then git push",
     "git commit -m \"$(cat <<'EOF'\nadd a gate before git push\nEOF\n)\"", "git branch push", "git checkout push",
+    "git commit -m \"$(cat <<'EOF'\nfix: don't run git push twice :) 1)\nEOF\n)\"",
+    "git stash push -m wip && git rebase origin/main && git stash pop", "git stash push; git bisect start",
+    "git commit -m $'fix: don\\'t git push'",
   ])("only text: %j", (c) => expect(classify(c)).toBe("text"));
 
   it.each([
     "bash -c 'git push'", 'eval "git push"', "echo origin | xargs git push", "ssh host git push", "X=push; git $X", "$GIT push",
     "git -c alias.p=push p", "git publish push", "sh <<EOF\ngit push\nEOF", "git push 'unclosed", "find . -exec git push \\;", "node -e 'run(`git push`)'",
+    'echo "git push" | sh', "cat <<'EOF' | bash\ngit push\nEOF", "cat > /tmp/p.sh <<'EOF'\ngit push\nEOF\nbash /tmp/p.sh",
     "git submodule foreach 'git push'", "git rebase --exec 'git push' main",
   ])("unsure or push: %j", (c) => expect(["unsure", "push"]).toContain(classify(c)));
 });
@@ -65,6 +69,13 @@ describe("the fast filter (.sh)", () => {
     ["two command fields", '{"command":"ls","tool_input":{"command":"git push"}}'],
   ])("starts the gate for %s", (_n, input) => expect(filter(input).started).toBe(true));
 
+  it("is fast on a long command", () => {
+    const long = hookInput(`cat <<X\n${'a "quoted" git word\n'.repeat(10_000)}X\npushed`);
+    const started = Date.now();
+    expect(filter(long)).toEqual({ started: false, code: 0 });
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
   it("blocks when the gate crashes", () => {
     const dir = mkdtempSync(join(tmpdir(), "hook-"));
     copyFileSync(SH, join(dir, "pre-push-gate.sh"));
@@ -78,6 +89,7 @@ describe("the fast filter (.sh)", () => {
     const hooks = settings.hooks.PreToolUse.flatMap((h: { hooks: { command: string; timeout?: number }[] }) => h.hooks);
     const own = hooks.find((h: { command: string }) => h.command.includes("pre-push-gate.sh"));
     expect(own.timeout).toBeGreaterThan(120);
+    expect(own.onFailure).toBe("block"); // a hook that times out would otherwise let the push go
     const run = (input: string) =>
       spawnSync("bash", ["-c", own.command], { input, env: { CLAUDE_PROJECT_DIR: "/none", PATH: "/usr/bin:/bin" } }).status;
     expect([run(hookInput("git push")), run(hookInput("npm run push")), run(hookInput("ls"))]).toEqual([2, 0, 0]);
@@ -157,6 +169,14 @@ describe("gate", () => {
     const r = await ask("git push", { limitMs: 700 });
     expect(r).toMatchObject({ allow: false, message: expect.stringMatching(/did not finish in time/) });
     expect(Date.now() - started).toBeLessThan(5000);
+  });
+
+  it("does not wait for a process that left the group", async () => {
+    file("server/a.ts", "2");
+    vitest("server", 'import { spawn } from "node:child_process"; spawn("sleep", ["6"], { detached: true, stdio: "inherit" }); setInterval(() => {}, 1000);');
+    const started = Date.now();
+    expect((await ask("git push", { limitMs: 700 })).allow).toBe(false);
+    expect(Date.now() - started).toBeLessThan(4000);
   });
 
   it("blocks when a package has no vitest", async () => {

@@ -4,19 +4,19 @@
 # This part only decides whether to start them: a command without both words `git` and `push` leaves
 # here at once, without Node, git or tests. Exit 2 = block; stderr is shown to the agent.
 input="$(cat)"
+case "$input" in *git*push*|*push*git*) ;; *) exit 0 ;; esac # most calls end here, at any length
 
 # The text of tool_input.command. No match, or more than one, is a doubt: then the whole input counts.
+# (No ${x//a/b} and ${x#*a} here: on long text they take minutes in the bash of macOS.)
 field='"command"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)"'
 text="$input"
-if [[ $input =~ $field ]]; then
-  found="${BASH_REMATCH[1]}"
-  rest="${input#*"${BASH_REMATCH[0]}"}"
-  [[ $rest =~ $field ]] || text="$found"
+if [ "$(printf '%s' "$input" | grep -Eo '"command"[[:space:]]*:' | wc -l)" -eq 1 ] && [[ $input =~ $field ]]; then
+  text="${BASH_REMATCH[1]}"
 fi
 # JSON escapes of white space would glue words together: \npush is not a word.
-text="${text//\\n/ }"; text="${text//\\t/ }"; text="${text//\\r/ }"
+text=" $(printf '%s' "$text" | sed 's/\\[ntr]/ /g') "
 edge='[^[:alnum:]_]'
-[[ " $text " =~ ${edge}git${edge} && " $text " =~ ${edge}push${edge} ]] || exit 0
+[[ $text =~ ${edge}git${edge} && $text =~ ${edge}push${edge} ]] || exit 0
 
 dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Pick a real node binary (nvm lazy-load shims don't work in non-interactive shells).

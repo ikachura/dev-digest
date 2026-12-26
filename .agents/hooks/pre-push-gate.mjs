@@ -20,6 +20,14 @@ export const PACKAGES = {
 // --- Is it a push? ----------------------------------------------------------------
 
 const SEPARATORS = new Set([';', '&', '|', '\n', '(', ')']);
+const HEREDOC = /^<<-?[ \t]*(['"]?)([\w.-]+)\1/;
+
+/** The text from here to the closing mark of a heredoc, as [all of it, only the body]. */
+function heredocBody(text, mark) {
+  const m = new RegExp(`^([^]*?)^[ \\t]*${mark.replace(/[.-]/g, '\\$&')}[ \\t]*$`, 'm').exec(text);
+  if (!m) throw new Error('unclosed heredoc');
+  return m;
+}
 
 /**
  * Split a shell command into simple commands: lists of words { text, dynamic }. `dynamic` = the shell
@@ -47,16 +55,26 @@ export function parseShell(source) {
     if (words.length) commands.push(words);
     words = [];
   };
-  /** Text up to the bracket that closes an already opened "$(". */
+  /** Text up to the bracket that closes an already opened "$(". Heredoc bodies and comments are only text. */
   const nested = () => {
     let depth = 1;
     let quote = '';
+    const marks = [];
     const start = i;
     for (; i < source.length; i++) {
       const c = source[i];
       if (c === '\\' && quote !== "'") i++;
       else if (quote) quote = c === quote ? '' : quote;
-      else if (c === "'" || c === '"') quote = c;
+      else if (c === '\n' && marks.length) {
+        for (const mark of marks.splice(0)) i += heredocBody(source.slice(i + 1), mark)[0].length;
+      } else if (source.startsWith('<<', i) && source[i + 2] !== '<') {
+        const m = HEREDOC.exec(source.slice(i));
+        if (!m) throw new Error('unreadable heredoc');
+        marks.push(m[2]);
+        i += m[0].length - 1;
+      } else if (c === '#' && /\s/.test(source[i - 1] ?? ' ')) {
+        while (i + 1 < source.length && source[i + 1] !== '\n') i++;
+      } else if (c === "'" || c === '"') quote = c;
       else if (c === '(') depth++;
       else if (c === ')' && --depth === 0) return source.slice(start, i++);
     }
@@ -102,7 +120,13 @@ export function parseShell(source) {
         else add(source[i++]);
       }
       i++;
-    } else if (c === '$' || c === '`') substitution();
+    } else if (source.startsWith("$'", i)) {
+      const m = /^\$'((?:[^'\\]|\\[^])*)'/.exec(source.slice(i));
+      if (!m) throw new Error("unclosed $'");
+      add(m[1]);
+      i += m[0].length;
+    } else if (source.startsWith('$"', i)) i++;
+    else if (c === '$' || c === '`') substitution();
     else if (c === '#' && !word) {
       const end = source.indexOf('\n', i);
       i = end === -1 ? source.length : end;
@@ -111,15 +135,14 @@ export function parseShell(source) {
       i += 3;
     } else if (source.startsWith('<<', i)) {
       endWord();
-      const m = /^<<-?[ \t]*(['"]?)([\w.-]+)\1/.exec(source.slice(i));
+      const m = HEREDOC.exec(source.slice(i));
       if (!m) throw new Error('unreadable heredoc');
       heredocs.push({ mark: m[2], owner: words });
       i += m[0].length;
     } else if (c === '\n' && heredocs.length) {
       i++;
       for (const { mark, owner } of heredocs.splice(0)) {
-        const body = new RegExp(`^([^]*?)^[ \\t]*${mark.replace(/[.-]/g, '\\$&')}[ \\t]*$`, 'm').exec(source.slice(i));
-        if (!body) throw new Error('unclosed heredoc');
+        const body = heredocBody(source.slice(i), mark);
         owner.push({ text: body[1], dynamic: false }); // the body is an argument of its command
         i += body[0].length;
       }
@@ -155,6 +178,8 @@ const PREFIX = new Set(['command', 'builtin', 'exec', 'env', 'time', 'nohup', 's
 const TEXT_PROGRAMS = new Set(['echo', 'printf', 'grep', 'rg', 'cat', 'ls', 'cd', 'head', 'tail', 'wc', 'test', '[', 'jq', 'gh', 'tee', 'mkdir', 'touch', 'cp', 'mv', 'rm', 'diff', 'sort', 'uniq', 'export', 'true', 'false', 'for', 'read']);
 /** Git commands that never push and do not start other commands. */
 const GIT_TEXT = new Set(['add', 'am', 'apply', 'archive', 'blame', 'branch', 'cat-file', 'check-ignore', 'checkout', 'cherry-pick', 'clean', 'clone', 'commit', 'config', 'describe', 'diff', 'fetch', 'for-each-ref', 'gc', 'grep', 'help', 'init', 'log', 'ls-files', 'ls-remote', 'ls-tree', 'merge', 'merge-base', 'mv', 'notes', 'pull', 'reflog', 'remote', 'reset', 'restore', 'rev-list', 'rev-parse', 'revert', 'rm', 'shortlog', 'show', 'show-ref', 'stash', 'status', 'switch', 'symbolic-ref', 'tag', 'update-index', 'version', 'worktree']);
+/** Other commands of git itself: no alias, but some start a command that is in their own words. */
+const GIT_OTHER = new Set(['bisect', 'bundle', 'commit-graph', 'difftool', 'fast-export', 'fast-import', 'filter-branch', 'format-patch', 'fsck', 'hash-object', 'interpret-trailers', 'maintenance', 'mergetool', 'name-rev', 'prune', 'range-diff', 'read-tree', 'rebase', 'repack', 'rerere', 'sparse-checkout', 'submodule', 'update-ref', 'var', 'verify-commit', 'whatchanged', 'write-tree']);
 const GIT_OPTIONS_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--super-prefix', '--config-env']);
 
 /** One simple command: "push", "text" or "unsure". */
@@ -179,13 +204,21 @@ function judge(words) {
   if (sub.dynamic) return 'unsure';
   if (sub.text === 'push' || sub.text === 'send-pack') return 'push';
   if (sub.text === 'subtree' || sub.text === 'lfs') return rest.some((w) => w.text === 'push') ? 'push' : 'text';
-  return GIT_TEXT.has(sub.text) ? 'text' : 'unsure';
+  if (GIT_TEXT.has(sub.text)) return 'text';
+  return GIT_OTHER.has(sub.text) && !rest.some((w) => w.dynamic || has(w.text, 'push')) ? 'text' : 'unsure';
 }
+
+/** A shell can run text that another command prints or writes: `echo "…" | sh`. */
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish', 'eval', 'source', '.']);
+const startsShell = (words) => words.some((w) => SHELLS.has(w.text.split('/').at(-1) || w.text));
 
 export function classify(command) {
   try {
-    const verdicts = parseShell(command).map(judge);
-    return verdicts.includes('push') ? 'push' : verdicts.includes('unsure') ? 'unsure' : 'text';
+    const commands = parseShell(command);
+    const verdicts = commands.map(judge);
+    if (verdicts.includes('push')) return 'push';
+    const viaShell = commands.some(startsShell) && has(command, 'git') && has(command, 'push');
+    return viaShell || verdicts.includes('unsure') ? 'unsure' : 'text';
   } catch {
     return 'unsure';
   }
@@ -247,6 +280,12 @@ function testPackage(root, name, env, deadline, running) {
     const timer = setTimeout(() => {
       timedOut = true;
       kill();
+      // Do not wait for "close": a process that left the group could hold the pipes open.
+      child.stdout.destroy();
+      child.stderr.destroy();
+      child.unref();
+      running.delete(kill);
+      done(`${name}: the tests did not finish in time`);
     }, Math.max(0, deadline - Date.now()));
     const collect = (d) => (out = (out + d).slice(-200_000));
     child.stdout.on('data', collect);
@@ -255,8 +294,7 @@ function testPackage(root, name, env, deadline, running) {
     child.on('close', (code) => {
       clearTimeout(timer);
       running.delete(kill);
-      if (timedOut) done(`${name}: the tests did not finish in time`);
-      else done(code === 0 ? null : `${name}: tests fail\n${lastLines(out)}`);
+      if (!timedOut) done(code === 0 ? null : `${name}: tests fail\n${lastLines(out)}`);
     });
   });
 }
