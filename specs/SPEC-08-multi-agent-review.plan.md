@@ -392,6 +392,8 @@ itenv() { ( export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock" TESTCO
 3. Mark up to 30 pairs by hand as same or different problem. Include every pair linked only by the title and pairs between 20% and 40%.
 4. Write the counts and typical wrong pairs into this plan; with few pairs, say that the limit is still untested. If the result is clearly bad, the main session decides before wave 2 whether the rule goes to `spec-creator` (D18). Otherwise the work goes on.
 
+**Result, 2026-12-26:** 200 saved findings gave 145 different pairs on the same lines: 103 linked, 42 not. Every pair at 40% or more is the same problem. Read by eye, about 5 linked pairs are wrong, for example "per-blog database queries" with "missing formula injection protection" at 33%, and two pairs joined only by the category. The missed ones are mostly the same problem under different categories in other words ("visitorKey" against "visitor key"). The limit of 30% stays.
+
 **Reviews start after wave 2** (U4, U5, U6): `architecture-reviewer` with `model: opus` (new module, new queries) and the bug review → fixes → live check → `plan-verifier` → U7. Ask the bug review to look at the end-run transaction, cancelling, and the refresh between the pages. No `test-writer-*` units.
 
 **Commits and merge:** never commit `simple-git.ts`. Merge order as in the spec; B makes its migration only after A is merged. The dev database `devdigest` needs migration 0018 once the main checkout is updated; without it the run history of a PR fails there.

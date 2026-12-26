@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
 import { NAV, SHORTCUTS } from "./nav";
 import { Sidebar } from "./shell";
+import { activeKeyFor } from "../../components/app-shell/helpers";
 import shell from "../../../messages/en/shell.json";
 
 afterEach(cleanup);
@@ -12,7 +13,7 @@ describe("sidebar nav", () => {
     expect(NAV.map((g) => [g.section, g.items.map((i) => i.key)])).toEqual([
       ["WORKSPACE", ["pulls", "onboarding-tour", "context"]],
       ["SKILLS LAB", ["skills", "agents", "conventions"]],
-      ["GLOBAL", ["agent-performance"]],
+      ["GLOBAL", ["multi-agent", "agent-performance"]],
     ]);
     expect(NAV[0]!.items[1]).toMatchObject({ label: "Onboarding Tour", href: "/repos/:repoId/onboarding" }); // SPEC-02 AC-1
     expect(NAV[0]!.items[2]).toMatchObject({ label: "Project Context", href: "/repos/:repoId/context", icon: "Folder" });
@@ -35,4 +36,13 @@ describe("sidebar nav", () => {
       "/agent-performance",
     );
   });
+
+  it.each(["/repos/r1/multi-agent/m1", "/repos/r1/multi-agent/configure"])(
+    "SPEC-08 AC-14: Multi-Agent Review under GLOBAL is the active item on %s",
+    (pathname) => {
+      const item = NAV[2]!.items[0]!;
+      expect(item).toMatchObject({ label: shell.nav["multi-agent"], href: "/repos/:repoId/multi-agent", icon: "Users" });
+      expect(activeKeyFor(pathname)).toBe(item.key);
+    },
+  );
 });

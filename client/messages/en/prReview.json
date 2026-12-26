@@ -52,10 +52,18 @@
     "noMatchBody": "Adjust the filters above, or run a review to generate findings."
   },
   "runReview": {
-    "runAll": "Run all enabled agents",
-    "configureAgents": "Configure agents…",
-    "running": "Running…",
     "runReview": "Run Review",
+    "pickAgents": "Pick agents to run",
+    "clear": "Clear",
+    "disabled": "disabled",
+    "runSelected": "Run multi-agent review ({count})",
+    "limit": "At most {max} agents can run at once. Uncheck some.",
+    "launchFailed": "Couldn’t start the review: {message}",
+    "configureAgents": "Configure agents…",
+    "noAgents": "No agents yet — create one",
+    "agentsError": "Couldn’t load the agents.",
+    "retry": "Retry",
+    "latestRun": "Latest multi-agent run",
     "mergedWarning": "Already merged — review is informational",
     "mergedTooltip": "This PR is already merged; running a review won’t affect the merged code."
   },

@@ -1,40 +1,38 @@
 "use client";
 
-import React, { useCallback } from "react";
+import React from "react";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { Icon, Avatar, Badge, Button, Tabs } from "@devdigest/ui";
 import { RunReviewDropdown } from "../RunReviewDropdown";
-import { s } from "./styles";
+import { useLatestMultiAgentRun } from "@/lib/hooks/multi-agent";
 import type { PrDetail } from "@/lib/types";
+import { s } from "./styles";
 
 interface PrDetailHeaderProps {
   pr: PrDetail;
   prId: string | null;
+  repoId: string;
   tab: string;
   findingsCount: number;
   /** github.com PR URL; null when the repo's full_name isn't known yet. */
   githubUrl?: string | null;
   onSetTab: (tab: string) => void;
-  onRunStart: () => void;
-  onRunsStarted: () => void;
 }
 
 export function PrDetailHeader({
   pr,
   prId,
+  repoId,
   tab,
   findingsCount,
   githubUrl,
   onSetTab,
-  onRunStart,
-  onRunsStarted,
 }: PrDetailHeaderProps) {
-  const handleRunStart = useCallback(() => {
-    onRunStart();
-  }, [onRunStart]);
-
-  const handleRunsStarted = useCallback(() => {
-    onRunsStarted();
-  }, [onRunsStarted]);
+  const t = useTranslations("prReview.runReview");
+  const latest = useLatestMultiAgentRun({ prId });
+  const latestRunId = latest.isError ? null : latest.data?.id;
+  const merged = pr.status === "merged" || pr.status === "closed";
 
   const statusColor =
     pr.status === "merged"
@@ -75,6 +73,12 @@ export function PrDetailHeader({
             <Badge dot bg="transparent" color={statusColor}>
               {pr.status}
             </Badge>
+            {latestRunId && (
+              <Link href={`/repos/${repoId}/multi-agent/${latestRunId}`} style={s.latestRun}>
+                <Icon.Users size={13} />
+                {t("latestRun")}
+              </Link>
+            )}
           </div>
         </div>
         <div style={s.actions}>
@@ -91,15 +95,16 @@ export function PrDetailHeader({
           </Button>
           {prId && (
             <RunReviewDropdown
+              // The choice of agents belongs to this PR.
+              key={prId}
               prId={prId}
-              warnMerged={pr.status === "merged" || pr.status === "closed"}
-              onRunStart={handleRunStart}
-              onRunsStarted={handleRunsStarted}
+              repoId={repoId}
+              warnMerged={merged}
             />
           )}
         </div>
       </div>
-      {(pr.status === "merged" || pr.status === "closed") && (
+      {merged && (
         <div style={s.staleBanner}>
           <Icon.AlertTriangle size={13} style={{ color: "var(--warn)", flexShrink: 0 }} />
           <span>
