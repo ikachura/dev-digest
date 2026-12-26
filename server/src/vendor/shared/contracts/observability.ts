@@ -1,14 +1,17 @@
 import { z } from 'zod';
 import { Severity } from './findings.js';
+import { FindingRecord } from './review-api.js';
 
 /**
  * A5 — Observability / Multi-agent contracts (L07).
  *
  * These are NEW contracts (A5 owns this file; the barrel re-exports it). They
  * sit alongside A2's `review-api.ts`:
- *   - MultiAgentRun        the response of POST /pulls/:id/multi-agent-run
- *   - AgentColumn          one agent's column in the multi-agent view
- *   - Conflict / ConflictTake  where agents disagree on the same file:line
+ *   - MultiAgentRun        the response of GET /multi-agent-runs/:id
+ *   - AgentColumn          one agent run in it
+ *   - FindingGroup / FindingGroupTake  what each agent said about one place
+ *   - LatestMultiAgentRun  the id of the most recently started one
+ *   - AgentRunEstimate     expected time and cost of an agent
  *   - RunSkill             a skill used in a run (agent_runs.skills)
  *   - AgentRunMetrics      the numbers both statistics answers share, with
  *                          MetricsPeriod / MetricsInterval / MetricsRun
@@ -22,71 +25,86 @@ import { Severity } from './findings.js';
 // Multi-Agent Review
 // ---------------------------------------------------------------------------
 
-/** A finding as surfaced in a multi-agent column (subset of FindingRecord). */
-export const AgentColumnFinding = z.object({
-  id: z.string(),
-  severity: Severity,
-  category: z.string(),
-  title: z.string(),
-  file: z.string(),
-  start_line: z.number().int(),
-  kind: z.string().nullish(),
-});
-export type AgentColumnFinding = z.infer<typeof AgentColumnFinding>;
-
-/** One agent's result column in the multi-agent review. */
+/** One agent run of a multi-agent run. Score, summary and findings only for `done`. */
 export const AgentColumn = z.object({
   run_id: z.string(),
-  agent_id: z.string(),
-  agent_name: z.string(),
-  provider: z.string().nullable(),
-  model: z.string().nullable(),
-  status: z.enum(['done', 'failed', 'running']),
-  verdict: z.string().nullable(),
+  /** Null when the agent was deleted, as is its name. */
+  agent_id: z.string().nullable(),
+  agent_name: z.string().nullable(),
+  status: z.enum(['running', 'done', 'failed', 'cancelled']),
+  error: z.string().nullable(),
   score: z.number().int().nullable(),
   summary: z.string().nullable(),
   duration_ms: z.number().int().nullable(),
+  /** Null means unknown; 0 is a known cost. */
   cost_usd: z.number().nullable(),
-  findings: z.array(AgentColumnFinding),
+  cost_estimated: z.boolean(),
+  findings: z.array(FindingRecord),
 });
 export type AgentColumn = z.infer<typeof AgentColumn>;
 
-/** One agent's stance on a contended file:line. */
-export const ConflictTake = z.object({
-  agent_id: z.string(),
-  persona: z.string(),
-  /** Severity if the agent flagged it, or 'ignored' when it did not. */
-  verdict: z.union([Severity, z.literal('ignored')]),
-  note: z.string(),
+/** What one finished agent said about a group; severity null = did not flag it. */
+export const FindingGroupTake = z.object({
+  run_id: z.string(),
+  /** The highest severity of its findings in the group. */
+  severity: Severity.nullable(),
+  /** Ids of findings in the column of the same run. */
+  finding_ids: z.array(z.string()),
 });
-export type ConflictTake = z.infer<typeof ConflictTake>;
+export type FindingGroupTake = z.infer<typeof FindingGroupTake>;
 
-/**
- * A conflict = a file:line that at least one agent flagged and at least one
- * other agent (that also reviewed) did NOT, OR where agents assigned divergent
- * severities. Computed from persisted findings; not stored.
- */
-export const Conflict = z.object({
+/** Findings of the finished agents about one place. Computed, not stored. */
+export const FindingGroup = z.object({
   file: z.string(),
-  line: z.number().int(),
+  start_line: z.number().int(),
+  end_line: z.number().int(),
+  /** Title and severity of the most severe finding. */
   title: z.string(),
-  takes: z.array(ConflictTake),
+  severity: Severity,
+  /** A finished agent did not flag it, or the highest severities differ. */
+  is_conflict: z.boolean(),
+  takes: z.array(FindingGroupTake),
 });
-export type Conflict = z.infer<typeof Conflict>;
+export type FindingGroup = z.infer<typeof FindingGroup>;
 
-/** Response of POST /pulls/:id/multi-agent-run and GET /pulls/:id/multi-agent. */
+/** Response of GET /multi-agent-runs/:id. */
 export const MultiAgentRun = z.object({
   id: z.string(),
+  repo_id: z.string(),
   pr_id: z.string(),
-  pr_number: z.number().int().nullish(),
+  pr_number: z.number().int(),
+  pr_title: z.string(),
   ran_at: z.string(),
-  agent_count: z.number().int(),
-  total_duration_ms: z.number().int(),
-  total_cost_usd: z.number().nullable(),
   columns: z.array(AgentColumn),
-  conflicts: z.array(Conflict),
+  /** Empty until all agents have ended. */
+  groups: z.array(FindingGroup),
+  /** Launch to the end of the last agent; null when it was not saved. */
+  total_duration_ms: z.number().int().nullable(),
+  /** Sum of the known costs; null when none is known. */
+  total_cost_usd: z.number().nullable(),
+  total_cost_estimated: z.boolean(),
+  /** Ended runs without a known cost. */
+  runs_without_cost: z.number().int(),
+  /** The reviewed commit; null when the diff did not come from git. */
+  commit_sha: z.string().nullable(),
+  /** The PR's saved head is not `commit_sha`; false when that is unknown. */
+  pr_changed: z.boolean(),
 });
 export type MultiAgentRun = z.infer<typeof MultiAgentRun>;
+
+/** The most recently started multi-agent run of a repository or a PR. */
+export const LatestMultiAgentRun = z.object({ id: z.string().nullable() });
+export type LatestMultiAgentRun = z.infer<typeof LatestMultiAgentRun>;
+
+/** Averages of the last finished local runs of an agent (GET /agents/run-estimates). */
+export const AgentRunEstimate = z.object({
+  agent_id: z.string(),
+  avg_duration_ms: z.number().nullable(),
+  avg_cost_usd: z.number().nullable(),
+  /** True when any cost in the average is an estimate. */
+  cost_estimated: z.boolean(),
+});
+export type AgentRunEstimate = z.infer<typeof AgentRunEstimate>;
 
 // ---------------------------------------------------------------------------
 // Run metrics, shared by GET /agents/:id/stats and GET /agents/performance

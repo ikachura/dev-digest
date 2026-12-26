@@ -267,9 +267,12 @@ export const IndexStatus = z.object({
 export type IndexStatus = z.infer<typeof IndexStatus>;
 
 // ---- Run request (review trigger; owned by A2, contract lives here) ----
+// Exactly one of the three. `agentIds` has no min/max here: the server answers
+// an empty or too long list with 400 `invalid_run_request`, not 422.
 export const RunRequest = z.object({
   agentId: z.string().uuid().optional(),
   all: z.boolean().optional(),
+  agentIds: z.array(z.string().uuid()).optional(),
 });
 export type RunRequest = z.infer<typeof RunRequest>;
 

@@ -8,6 +8,7 @@ import type { ReviewRepository, PullRow } from './repository.js';
  * Load the unified diff for a PR. Prefers a real `git diff base...head`; falls
  * back to assembling a synthetic unified diff from the persisted pr_files
  * patches (so the reviewer works even before a clone completes / in tests).
+ * `commit` is the reviewed head, or null for the stored patches: they may be from another commit.
  */
 export async function loadDiff(
   container: Container,
@@ -15,18 +16,18 @@ export async function loadDiff(
   workspaceId: string,
   pull: PullRow,
   repoRow: typeof schema.repos.$inferSelect,
-): Promise<UnifiedDiff> {
+): Promise<{ diff: UnifiedDiff; commit: string | null }> {
   try {
     const diff = await container.git.diff(
       { owner: repoRow.owner, name: repoRow.name },
       pull.base,
       pull.headSha,
     );
-    if (diff.files.length > 0) return diff;
+    if (diff.files.length > 0) return { diff, commit: pull.headSha };
   } catch {
     /* fall through to pr_files reconstruction */
   }
-  return diffFromPrFiles(repo, pull.id);
+  return { diff: await diffFromPrFiles(repo, pull.id), commit: null };
 }
 
 /** Reconstruct a UnifiedDiff from persisted pr_files patches. */

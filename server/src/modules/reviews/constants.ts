@@ -10,3 +10,9 @@
  * model's context.
  */
 export const REVIEW_STRATEGY = 'single-pass' as const;
+
+/** Different agents in one `agentIds` launch. */
+export const MAX_AGENTS = 10;
+
+/** Agents of one launch that run at the same time, whatever its form. */
+export const MAX_PARALLEL_AGENTS = 10;

@@ -2,12 +2,30 @@
  * Pure helpers for the review service (side-effect free; operate purely on
  * their arguments — no DB / network / `this`).
  */
-import type { Finding } from '@devdigest/shared';
+import type { Finding, RunRequest } from '@devdigest/shared';
+import { AppError } from '../../platform/errors.js';
+import { MAX_AGENTS } from './constants.js';
 import type { FindingRow, PullRow, ReviewRow } from './repository.js';
 
 // reduceReviews + sliceDiff live in @devdigest/reviewer-core (pure engine logic
 // shared with the CI runner); re-exported here for backward-compatible imports.
 export { reduceReviews, sliceDiff } from '@devdigest/reviewer-core';
+
+/**
+ * The different agents of an `agentIds` request, in the order given; undefined for
+ * the other two forms. Lower case, because one UUID can be spelled in both.
+ */
+export function requestedAgentIds(request: RunRequest): string[] | undefined {
+  if (request.agentIds === undefined) return undefined;
+  if (request.agentId !== undefined || request.all !== undefined) {
+    throw new AppError('invalid_run_request', 'Send agentIds without agentId or all', 400);
+  }
+  const ids = [...new Set(request.agentIds.map((id) => id.toLowerCase()))];
+  if (ids.length === 0 || ids.length > MAX_AGENTS) {
+    throw new AppError('invalid_run_request', `agentIds needs 1 to ${MAX_AGENTS} different agents`, 400);
+  }
+  return ids;
+}
 
 export interface ReviewDtoFinding extends Finding {
   review_id: string;

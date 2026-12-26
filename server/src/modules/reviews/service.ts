@@ -1,5 +1,11 @@
 import type { Container } from '../../platform/container.js';
-import type { FindingActionKind, RunEventKind, RunTrace } from '@devdigest/shared';
+import type {
+  FindingActionKind,
+  ReviewRunTarget,
+  RunEventKind,
+  RunRequest,
+  RunTrace,
+} from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import type { AgentRow } from '../../db/rows.js';
 import { ReviewRepository } from './repository.js';
@@ -9,7 +15,7 @@ import { ProjectContextService } from '../project-context/service.js';
 import { type ReviewDto, type ReviewDtoFinding } from './helpers.js';
 import { ReviewRunExecutor, type Logger } from './run-executor.js';
 import { actOnFinding as actOnFindingImpl } from './findings.js';
-import { reviewToDto } from './helpers.js';
+import { requestedAgentIds, reviewToDto } from './helpers.js';
 
 // Re-export DTO types + converters for backward-compatible imports from
 // './service.js' (these previously lived here; logic now in ./helpers.ts).
@@ -47,23 +53,25 @@ export class ReviewService {
   }
 
   // ===========================================================================
-  // Run a review for one or all enabled agents on a PR.
+  // Run a review for one, several or all enabled agents on a PR.
   // ===========================================================================
 
   /**
-   * Resolve which agents to run. `all` → all enabled agents; else a single agent.
+   * Resolve which agents to run: the chosen ones (also disabled), a single agent,
+   * or all enabled ones. Rejects a wrong request before anything is created.
    */
-  async resolveTargets(
-    workspaceId: string,
-    opts: { agentId?: string; all?: boolean },
-  ): Promise<AgentRow[]> {
-    if (opts.all) return this.agents.listEnabled(workspaceId);
-    if (opts.agentId) {
-      const agent = await this.agents.getById(workspaceId, opts.agentId);
-      if (!agent) throw new NotFoundError('Agent not found');
-      return [agent];
-    }
-    throw new AppError('invalid_run_request', 'Provide agentId or all:true', 400);
+  async resolveTargets(workspaceId: string, request: RunRequest): Promise<AgentRow[]> {
+    const agentIds = requestedAgentIds(request);
+    if (agentIds) return Promise.all(agentIds.map((id) => this.requireAgent(workspaceId, id)));
+    if (request.all) return this.agents.listEnabled(workspaceId);
+    if (request.agentId) return [await this.requireAgent(workspaceId, request.agentId)];
+    throw new AppError('invalid_run_request', 'Provide agentId, agentIds or all:true', 400);
+  }
+
+  private async requireAgent(workspaceId: string, agentId: string): Promise<AgentRow> {
+    const agent = await this.agents.getById(workspaceId, agentId);
+    if (!agent) throw new NotFoundError('Agent not found');
+    return agent;
   }
 
   /** Delete a whole review run (one agent's pass) + its findings (cascade). */
@@ -133,14 +141,16 @@ export class ReviewService {
    * Run a review for each target agent. Each agent gets its own runId
    * (= agent_runs.id) created up-front so the SSE route can be subscribed
    * before/while the run progresses. A partial failure in one agent does not
-   * abort the others.
+   * abort the others. With `asMultiAgentRun` the runs get a common parent, whose
+   * id is in the answer; otherwise the answer has no such field.
    */
   async runReview(
     workspaceId: string,
     prId: string,
     targets: AgentRow[],
     logger?: Logger,
-  ): Promise<{ runs: { run_id: string; agent_id: string; agent_name: string }[]; reviews: ReviewDto[] }> {
+    opts: { asMultiAgentRun?: boolean } = {},
+  ): Promise<{ runs: ReviewRunTarget[]; reviews: ReviewDto[]; multi_agent_run_id?: string }> {
     const pull = await this.repo.getPull(workspaceId, prId);
     if (!pull) throw new NotFoundError('Pull request not found');
     const repo = await this.repo.getRepo(workspaceId, pull.repoId);
@@ -149,25 +159,36 @@ export class ReviewService {
     // Create the agent_run rows up front so a runId is available IMMEDIATELY —
     // the client persists these in global state and subscribes to the SSE
     // stream. The actual (slow) review runs in the background below.
-    const runs: { run_id: string; agent_id: string; agent_name: string }[] = [];
     const jobs: { agent: AgentRow; runId: string }[] = [];
-    for (const agent of targets) {
-      const runId = await this.repo.createAgentRun({
-        workspaceId,
-        agentId: agent.id,
-        prId,
-        provider: agent.provider,
-        model: agent.model,
-      });
-      runs.push({ run_id: runId, agent_id: agent.id, agent_name: agent.name });
-      jobs.push({ agent, runId });
-      this.container.runBus.begin(runId);
+    let multiAgentRunId: string | undefined;
+    if (opts.asMultiAgentRun) {
+      const created = await this.repo.createMultiAgentRun({ workspaceId, prId, agents: targets });
+      multiAgentRunId = created.id;
+      targets.forEach((agent, i) => jobs.push({ agent, runId: created.runIds[i]! }));
+      for (const { runId } of jobs) this.container.runBus.begin(runId);
+    } else {
+      for (const agent of targets) {
+        const runId = await this.repo.createAgentRun({
+          workspaceId,
+          agentId: agent.id,
+          prId,
+          provider: agent.provider,
+          model: agent.model,
+        });
+        jobs.push({ agent, runId });
+        this.container.runBus.begin(runId);
+      }
     }
+    const runs = jobs.map(({ agent, runId }) => ({
+      run_id: runId,
+      agent_id: agent.id,
+      agent_name: agent.name,
+    }));
 
     // Fire-and-forget: the HTTP response returns now with the runIds; reviews
     // are persisted as each agent finishes and the client refetches on SSE done.
     void this.executor
-      .executeRuns(workspaceId, pull, repo, jobs, logger)
+      .executeRuns(workspaceId, pull, repo, jobs, logger, multiAgentRunId)
       .catch((err) => {
         logger?.error({ prId, err: (err as Error).message }, 'review: background execution crashed');
       })
@@ -179,7 +200,11 @@ export class ReviewService {
         }
       });
 
-    return { runs, reviews: [] };
+    return {
+      runs,
+      reviews: [],
+      ...(multiAgentRunId ? { multi_agent_run_id: multiAgentRunId } : {}),
+    };
   }
 
   private publish(runId: string, kind: RunEventKind, msg: string, data?: unknown) {
