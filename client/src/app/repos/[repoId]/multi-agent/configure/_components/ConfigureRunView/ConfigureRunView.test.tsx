@@ -84,6 +84,8 @@ describe("Configure run page", () => {
       "#1 · Title 1",
     ]);
     expect(screen.getByText("Pick a pull request first")).toBeInTheDocument();
+    // The step numbers are decoration.
+    for (const number of ["1", "2"]) expect(screen.getByText(number)).toHaveAttribute("aria-hidden", "true");
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(runButton(2)).toBeDisabled();
 

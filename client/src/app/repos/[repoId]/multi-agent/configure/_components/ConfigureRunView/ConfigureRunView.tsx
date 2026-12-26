@@ -72,10 +72,10 @@ export function ConfigureRunView() {
           </div>
         )}
 
-        <div style={s.step}>
+        <Step number={1}>
           {options.length === 0 ? (
             <>
-              <h2 style={s.stepTitle}>{t("pullRequest")}</h2>
+              <h2 style={s.stepTitle()}>{t("pullRequest")}</h2>
               <p style={s.text}>
                 {t("noPrs")} ·{" "}
                 <Link href={`/repos/${repoId}/pulls`} style={s.link}>
@@ -85,9 +85,10 @@ export function ConfigureRunView() {
             </>
           ) : (
             <label style={s.field}>
-              <span style={s.stepTitle}>{t("pullRequest")}</span>
+              <span style={s.stepTitle()}>{t("pullRequest")}</span>
               <SelectInput
                 mono={false}
+                iconRight="ChevronDown"
                 value={pr?.id ?? ""}
                 onChange={setPrId}
                 options={[
@@ -97,11 +98,11 @@ export function ConfigureRunView() {
               />
             </label>
           )}
-        </div>
+        </Step>
 
-        <div style={s.step}>
+        <Step number={2} waiting={!pr}>
           <div style={s.stepHead}>
-            <h2 style={s.stepTitle}>{t("agents")}</h2>
+            <h2 style={s.stepTitle(!pr)}>{t("agents")}</h2>
             {pr && agents.data.length > 0 && (
               <button type="button" style={s.selectAll} onClick={choice.selectAll}>
                 {t("selectAll")}
@@ -127,7 +128,7 @@ export function ConfigureRunView() {
               <EmptyState icon="GitPullRequest" title={t("pickFirstTitle")} body={t("pickFirstBody")} />
             </div>
           )}
-        </div>
+        </Step>
 
         {merged && (
           <div style={s.warning}>
@@ -166,5 +167,17 @@ export function ConfigureRunView() {
         </div>
       )}
     </AppShell>
+  );
+}
+
+/** One numbered step. The number is decoration: the title names the step. */
+function Step({ number, waiting = false, children }: { number: number; waiting?: boolean; children: React.ReactNode }) {
+  return (
+    <div style={s.step}>
+      <span aria-hidden="true" className="tnum" style={s.stepNumber(waiting)}>
+        {number}
+      </span>
+      <div style={s.stepBody}>{children}</div>
+    </div>
   );
 }

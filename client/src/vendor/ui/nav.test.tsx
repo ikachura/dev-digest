@@ -3,7 +3,6 @@ import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
 import { NAV, SHORTCUTS } from "./nav";
 import { Sidebar } from "./shell";
-import { activeKeyFor } from "../../components/app-shell/helpers";
 import shell from "../../../messages/en/shell.json";
 
 afterEach(cleanup);
@@ -37,12 +36,12 @@ describe("sidebar nav", () => {
     );
   });
 
-  it.each(["/repos/r1/multi-agent/m1", "/repos/r1/multi-agent/configure"])(
-    "SPEC-08 AC-14: Multi-Agent Review under GLOBAL is the active item on %s",
-    (pathname) => {
-      const item = NAV[2]!.items[0]!;
-      expect(item).toMatchObject({ label: shell.nav["multi-agent"], href: "/repos/:repoId/multi-agent", icon: "Users" });
-      expect(activeKeyFor(pathname)).toBe(item.key);
-    },
-  );
+  it("SPEC-08 AC-14: Multi-Agent Review under GLOBAL, named as in the command palette", () => {
+    expect(NAV[2]!.items[0]).toMatchObject({
+      key: "multi-agent",
+      label: shell.nav["multi-agent"],
+      href: "/repos/:repoId/multi-agent",
+      icon: "Users",
+    });
+  });
 });

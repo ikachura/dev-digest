@@ -226,6 +226,41 @@ describe("PR page: multi-agent review (SPEC-08 AC-13, AC-17)", () => {
   });
 });
 
+describe("PR page: agents that end (SPEC-08 AC-13)", () => {
+  it("refreshes the data of the PR when one of two agents ends, whatever tab is open", async () => {
+    vi.stubGlobal("EventSource", class {
+      addEventListener() {}
+      close() {}
+    });
+    const active = (...ids: string[]) => json(ids.map((run_id) => ({ run_id, agent_id: run_id, agent_name: run_id, ran_at: null })));
+    answers["/pulls/pr1/runs/active"] = () => active("r1", "r2");
+    renderPage(); // Overview
+    await screen.findByText("Description of the author.");
+    await waitFor(() => expect(qc.getQueryData(["pr-active-runs", "pr1"])).toHaveLength(2));
+    await waitFor(() => expect(qc.isFetching()).toBe(0));
+
+    const derived = ["/pulls/pr1/reviews", "/pulls/pr1/runs", "/pulls/pr1/intent", "/repos/repo1/pulls"];
+    qc.setQueryData(["smart-diff", "pr1"], { groups: [] }); // left from an earlier look at Files changed
+    calls = [];
+    answers["/pulls/pr1/runs/active"] = () => active("r2");
+    answers["/pulls/pr1/reviews"] = () => json([review("v1", "comment", "Fast Agent")]);
+    const poll = () => act(() => qc.refetchQueries({ queryKey: ["pr-active-runs", "pr1"] }));
+    await poll();
+    await waitFor(() => expect(calls).toEqual(expect.arrayContaining(derived)));
+    expect(qc.getQueryState(["smart-diff", "pr1"])?.isInvalidated).toBe(true);
+
+    // The other one still runs, and the finished one is already there.
+    fireEvent.click(tab(/^Agent runs/));
+    expect((await screen.findAllByText("Fast Agent"))[0]).toBeInTheDocument();
+    expect(screen.getByText("Review in progress…")).toBeInTheDocument();
+
+    await waitFor(() => expect(qc.isFetching()).toBe(0));
+    calls = [];
+    await poll();
+    expect(calls).toEqual(["/pulls/pr1/runs/active"]); // nobody ended: nothing else is read
+  });
+});
+
 describe("PR page: the stored files follow the stored head (SPEC-03 AC-8, AC-32)", () => {
   const count = (path: string) => calls.filter((c) => c === path).length;
   const detailReads = () => count("/pulls/pr1");

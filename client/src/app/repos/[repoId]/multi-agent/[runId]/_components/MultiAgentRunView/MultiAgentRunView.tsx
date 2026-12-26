@@ -12,9 +12,10 @@ import type { MultiAgentRun } from "@devdigest/shared";
 import { AppShell } from "@/components/app-shell";
 import { RunTraceDrawer } from "@/components/run-trace";
 import { useMultiAgentRun } from "@/lib/hooks/multi-agent";
+import { useRefreshOnAgentEnd } from "@/lib/hooks/useRefreshOnAgentEnd";
 import { useActiveRepo } from "@/lib/repo-context";
 import type { View } from "../../constants";
-import { isMissingRun } from "../../helpers";
+import { isMissingRun, runningCount } from "../../helpers";
 import { shared } from "../../styles";
 import { useColumnLabels } from "../../useColumnLabels";
 import { AgentColumns } from "../AgentColumns";
@@ -22,13 +23,12 @@ import { AgentTabs } from "../AgentTabs";
 import { DisagreeBlock } from "../DisagreeBlock";
 import { RunHeader } from "../RunHeader";
 import { s } from "./styles";
-import { useRefreshOnAgentEnd } from "./useRefreshOnAgentEnd";
 
 export function MultiAgentRunView() {
   const t = useTranslations("runs.page");
   const { repoId, runId } = useParams<{ repoId: string; runId: string }>();
   const { data, error, isError, refetch } = useMultiAgentRun(runId);
-  useRefreshOnAgentEnd(data);
+  useRefreshOnAgentEnd(data?.pr_id, data ? runningCount(data.columns) : 0);
   // Before `data`: the last answer stays in the cache after the run was deleted.
   const missing = isMissingRun(error) || (!!data && data.repo_id !== repoId);
   const run = missing ? undefined : data;
