@@ -146,9 +146,17 @@ export function commentAboveEveryExpect(file: string): boolean {
 
 // --- Rule 7: an LLM answer is checked by structure --------------------------------
 
-const isAny = (e: ts.Expression) => {
+/** A pattern about the form (`/^\S.*\S$/`), not about words. */
+const isFormPattern = (e?: ts.Expression): boolean => {
+  const r = e && resolve(e);
+  return !!r && ts.isRegularExpressionLiteral(r) && !/\p{L}{2,}/u.test(r.text.replace(/\\./g, "").replace(/\/\w*$/, ""));
+};
+
+/** `expect.any(String)`, or a text pattern about the form. */
+const isAny = (e: ts.Expression): boolean => {
   const r = resolve(e);
-  return ts.isCallExpression(r) && callee(r) === "expect.any";
+  if (!ts.isCallExpression(r)) return false;
+  return callee(r) === "expect.any" || (callee(r) === "expect.stringMatching" && isFormPattern(r.arguments[0]));
 };
 
 /** Every one of `fields` that is checked is checked by its type, and at least one is. */
@@ -185,7 +193,7 @@ export const structuralLlmAnswer =
       if (ts.isTypeOfExpression(subject)) {
         if (isField(unwrap(subject.expression))) structural++;
       } else if (isField(subject)) {
-        if (matcher === "toBeTypeOf" || (arg && isAny(arg))) structural++;
+        if (matcher === "toBeTypeOf" || (arg && isAny(arg)) || (matcher === "toMatch" && isFormPattern(arg))) structural++;
         else if (/^(toBe|toEqual|toStrictEqual|toContain|toMatch)$/.test(matcher)) exact++;
       } else if (arg && /^(toEqual|toStrictEqual|toMatchObject|toHaveProperty)$/.test(matcher)) {
         checkObject(arg);

@@ -75,6 +75,7 @@ const samples: Sample[] = [
       "expect(r.title).toEqual(expect.any(String));",
       "const shape = { title: expect.any(String) };\nexpect(r).toEqual(shape);",
       'const fake = { title: "x" };\nexpect(r.summary).toBeTypeOf("string");',
+      "const TRIMMED = /^\\S(.*\\S)?$/s;\nexpect(r).toMatchObject({ title: expect.stringMatching(TRIMMED) }); expect(r.summary).toMatch(TRIMMED);",
     ],
     [
       'expect(r.title).toBe("Fix the bug");',
@@ -83,6 +84,8 @@ const samples: Sample[] = [
       "expect(r).toMatchObject({ generatedAt: expect.any(Date) });",
       'const fake = { title: "x" };\nexpect(r).toMatchObject(fake);',
       "expect(r).toBeDefined();",
+      "expect(r).toMatchObject({ title: expect.stringMatching(/^Fix/), summary: expect.any(String) });",
+      "expect(r.title).toMatch(/Fix the bug/i);",
     ],
   ],
   [
