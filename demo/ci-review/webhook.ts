@@ -16,7 +16,7 @@ export function startWebhook(db: Pool) {
       return;
     }
 
-    const { rows } = await db.query(`SELECT * FROM payments WHERE customer = '${customer}'`);
+    const { rows } = await db.query('SELECT id, amount FROM payments WHERE customer = $1', [customer]);
     res.end(JSON.stringify(rows));
   }).listen(8080);
 }
