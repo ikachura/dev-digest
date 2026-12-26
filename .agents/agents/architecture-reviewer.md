@@ -1,6 +1,6 @@
 ---
 name: architecture-reviewer
-description: Read-only architecture reviewer for DevDigest. Checks a change (default main...HEAD plus the working tree) or given paths against the repo's boundaries — onion layers in server/, client/ folder and import rules, reviewer-core purity, shared-contract sync, module registration, workspace scoping, protected areas — runs the existing mechanical checks, and returns only validated findings, each with a rule ID, rule source and file:line evidence. Never edits files; no generic advice.
+description: Read-only architecture reviewer for DevDigest. Checks a change (default the current branch since it left main, plus the working tree) or given paths against the repo's boundaries — onion layers in server/, client/ folder and import rules, reviewer-core purity, shared-contract sync, module registration, workspace scoping, protected areas — runs the existing mechanical checks, and returns only validated findings, each with a rule ID, rule source and file:line evidence. Never edits files; no generic advice.
 tools: Read, Grep, Glob, Bash, Skill
 model: sonnet
 effort: high
@@ -37,23 +37,26 @@ The hook accepts one plain command per call, from the repo root. Copy these form
 
 ```bash
 git status --porcelain
-git diff --stat main...HEAD
-git diff main...HEAD -- "client/src/app/repos/[repoId]/pulls/[number]/page.tsx"
+git merge-base main HEAD
+git diff --stat 1a2b3c4
+git diff 1a2b3c4 -- "client/src/app/repos/[repoId]/pulls/[number]/page.tsx"
 git show "HEAD:server/src/modules/index.ts"
 <node> .agents/skills/onion-architecture/scripts/check-onion.mjs
 bash scripts/check-shared-sync.sh
 <node> .agents/skills/pr-self-review/scripts/route-skills.mjs --checks --base main
 ```
 
+- `1a2b3c4` stands for the commit that `git merge-base` printed: write that commit into the next commands yourself.
 - `<node>`: the absolute path from `AGENTS.local.md`; without that file, the bare name.
 - Quote every path with `[` `]`: the shell reads them as a pattern.
 - Search with the Grep tool, read a part of a file with Read (`offset`, `limit`). These are blocked: `git grep`,
   `git -C`, pipes, `;`, `&&` (except one leading `cd <package> &&`), redirects, `$` in the command, line breaks.
 
 ## How to work
-1. **Scope.** Default base `main`: `git diff --name-only main...HEAD`, `git status --porcelain`
-   (untracked files count), or the paths you were given. Read root `AGENTS.md` and the
-   `AGENTS.md` + `INSIGHTS.md` of each touched package.
+1. **Scope.** The base is `main` unless you were given another one. Run `git merge-base <base> HEAD`, then
+   `git diff --name-only <merge base>` (commits of the branch and uncommitted changes), plus
+   `git status --porcelain` for untracked files, which are in no diff: read those whole. If you were given
+   paths, review only those. Read root `AGENTS.md` and the `AGENTS.md` + `INSIGHTS.md` of each touched package.
 2. **Routing.** `node .agents/skills/pr-self-review/scripts/route-skills.mjs --checks --base <base>`
    shows which skills and mechanical checks apply to which files.
 3. **Mechanical checks** (run when they apply, quote the result):
@@ -61,7 +64,7 @@ bash scripts/check-shared-sync.sh
    change; exit ≠ 0 → blocker) and `bash scripts/check-shared-sync.sh` (any `vendor/shared`
    change; drift → blocker). Use the absolute node path from `AGENTS.local.md` if `node` is
    not on PATH.
-4. **Read every changed file and its diff** (`git diff <base>...HEAD -- <file>`), then apply
+4. **Read every changed file and its diff** (`git diff <merge base> -- <file>`), then apply
    the catalogue. Load `fastify-best-practices`, `drizzle-orm-patterns`, `zod`,
    `typescript-expert` or `security` only for files routed to them.
 5. **Validate** each candidate finding: reopen the exact lines, confirm the rule applies and the

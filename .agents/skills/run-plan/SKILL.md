@@ -46,7 +46,8 @@ A unit that cannot be done as planned is not improvised: a change of *how* goes 
 Follow "After the code" in root `AGENTS.md`, in its order, with its fix loop. Before `plan-verifier`, collect
 for it: the commands run with their results, the live check notes, the reviewer report and the "Red → green
 evidence" of the test writers and implementers (proof that each new test can fail). Name the items that
-are `CI only`.
+are `CI only`, and the docs units: they are due only after its `PASS`, so it lists them as `NOT DUE (docs)`,
+and you check their `done when` yourself once the docs are written.
 
 ## 4. Commits
 Only if the user allowed commits for this run; otherwise ask at each stage. Never push.

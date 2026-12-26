@@ -39,9 +39,11 @@ code does what the plan and the spec say. You are not a code reviewer and not an
 ## Scope — verify the plan, cheaply
 - Verify plan items only. Architecture rules (onion layers, client folders, imports) are
   not plan items unless the plan names them; do not re-review them.
-- Read diffs, not whole files: `git diff <base> -- <path>` (plus `git diff -- <path>` for
-  the working tree) and grep give you `file:line` evidence. Open a whole file only when the
-  hunk does not settle the item.
+- Read diffs, not whole files: `git diff <merge base> -- <path>` (it includes the working tree) and grep
+  give you `file:line` evidence. New files that are not committed are in no diff: find them with
+  `git status --porcelain` and read them. The merge base is the commit that `git merge-base <base> HEAD`
+  prints: with the base itself, later commits on it would look like changes of this work. Open a whole
+  file only when the hunk does not settle the item.
 - Depth by priority: `AC-n` of a `SPEC-NN` spec and `R<n>` have no priority and all count as P1.
   P1 criteria, every `done when` and every Decision get code or test
   evidence; P2/P3 criteria and Design details (a strings key, a column, a Zod field) may be
@@ -71,8 +73,9 @@ The hook accepts one plain command per call, from the repo root. Copy these form
 
 ```bash
 git status --porcelain
-git diff --stat main...HEAD
-git diff main...HEAD -- "client/src/app/repos/[repoId]/pulls/[number]/page.tsx"
+git merge-base main HEAD
+git diff --stat 1a2b3c4
+git diff 1a2b3c4 -- "client/src/app/repos/[repoId]/pulls/[number]/page.tsx"
 git show "HEAD:server/src/modules/index.ts"
 <node> .agents/skills/onion-architecture/scripts/check-onion.mjs
 bash scripts/check-shared-sync.sh
@@ -82,6 +85,7 @@ cd client && PATH=<node bin>:$PATH pnpm_config_verify_deps_before_run=false <pnp
 cd mcp && PATH=<node bin>:$PATH <npm> test
 ```
 
+- `1a2b3c4` stands for the commit that `git merge-base` printed: write that commit into the next commands yourself.
 - `<node>`, `<node bin>`, `<pnpm>`, `<npm>`: the absolute paths from `AGENTS.local.md`; without that file, the bare names.
 - Quote every path with `[` `]`: the shell reads them as a pattern.
 - Search with the Grep tool, read a part of a file with Read (`offset`, `limit`). These are blocked: `git grep`,
@@ -114,8 +118,12 @@ cd mcp && PATH=<node bin>:$PATH <npm> test
      Non-goal or an `R<n>` is accepted only when the user agreed to it: the approved spec already
      says so (for `R<n>`, the plan quotes the user's words). A reason in the plan is not enough;
    - `NOT VERIFIABLE` — cannot be proven here and no live check result was given; say why and give
-     the command or the exact live check (steps → expected result).
-4. **Backward check**: `git diff --name-only <base>...HEAD` + `git status --porcelain` → files
+     the command or the exact live check (steps → expected result);
+   - `NOT DUE (docs)` — an item of a docs unit (`agent: doc-writer`, or `main` in `single-thread`; only
+     documentation, planned after verification), or a criterion that only such a unit covers. The docs are
+     written after your `PASS`, so it does not hold back `PASS`. If the docs are already written, verify the
+     item like any other.
+4. **Backward check**: `git diff --name-only <merge base>` + `git status --porcelain` → files
    changed that no unit `owns` → "Unplanned changes" (scope creep or a missing unit).
 5. **Final checks**: attach the plan's Test plan results — cited from the caller's fresh
    results when the tree is unchanged, otherwise run once (typecheck/test per touched
@@ -125,8 +133,8 @@ cd mcp && PATH=<node bin>:$PATH <npm> test
 Reply in the language of the request; paths, identifiers and quotes stay as they are.
 
 ### Verdict
-- `PASS` — every P1 criterion and every done-when item is `MET`, `DEVIATED` as allowed above, or
-  `NOT VERIFIABLE (CI only)`. List the `CI only` items next to the verdict.
+- `PASS` — every P1 criterion and every done-when item is `MET`, `DEVIATED` as allowed above,
+  `NOT VERIFIABLE (CI only)` or `NOT DUE (docs)`. List the `CI only` and `NOT DUE (docs)` items next to the verdict.
 - `NEEDS LIVE CHECK` — nothing failed, but some of them are `NOT VERIFIABLE` for another reason. The caller does the checks
   listed under "Not verifiable" and sends you the results. It is not a PASS.
 - `FAIL` — anything else.
