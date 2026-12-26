@@ -1,0 +1,42 @@
+diff --git a/server/src/modules/checkout/domain/checkout.ts b/server/src/modules/checkout/domain/checkout.ts
+index 1111111..2222222 100644
+--- a/server/src/modules/checkout/domain/checkout.ts
++++ b/server/src/modules/checkout/domain/checkout.ts
+@@ -1,8 +1,9 @@
++import type { FastifyReply } from 'fastify';
+ export interface CheckoutOrder {
+   id: string;
+   total: number;
+ }
+ 
+-export function priceOrder(order: CheckoutOrder): number {
++export function priceOrder(order: CheckoutOrder, reply?: FastifyReply): number {
+   return order.total;
+ }
+diff --git a/server/src/modules/checkout/service.ts b/server/src/modules/checkout/service.ts
+index 3333333..4444444 100644
+--- a/server/src/modules/checkout/service.ts
++++ b/server/src/modules/checkout/service.ts
+@@ -1,16 +1,20 @@
+ import type { Container } from '../../platform/container.js';
+ import { priceOrder } from './domain/checkout.js';
+ import { CheckoutRepository } from './repository.js';
++import { AgentsRepository } from '../agents/repository.js';
+ 
+ export class CheckoutService {
+   private repo: CheckoutRepository;
++  private agents: AgentsRepository;
+ 
+   constructor(container: Container) {
+     this.repo = new CheckoutRepository(container.db);
++    this.agents = new AgentsRepository(container.db);
+   }
+ 
+   async checkout(workspaceId: string, order: { id: string; total: number }) {
+     const price = priceOrder(order);
++    const agents = await this.agents.list(workspaceId);
+     await this.repo.save(workspaceId, order.id, price);
+-    return { price };
++    return { price, reviewers: agents.length };
+   }
+ }

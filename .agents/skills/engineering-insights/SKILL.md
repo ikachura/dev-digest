@@ -3,6 +3,10 @@ name: engineering-insights
 description: Records non-obvious engineering insights into the INSIGHTS.md of the module where the work happened. Use when a fix needed more than one attempt, a library or tool behaved unexpectedly, an approach turned out to be a dead end, a decision was made for a specific reason, or when wrapping up a task or session.
 ---
 
+# Engineering insights
+
+## Steps
+
 1. Pick the file by the paths you touched: `client/` → `client/INSIGHTS.md`;
    `server/src/modules/repo-intel/` → its `INSIGHTS.md`; other `server/` → `server/INSIGHTS.md`;
    `reviewer-core/` → `reviewer-core/INSIGHTS.md`; `e2e/` → `e2e/INSIGHTS.md`;
