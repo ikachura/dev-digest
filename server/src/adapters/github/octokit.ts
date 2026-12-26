@@ -12,11 +12,24 @@ import type {
   OpenPrPayload,
   CommitFilesPayload,
   IssueMeta,
+  RunArtifact,
+  WorkflowRun,
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
 import { fetchMergedPulls } from './merged-pulls.js';
+import {
+  actionsSecretStatus,
+  downloadArtifact,
+  getPullRefs,
+  getRepository,
+  listRunArtifacts,
+  listWorkflowRuns,
+} from './actions.js';
 
 const TIMEOUT = 30_000;
+/** A commit uploads a 1.6 MB file, and Octokit sends writes one per second. */
+const COMMIT_TIMEOUT = 120_000;
+const SECRET_TIMEOUT = 10_000;
 /** getFileContent refuses files above this size (bytes). */
 export const MAX_FILE_CONTENT_BYTES = 256 * 1024;
 
@@ -24,6 +37,14 @@ function mapStatus(state: string, merged: boolean | undefined): PrStatus {
   if (merged) return 'merged';
   if (state === 'closed') return 'closed';
   return 'open';
+}
+
+/**
+ * One deadline for all requests of `fn`. Octokit retries 5xx by itself; the signal
+ * keeps a request it delayed past the deadline from being sent.
+ */
+function withDeadline<T>(ms: number, fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  return withTimeout(fn(AbortSignal.timeout(ms)), ms);
 }
 
 /**
@@ -280,72 +301,61 @@ export class OctokitGitHubClient implements GitHubClient {
   async commitFiles(
     repo: RepoRef,
     payload: CommitFilesPayload,
-  ): Promise<{ branch: string }> {
-    return withRetry(() =>
-      withTimeout(
-        (async () => {
-          const owner = repo.owner;
-          const name = repo.name;
-          const g = this.octokit.rest.git;
+  ): Promise<{ branch: string; changed: boolean }> {
+    const { branch, base } = payload;
+    if (branch === base) {
+      throw new Error(`Refusing to commit directly to the base branch "${base}"`);
+    }
+    return withDeadline(COMMIT_TIMEOUT, async (signal) => {
+      const g = this.octokit.rest.git;
+      const target = { owner: repo.owner, repo: repo.name, request: { signal } };
 
-          // Parent commit: the target branch if it already exists, else the base.
-          let parentSha: string;
-          let branchExists = false;
-          try {
-            const ref = await g.getRef({ owner, repo: name, ref: `heads/${payload.branch}` });
-            parentSha = ref.data.object.sha;
-            branchExists = true;
-          } catch {
-            const baseRef = await g.getRef({ owner, repo: name, ref: `heads/${payload.base}` });
-            parentSha = baseRef.data.object.sha;
-          }
+      const headOf = async (name: string) =>
+        (await g.getRef({ ...target, ref: `heads/${name}` })).data.object.sha;
+      const treeOf = async (sha: string) =>
+        (await g.getCommit({ ...target, commit_sha: sha })).data.tree.sha;
 
-          // New tree layered on the parent's tree (so unrelated files are kept).
-          const parentCommit = await g.getCommit({ owner, repo: name, commit_sha: parentSha });
-          const tree = await g.createTree({
-            owner,
-            repo: name,
-            base_tree: parentCommit.data.tree.sha,
-            tree: payload.files.map((f) => ({
-              path: f.path,
-              mode: '100644',
-              type: 'blob',
-              content: f.contents,
-            })),
-          });
+      const baseSha = await headOf(base);
+      const branchSha = await headOf(branch).catch((err: { status?: number }) => {
+        if (err.status === 404) return null; // any other error is not "no branch"
+        throw err;
+      });
 
-          const commit = await g.createCommit({
-            owner,
-            repo: name,
-            message: payload.message,
-            tree: tree.data.sha,
-            parents: [parentSha],
-          });
+      // Blobs are uploaded once and used by id in both trees.
+      const entries: { path: string; mode: '100644'; type: 'blob'; sha: string }[] = [];
+      for (const f of payload.files) {
+        const blob = await g.createBlob({ ...target, content: f.contents, encoding: 'utf-8' });
+        entries.push({ path: f.path, mode: '100644', type: 'blob', sha: blob.data.sha });
+      }
+      // Layered on the parent's tree, so unrelated files are kept.
+      const treeOnTopOf = async (parentTree: string) =>
+        (await g.createTree({ ...target, base_tree: parentTree, tree: entries })).data.sha;
 
-          if (branchExists) {
-            await g.updateRef({
-              owner,
-              repo: name,
-              ref: `heads/${payload.branch}`,
-              sha: commit.data.sha,
-              force: true,
-            });
-          } else {
-            await g.createRef({
-              owner,
-              repo: name,
-              ref: `refs/heads/${payload.branch}`,
-              sha: commit.data.sha,
-            });
-          }
-          return { branch: payload.branch };
-        })(),
-        TIMEOUT,
-      ),
-    );
+      const baseTree = await treeOf(baseSha);
+      const treeOnBase = await treeOnTopOf(baseTree);
+      if (treeOnBase === baseTree) return { branch, changed: false };
+
+      const onTopOfBranch = !payload.start_from_base && branchSha !== null;
+      const parent = onTopOfBranch ? branchSha : baseSha;
+      const tree = onTopOfBranch ? await treeOnTopOf(await treeOf(parent)) : treeOnBase;
+      const commit = await g.createCommit({
+        ...target,
+        message: payload.message,
+        tree,
+        parents: [parent],
+      });
+
+      const sha = commit.data.sha;
+      if (branchSha === null) {
+        await g.createRef({ ...target, ref: `refs/heads/${branch}`, sha });
+      } else {
+        await g.updateRef({ ...target, ref: `heads/${branch}`, sha, force: !onTopOfBranch });
+      }
+      return { branch, changed: true };
+    });
   }
 
-  async findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string } | null> {
+  async findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string; base: string } | null> {
     return withRetry(() =>
       withTimeout(
         (async () => {
@@ -357,11 +367,48 @@ export class OctokitGitHubClient implements GitHubClient {
             per_page: 1,
           });
           const pr = res.data[0];
-          return pr ? { url: pr.html_url } : null;
+          return pr ? { url: pr.html_url, base: pr.base.ref } : null;
         })(),
         TIMEOUT,
       ),
     );
+  }
+
+  async getRepository(repo: RepoRef): Promise<{ id: number; default_branch: string }> {
+    return withDeadline(TIMEOUT, (signal) => getRepository(this.octokit, repo, signal));
+  }
+
+  async actionsSecretStatus(
+    repo: RepoRef,
+    name: string,
+  ): Promise<'ready' | 'not_set' | 'cant_check'> {
+    return withDeadline(SECRET_TIMEOUT, (signal) =>
+      actionsSecretStatus(this.octokit, repo, name, signal),
+    ).catch(() => 'cant_check');
+  }
+
+  async listWorkflowRuns(
+    repo: RepoRef,
+    opts: { workflow: string; createdAfter: Date; limit: number },
+  ): Promise<WorkflowRun[]> {
+    return withDeadline(TIMEOUT, (signal) => listWorkflowRuns(this.octokit, repo, opts, signal));
+  }
+
+  async listRunArtifacts(repo: RepoRef, runId: number): Promise<RunArtifact[]> {
+    return withDeadline(TIMEOUT, (signal) => listRunArtifacts(this.octokit, repo, runId, signal));
+  }
+
+  async downloadArtifact(repo: RepoRef, artifactId: number, maxBytes: number): Promise<Uint8Array> {
+    return withDeadline(TIMEOUT, (signal) =>
+      downloadArtifact(this.octokit, repo, artifactId, maxBytes, signal),
+    );
+  }
+
+  async getPullRefs(
+    repo: RepoRef,
+    n: number,
+  ): Promise<{ base_repo_id: number; head_ref: string } | null> {
+    return withDeadline(TIMEOUT, (signal) => getPullRefs(this.octokit, repo, n, signal));
   }
 
   async getIssue(repo: RepoRef, n: number): Promise<IssueMeta> {

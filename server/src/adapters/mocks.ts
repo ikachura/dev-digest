@@ -32,7 +32,10 @@ import type {
   AuthWorkspace,
   SecretsProvider,
   SecretKey,
+  RunArtifact,
+  WorkflowRun,
 } from '@devdigest/shared';
+import { ArtifactTooLargeError } from '@devdigest/shared';
 import { parseUnifiedDiff } from './git/diff-parser.js';
 
 /**
@@ -120,6 +123,9 @@ export class MockEmbedder implements Embedder {
 }
 
 // ---------- Mock GitHub ----------
+/** What a mocked method returns: a value, an Error to throw, or a function of its arguments. */
+export type MockAnswer<A extends unknown[], T> = T | Error | ((...args: A) => T | Error | Promise<T>);
+
 export interface MockGitHubOptions {
   pulls?: PrMeta[];
   detail?: Partial<PrDetail>;
@@ -130,6 +136,20 @@ export interface MockGitHubOptions {
   mergedPulls?: MergedPulls | Error;
   /** Files served by getFileContent (path → content); a missing path returns null. */
   files?: Record<string, string>;
+  openPr?: MockAnswer<[RepoRef, OpenPrPayload], { url: string }>;
+  commit?: MockAnswer<[RepoRef, CommitFilesPayload], { branch: string; changed: boolean }>;
+  /** Default: the PR opened through this mock from that branch, if any. */
+  foundPr?: MockAnswer<[RepoRef, string], { url: string; base: string } | null>;
+  repository?: MockAnswer<[RepoRef], { id: number; default_branch: string }>;
+  secretStatus?: MockAnswer<[RepoRef, string], 'ready' | 'not_set' | 'cant_check'>;
+  workflowRuns?: MockAnswer<
+    [RepoRef, { workflow: string; createdAfter: Date; limit: number }],
+    WorkflowRun[]
+  >;
+  runArtifacts?: MockAnswer<[RepoRef, number], RunArtifact[]>;
+  /** The zip; larger than the caller's limit → ArtifactTooLargeError. */
+  artifactZip?: MockAnswer<[RepoRef, number, number], Uint8Array>;
+  pullRefs?: MockAnswer<[RepoRef, number], { base_repo_id: number; head_ref: string } | null>;
 }
 
 export class MockGitHubClient implements GitHubClient {
@@ -138,7 +158,27 @@ export class MockGitHubClient implements GitHubClient {
   public committed: CommitFilesPayload[] = [];
   public createdComments: CreateReviewCommentInput[] = [];
 
+  /** Calls of the methods used by Export to CI, in order. */
+  public calls: { method: string; args: unknown[] }[] = [];
+
   constructor(private opts: MockGitHubOptions = {}) {}
+
+  /** Record the call and give the configured answer, or `fallback` when there is none. */
+  private async answer<A extends unknown[], T>(
+    method: string,
+    args: A,
+    configured: MockAnswer<A, T> | undefined,
+    fallback: T,
+  ): Promise<T> {
+    this.calls.push({ method, args });
+    if (configured === undefined) return fallback;
+    const res =
+      typeof configured === 'function'
+        ? await (configured as (...a: A) => T | Error | Promise<T>)(...args)
+        : configured;
+    if (res instanceof Error) throw res;
+    return res as T;
+  }
 
   async listPullRequests(_repo: RepoRef): Promise<PrMeta[]> {
     return (
@@ -230,19 +270,77 @@ export class MockGitHubClient implements GitHubClient {
     };
   }
 
-  async openPullRequest(_repo: RepoRef, payload: OpenPrPayload): Promise<{ url: string }> {
+  async openPullRequest(repo: RepoRef, payload: OpenPrPayload): Promise<{ url: string }> {
+    const res = await this.answer('openPullRequest', [repo, payload], this.opts.openPr, {
+      url: 'https://github.com/mock/mock/pull/1',
+    });
     this.openedPrs.push(payload);
-    return { url: 'https://github.com/mock/mock/pull/1' };
+    return res;
   }
 
-  async commitFiles(_repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string }> {
+  async commitFiles(
+    repo: RepoRef,
+    payload: CommitFilesPayload,
+  ): Promise<{ branch: string; changed: boolean }> {
+    const res = await this.answer('commitFiles', [repo, payload], this.opts.commit, {
+      branch: payload.branch,
+      changed: true,
+    });
     this.committed.push(payload);
-    return { branch: payload.branch };
+    return res;
   }
 
-  async findOpenPr(_repo: RepoRef, branch: string): Promise<{ url: string } | null> {
+  async findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string; base: string } | null> {
     const pr = this.openedPrs.find((p) => p.head === branch);
-    return pr ? { url: 'https://github.com/mock/mock/pull/1' } : null;
+    return this.answer(
+      'findOpenPr',
+      [repo, branch],
+      this.opts.foundPr,
+      pr ? { url: 'https://github.com/mock/mock/pull/1', base: pr.base } : null,
+    );
+  }
+
+  async getRepository(repo: RepoRef): Promise<{ id: number; default_branch: string }> {
+    return this.answer('getRepository', [repo], this.opts.repository, {
+      id: 1,
+      default_branch: 'main',
+    });
+  }
+
+  async actionsSecretStatus(
+    repo: RepoRef,
+    name: string,
+  ): Promise<'ready' | 'not_set' | 'cant_check'> {
+    return this.answer('actionsSecretStatus', [repo, name], this.opts.secretStatus, 'not_set');
+  }
+
+  async listWorkflowRuns(
+    repo: RepoRef,
+    opts: { workflow: string; createdAfter: Date; limit: number },
+  ): Promise<WorkflowRun[]> {
+    return this.answer('listWorkflowRuns', [repo, opts], this.opts.workflowRuns, []);
+  }
+
+  async listRunArtifacts(repo: RepoRef, runId: number): Promise<RunArtifact[]> {
+    return this.answer('listRunArtifacts', [repo, runId], this.opts.runArtifacts, []);
+  }
+
+  async downloadArtifact(repo: RepoRef, artifactId: number, maxBytes: number): Promise<Uint8Array> {
+    const zip = await this.answer(
+      'downloadArtifact',
+      [repo, artifactId, maxBytes],
+      this.opts.artifactZip,
+      new Uint8Array(),
+    );
+    if (zip.byteLength > maxBytes) throw new ArtifactTooLargeError(maxBytes);
+    return zip;
+  }
+
+  async getPullRefs(
+    repo: RepoRef,
+    n: number,
+  ): Promise<{ base_repo_id: number; head_ref: string } | null> {
+    return this.answer('getPullRefs', [repo, n], this.opts.pullRefs, null);
   }
 
   async getIssue(_repo: RepoRef, n: number): Promise<IssueMeta> {
