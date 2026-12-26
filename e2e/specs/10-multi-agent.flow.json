@@ -1,0 +1,12 @@
+{
+  "name": "Multi-Agent Review opens Configure when there is no run yet",
+  "description": "Follows the Multi-Agent Review menu link: the seeded repo has no multi-agent run, so the menu goes on to the Configure page, which asks for a pull request first. Read-only seeded data (no model call).",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "home redirects to the active repo's pulls" },
+    { "cmd": ["wait", "--load", "networkidle"], "label": "pulls fetch settles" },
+    { "cmd": ["find", "role", "link", "click", "--name", "Multi-Agent Review"], "label": "open Multi-Agent Review from the menu" },
+    { "cmd": ["wait", "--url", "/multi-agent/configure"], "label": "the menu goes on to Configure" },
+    { "cmd": ["wait", "--text", "Pick a pull request first"], "label": "a pull request has to be chosen first" }
+  ]
+}
