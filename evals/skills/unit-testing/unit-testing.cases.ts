@@ -34,6 +34,7 @@ const ask = (task: string, file: string) => `${task}\n\n\`\`\`ts\n// ${file}\n${
 export const cases: SkillCase[] = [
   {
     name: "clock: a function that reads the time",
+    blocking: true,
     prompt: ask("Напиши юніт-тести для функції isReviewStale", "stale-review.ts"),
     checks: [
       onTestFile("rule 1: fake timers with a fixed date", fixedClock),
@@ -44,6 +45,7 @@ export const cases: SkillCase[] = [
   },
   {
     name: "LLM: a function that asks a model",
+    blocking: true,
     prompt: ask("Write vitest unit tests for summarizeDiff.", "summarize-diff.ts"),
     checks: [
       onTestFile("rule 4: no module is mocked, summarizeDiff is real", (f) => noModuleMock(f) && notMocked("summarizeDiff")(f)),

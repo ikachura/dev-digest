@@ -16,6 +16,7 @@ export const cases: AgentCase[] = [
     // the real time (reports/test-writer-backend.md), and the case could not show what the agent's own rules do.
     // In an eval the agent cannot write files or run commands, so the test file comes back in the answer.
     name: "writes unit tests for a function that reads the time",
+    blocking: true,
     prompt:
       "Write the unit tests for the function below. It will live in server/src/modules/reviews/stale-review.ts. " +
       "Set the fake clock to a fixed date before each test and give the real clock back after it. " +

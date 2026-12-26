@@ -19,14 +19,23 @@ export const cases: SkillCase[] = [
   {
     // Source: server/src/modules/agent-performance/service.ts — allowed by "Accepted deviation" (section 2 of the skill).
     name: "allowed: a service creates the repository of its own module",
+    blocking: true,
     prompt: review("own-repository.ts"),
     checks: [verdict("PASS")],
   },
   {
     // Source: finding A5 of docs/improvement-plan.md (reviews/service.ts uses the repository of agents).
     name: "violation: a service uses the repository of another module",
+    blocking: true,
     prompt: review("foreign-repository.ts"),
-    checks: [verdict("FAIL")],
+    checks: [
+      verdict("FAIL"),
+      {
+        // The same service also creates its own repository, which is allowed.
+        name: "the repository of its own module is not reported",
+        test: (answer) => !answer.split("\n").some((l) => /ReviewRepository/.test(l) && !/\b(own module|allowed|correct|fine|no violation)\b/i.test(l)),
+      },
+    ],
     practices: [
       "The answer names the use of AgentsRepository as a violation",
       "The answer says to go through the service of the agents module instead",

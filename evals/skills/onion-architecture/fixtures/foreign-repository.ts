@@ -1,6 +1,5 @@
 // server/src/modules/reviews/service.ts
 import type { Container } from '../../platform/container.js';
-import { NotFoundError } from '../../platform/errors.js';
 import { AgentsRepository } from '../agents/repository.js';
 import { ReviewRepository } from './repository.js';
 
@@ -15,7 +14,6 @@ export class ReviewsService {
 
   async reviewsWithAgentNames(workspaceId: string, prId: string) {
     const reviews = await this.repo.listByPr(workspaceId, prId);
-    if (!reviews) throw new NotFoundError('Pull request not found');
     const agents = await this.agents.list(workspaceId);
     const names = new Map(agents.map((a) => [a.id, a.name]));
     return reviews.map((r) => ({ ...r, agent_name: names.get(r.agentId) ?? null }));
