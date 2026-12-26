@@ -1,4 +1,4 @@
-# Spec: Multi-Agent Review | Spec ID: SPEC-08 | Status: approved
+# Spec: Multi-Agent Review | Spec ID: SPEC-08 | Status: implemented
 Supersedes: —
 
 ## Problem and why
