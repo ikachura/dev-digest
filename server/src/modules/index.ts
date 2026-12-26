@@ -17,6 +17,7 @@ import onboarding from './onboarding/routes.js';
 import brief from './brief/routes.js';
 import agentPerformance from './agent-performance/routes.js';
 import multiAgent from './multi-agent/routes.js';
+import ci from './ci/routes.js';
 
 /**
  * Module registry. Each feature module is a Fastify plugin in
@@ -50,4 +51,5 @@ export const modules: Record<string, FastifyPluginAsync> = {
   brief,
   agentPerformance,
   multiAgent,
+  ci,
 };

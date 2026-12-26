@@ -39,6 +39,7 @@ function run(hoursAgo: number, over: Partial<CountedRun> = {}): CountedRun {
     skills: null,
     prId: 'pr',
     prNumber: 1,
+    savedFindingsCount: null,
     findings: NO_FINDINGS,
     ...over,
   };
@@ -304,5 +305,19 @@ describe('buildAgentStats: history', () => {
     expect(res.history[1]).toMatchObject({ tokens_in: null, tokens_out: null, cost_usd: null, cost_estimated: false });
     expect(res.history[2]).toMatchObject({ tokens_in: null, tokens_out: null, pr_id: null, pr_number: null, source: 'ci' });
     expect(res.findings_by_category).toEqual([{ category: 'bug', count: 4 }]);
+  });
+
+  it('findings of a CI run are the saved number; a local run is still counted (SPEC-09 AC-43)', () => {
+    const res = buildAgentStats({
+      period: period(30 * DAY),
+      agent: { id: 'a', name: 'A' },
+      runs: [
+        run(1, { source: 'ci', savedFindingsCount: 7 }),
+        run(2, { source: 'ci', savedFindingsCount: null }),
+        run(3, { savedFindingsCount: 9, ...decided(0, 0, 4) }),
+      ],
+      categories: [],
+    });
+    expect(res.history.map((r) => r.findings_count)).toEqual([7, 0, 4]);
   });
 });

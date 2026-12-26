@@ -30,6 +30,9 @@ import {
   AgentPerfRow,
   AgentRunMetrics,
   AgentStats,
+  AgentManifest,
+  CiExportInput,
+  CiResultArtifact,
 } from '@devdigest/shared';
 
 /**
@@ -582,5 +585,85 @@ describe('Agent metrics contracts (SPEC-06)', () => {
       expect(AgentPerfRow.shape[key]).toBe(schema);
       expect(AgentPerf.shape.summary.shape[key]).toBe(schema);
     }
+  });
+});
+
+describe('Export to CI contracts (SPEC-09)', () => {
+  const uuid = '3f0c1c0e-1111-4222-8333-444455556666';
+
+  const result = {
+    repository_id: 5_000_000_000,
+    pr_number: 12,
+    commit_sha: 'a'.repeat(40),
+    run_id: 20_000_000_000,
+    run_attempt: 1,
+    agent_id: uuid,
+    agent: 'Security Reviewer 🔒',
+    agent_version: 3,
+    provider: 'openrouter',
+    model: 'deepseek/deepseek-v4-flash',
+    runner_version: '0123456789ab',
+    node_version: 'v22.1.0',
+    verdict: 'request_changes',
+    findings_count: 2,
+    critical: 1,
+    warning: 1,
+    suggestion: 0,
+    blockers: 1,
+    grounding: '2/3 passed',
+    tokens_in: 1000,
+    tokens_out: 200,
+    cost_usd: null,
+    cost_estimated: false,
+    duration_ms: 2 ** 31 - 1,
+  };
+
+  it('CiResultArtifact round-trips', () => {
+    expect(CiResultArtifact.parse(result)).toEqual(result);
+  });
+
+  it.each([
+    ['an extra key', { title: 'x' }],
+    ['a control character', { agent: 'a\u0000b' }],
+    ['a line feed', { grounding: 'a\n::error::b' }],
+    ['a lone surrogate', { model: 'a\ud800' }],
+    ['a text above 200 characters', { model: 'x'.repeat(201) }],
+    ['a negative number', { findings_count: -1 }],
+    ['a number above 2^31-1', { tokens_in: 2 ** 31 }],
+    ['a fraction', { critical: 1.5 }],
+    ['an unsafe id', { run_id: 2 ** 53 }],
+    ['an infinite cost', { cost_usd: Infinity }],
+    ['a short commit id', { commit_sha: 'abc1234' }],
+    ['an agent id that is not a uuid', { agent_id: '1' }],
+    ['a missing field', { verdict: undefined }],
+  ])('CiResultArtifact refuses %s', (_name, patch) => {
+    expect(CiResultArtifact.safeParse({ ...result, ...patch }).success).toBe(false);
+  });
+
+  it('AgentManifest needs the id and the version of the agent', () => {
+    const manifest = { id: uuid, version: 1, name: 'A', model: 'm', system_prompt: 's' };
+    expect(AgentManifest.safeParse(manifest).success).toBe(true);
+    expect(AgentManifest.safeParse({ ...manifest, id: undefined }).success).toBe(false);
+    expect(AgentManifest.safeParse({ ...manifest, version: 0 }).success).toBe(false);
+  });
+
+  it('CiExportInput: unique triggers, at least one, GitHub Actions only, workflow up to 64 KB', () => {
+    const input = {
+      repo: 'acme/api',
+      action: 'open_pr',
+      post_as: 'none',
+      triggers: ['opened'],
+      fingerprint: 'f',
+      workflow: null,
+    };
+    const ok = (patch: object) => CiExportInput.safeParse({ ...input, ...patch }).success;
+    expect(CiExportInput.parse(input)).toEqual({ ...input, target: 'gha' });
+    expect(ok({ triggers: [] })).toBe(false);
+    expect(ok({ triggers: ['opened', 'opened'] })).toBe(false);
+    expect(ok({ triggers: ['closed'] })).toBe(false);
+    expect(ok({ target: 'circle' })).toBe(false);
+    expect(ok({ workflow: 'x'.repeat(64 * 1024) })).toBe(true);
+    // 2 bytes each: the limit counts bytes, not characters.
+    expect(ok({ workflow: 'є'.repeat(33 * 1024) })).toBe(false);
   });
 });

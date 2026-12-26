@@ -103,3 +103,4 @@ a CI artifact by `.github/workflows/e2e-web.yml`).
 | `08-project-context` | menu link "Project Context" → `/context` page → "No local clone" state (the demo repo has no clone) |
 | `09-agent-performance` | menu link "Agent Performance" → `/agent-performance` → "No finished agent runs yet" (the seed has no agent runs) |
 | `10-multi-agent` | menu link "Multi-Agent Review" → `/multi-agent/configure` → "Pick a pull request first" (the seed has no multi-agent run) |
+| `11-ci-runs` | menu link "CI Runs" → `/ci-runs` → "No agent is exported yet" (no installation in the seed, so no GitHub call) |

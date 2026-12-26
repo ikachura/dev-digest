@@ -10,6 +10,7 @@ import { RepoProvider } from "@/lib/repo-context";
 import { ToastProvider } from "@/lib/toast";
 import agentMetrics from "../../../../messages/en/agentMetrics.json";
 import agents from "../../../../messages/en/agents.json";
+import ci from "../../../../messages/en/ci.json";
 import context from "../../../../messages/en/context.json";
 import runs from "../../../../messages/en/runs.json";
 import shell from "../../../../messages/en/shell.json";
@@ -70,7 +71,7 @@ function renderPage(query: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <NextIntlClientProvider locale="en" messages={{ agents, agentMetrics, context, runs, shell }}>
+      <NextIntlClientProvider locale="en" messages={{ agents, agentMetrics, ci, context, runs, shell }}>
         <ToastProvider>
           <RepoProvider>
             <AgentEditorPage />
@@ -110,6 +111,12 @@ describe("Agent editor page", () => {
     expect(await screen.findByText("acme/api")).toBeInTheDocument();
     await settle();
     expect(pullsRequests()).toBe(0);
+  });
+
+  it("tab=ci opens the CI tab", async () => {
+    renderPage("tab=ci");
+    expect(await screen.findByRole("heading", { name: "CI deployment" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save agent" })).not.toBeInTheDocument();
   });
 
   it("the other tabs still sync pull requests", async () => {

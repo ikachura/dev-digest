@@ -1,0 +1,92 @@
+{
+  "title": "Export to CI",
+  "subtitle": "Run {agentName} automatically on pull requests",
+  "back": "Back",
+  "continue": "Continue",
+  "install": "Install",
+  "installing": "Installing…",
+  "close": "Close",
+  "retry": "Retry",
+  "recommended": "recommended",
+  "alwaysOnEdit": "A review also always runs when the PR's title, description or base branch is edited: a changed base branch must be reviewed again.",
+  "heading": "Step {step} of {total}: {label}",
+  "steps": {
+    "target": "Target",
+    "preview": "Preview",
+    "configure": "Configure",
+    "install": "Install"
+  },
+  "loadingPreview": "Generating the files…",
+  "previewError": "The files could not be generated: {message}",
+  "target": {
+    "gha": "GitHub Actions",
+    "ghaDesc": "Runs on pull_request events",
+    "repo": "Target repository",
+    "choose": "Choose a repository",
+    "repoHint": "Repositories imported in the studio.",
+    "loadingRepos": "Loading repositories…",
+    "reposError": "The repositories could not be loaded: {message}",
+    "noRepos": "No repositories yet. Import a repository first.",
+    "unsupportedProvider": "CI supports only OpenRouter. This agent uses {provider}. Change its provider on the Config tab to export it.",
+    "replaces": "The latest export to this repository was of the agent “{agent}”. This export replaces it: only one agent reviews a repository."
+  },
+  "preview": {
+    "files": "Files to create",
+    "editable": "editable",
+    "edited": "edited",
+    "emptyFile": "This file is empty.",
+    "size": "{size, number} KB",
+    "runner": "The runner. It is listed by name and size only.",
+    "runnerMissing": "The runner has not been built yet. Step Install shows how to build it.",
+    "notExported": "Not exported: project documents, repo-intel context, PR intent and memory. Reviews in CI work without them.",
+    "manualEdits": "The workflow is generated again. Earlier manual edits of the workflow in the repository are not carried over.",
+    "tooLarge": "The workflow is larger than 64 KB."
+  },
+  "configure": {
+    "trigger": "Trigger",
+    "noTrigger": "Select at least one trigger.",
+    "locked": "The workflow was edited by hand, so these settings are locked.",
+    "reset": "Reset to generated",
+    "secrets": "Secrets expected",
+    "secretsHint": "Add these to the repository's Actions secrets before the workflow runs.",
+    "openrouterKey": "Your OpenRouter key",
+    "githubToken": "Provided by GitHub Actions",
+    "status": {
+      "ready": "ready",
+      "not_set": "not set",
+      "cant_check": "can't check",
+      "checking": "checking…"
+    },
+    "postAs": "Post results as",
+    "postAsOption": {
+      "github_review": "GitHub review",
+      "pr_comment": "PR comment",
+      "none": "None (exit code only)"
+    },
+    "blockMerge": "To block merges: set <b>Fail CI on</b> (CI tab) so that the check fails on serious findings, then make the check <b>required</b> in the repository's branch rules on GitHub."
+  },
+  "installStep": {
+    "how": "How to install",
+    "pr": "Open a PR with these files",
+    "prDesc": "DevDigest opens a PR in <repo></repo> titled “Add DevDigest CI review” with the {count, plural, one {# generated file} other {# generated files}}.",
+    "zip": "Copy files as a zip",
+    "zipDesc": "add them manually",
+    "help": "Need help? See the <link>GitHub Action setup docs</link>",
+    "runnerMissing": "The runner has not been built. Build it with this command, then check again:",
+    "checkAgain": "Check again",
+    "failed": "The export failed.",
+    "rights": "The studio's GitHub token needs these rights for the repository: Contents, Pull requests and Workflows (write) and Actions (read).",
+    "outdated": "The agent, its skills or the runner changed after the preview was made. Look at the new preview before you install.",
+    "openPreview": "Open the new preview",
+    "openWorkflow": "Edit the workflow"
+  },
+  "done": {
+    "heading": "Export finished",
+    "pr": "The pull request in {repo} is ready. Review it and merge it to start the reviews.",
+    "openPr": "Open the pull request",
+    "zip": "The zip was downloaded. Add its files to {repo} with a pull request, keeping their paths.",
+    "openPrUpToDate": "The open pull request in {repo} is up to date: it already has these files. Merge it to start the reviews.",
+    "up_to_date": "{repo} is up to date. All files are already the same in its default branch, so no pull request was opened.",
+    "secret": "Add <key></key> to the repository's Actions secrets if it is not there yet. Without it the check fails."
+  }
+}

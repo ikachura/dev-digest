@@ -1,94 +1,80 @@
 import { readFileSync } from 'node:fs';
+import { z } from 'zod';
 import { RunnerError } from './errors.js';
 
-/**
- * Resolves the PR context (owner/repo/number/title/body/fork) from the
- * GitHub-Actions-injected env vars + the standard `pull_request` event
- * payload — "the CI context" the runner assembles the diff + PR body/title
- * from (T8 action). `GITHUB_REPOSITORY` and `PR_NUMBER` are explicit env vars
- * the generated workflow sets (`server/src/modules/ci/workflow.ts`);
- * `GITHUB_EVENT_PATH` is a default GitHub Actions runtime var (always present)
- * pointing at the JSON payload for the triggering event, which carries the
- * (untrusted, author-controlled) PR title/body and the fork flag.
- */
-
-export interface CiEnv {
-  GITHUB_REPOSITORY?: string;
-  PR_NUMBER?: string;
-  GITHUB_EVENT_PATH?: string;
-  [key: string]: string | undefined;
-}
+/** Environment of the job; GitHub Actions sets the `GITHUB_*` variables. */
+export type CiEnv = Record<string, string | undefined>;
 
 export interface PrContext {
+  apiUrl: string;
   owner: string;
   repo: string;
+  repositoryId: number;
   prNumber: number;
-  /** PR title (untrusted, author-controlled). */
+  /** Both commits come from the event, so they are the ones that started the job. */
+  baseSha: string;
+  headSha: string;
+  /** Base branch of the event; the PR may have another one by now. */
+  baseRef: string;
+  runId: number;
+  runAttempt: number;
+  /** PR title and description (untrusted, author-controlled). */
   title: string;
-  /** PR body/description (untrusted, author-controlled). */
   body: string;
-  /** True when the PR head is a fork — informational only; the workflow
-   *  itself is responsible for never scheduling this job for fork PRs. */
-  isFork: boolean;
 }
 
-interface PullRequestEventPayload {
-  pull_request?: {
-    number?: number;
-    title?: string;
-    body?: string | null;
-    head?: { repo?: { fork?: boolean } | null };
-  };
-}
+const Sha = z.string().regex(/^[0-9a-f]{40}$/);
 
-function readEventPayload(
-  eventPath: string | undefined,
-  readFile: typeof readFileSync,
-): PullRequestEventPayload | null {
-  if (!eventPath) return null;
-  let raw: string;
+const PullRequestEvent = z.object({
+  pull_request: z.object({
+    number: z.number().int().positive(),
+    title: z.string().nullish(),
+    body: z.string().nullish(),
+    base: z.object({ sha: Sha, ref: z.string().min(1) }),
+    head: z.object({ sha: Sha }),
+  }),
+});
+
+function readEvent(eventPath: string | undefined, readFile: typeof readFileSync) {
+  let payload: unknown = null;
   try {
-    raw = readFile(eventPath, 'utf8') as unknown as string;
+    payload = JSON.parse(readFile(eventPath ?? '', 'utf8') as unknown as string);
   } catch {
-    return null;
+    // Reported below: no payload fails the schema.
   }
-  try {
-    return JSON.parse(raw) as PullRequestEventPayload;
-  } catch {
-    return null;
+  const event = PullRequestEvent.safeParse(payload);
+  if (!event.success) {
+    throw new RunnerError('GITHUB_EVENT_PATH must point to the event of a pull request');
   }
+  return event.data.pull_request;
 }
 
-/** Resolve the PR context from env + (best-effort) event payload. */
-export function resolvePrContext(
-  env: CiEnv,
-  readFile: typeof readFileSync = readFileSync,
-): PrContext {
-  const repository = env.GITHUB_REPOSITORY;
-  if (!repository || !repository.includes('/')) {
-    throw new RunnerError(
-      `GITHUB_REPOSITORY must be set to "owner/name" (got: ${JSON.stringify(repository)})`,
-    );
+function positiveInt(env: CiEnv, name: string): number {
+  const value = Number(env[name]);
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw new RunnerError(`${name} must be a positive whole number`);
   }
-  const [owner, repo] = repository.split('/', 2) as [string, string];
+  return value;
+}
 
-  const event = readEventPayload(env.GITHUB_EVENT_PATH, readFile);
-  const pr = event?.pull_request;
-
-  const prNumberRaw = env.PR_NUMBER ?? (pr?.number != null ? String(pr.number) : undefined);
-  const prNumber = prNumberRaw ? Number(prNumberRaw) : NaN;
-  if (!Number.isInteger(prNumber) || prNumber <= 0) {
-    throw new RunnerError(
-      `PR_NUMBER must resolve to a positive integer (env PR_NUMBER=${JSON.stringify(env.PR_NUMBER)}, event pull_request.number=${JSON.stringify(pr?.number)})`,
-    );
-  }
+/** The pull request, the commit and the workflow run this job belongs to. */
+export function resolvePrContext(env: CiEnv, readFile: typeof readFileSync = readFileSync): PrContext {
+  const name = env.GITHUB_REPOSITORY?.match(/^([\w.-]+)\/([\w.-]+)$/);
+  if (!name) throw new RunnerError('GITHUB_REPOSITORY must be "owner/name"');
+  const pr = readEvent(env.GITHUB_EVENT_PATH, readFile);
 
   return {
-    owner,
-    repo,
-    prNumber,
-    title: pr?.title ?? '',
-    body: pr?.body ?? '',
-    isFork: pr?.head?.repo?.fork ?? false,
+    apiUrl: (env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, ''),
+    owner: name[1]!,
+    repo: name[2]!,
+    repositoryId: positiveInt(env, 'GITHUB_REPOSITORY_ID'),
+    prNumber: pr.number,
+    baseSha: pr.base.sha,
+    headSha: pr.head.sha,
+    baseRef: pr.base.ref,
+    runId: positiveInt(env, 'GITHUB_RUN_ID'),
+    runAttempt: positiveInt(env, 'GITHUB_RUN_ATTEMPT'),
+    title: pr.title ?? '',
+    body: pr.body ?? '',
   };
 }

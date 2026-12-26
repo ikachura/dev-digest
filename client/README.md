@@ -27,7 +27,9 @@ flowchart TD
   ONB["/onboarding<br/>add repo"] -->|"POST /repos"| API[("Fastify API")]
   PULLS --> PR["/pulls/:number<br/>review detail<br/>(overview · diff · findings)"]
 
-  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills · context · stats)"]
+  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills · context · stats · ci)"]
+  CIRUNS["/ci-runs<br/>CI Runs"] -->|"GET /ci-runs"| API
+  AGENT -->|"ci tab: GET /ci-runs?agent_id= · GET /agents/:id/ci-export · /ci-secret<br/>POST /agents/:id/export-ci"| API
   PERF["/agent-performance<br/>all agents"] -->|"GET /agents/performance"| API
   PERF -->|"View: ?tab=stats"| AGENT
   AGENT -->|"stats tab: GET /agents/:id/stats<br/>View trace: GET /runs/:id/trace · /pulls/:id/reviews"| API
@@ -158,6 +160,14 @@ choice and launch in `src/components/agent-picker`. `FindingCard`, used by the P
 results, lives in `src/components/findings`. Strings: the `runReview` and `configureRun` blocks of
 `messages/en/prReview.json`, and `runs.json`. Server side:
 [`../server/README.md`](../server/README.md) ("API map", with the grouping rule and known limits).
+
+**Export to CI** (SPEC-09). The agent's **CI** tab (`/agents/:id?tab=ci`, `CiTab`) lists the
+installations, holds **Fail CI on** (saved at once) and the agent's CI runs, and opens
+`ExportWizard` (Target → Preview → Configure → Install). The GLOBAL menu entry **CI Runs** opens
+`/ci-runs` (`CiRunsView`). Both read `useCiRuns` (`src/lib/hooks/ci-runs.ts`, again every 60 s while
+visible; **Refresh** on the page asks the server to read GitHub at once) and share
+`src/components/ci-runs`. Wizard hooks: `src/lib/hooks/ci-export.ts`. Strings: `messages/en/ci.json`
+and `ciExport.json`. Setup of the target repository: [`../docs/export-to-ci.md`](../docs/export-to-ci.md).
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated

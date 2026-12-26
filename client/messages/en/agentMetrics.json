@@ -42,5 +42,6 @@
     "done": "Done",
     "failed": "Failed",
     "cancelled": "Cancelled"
-  }
+  },
+  "ciFindings": "Findings of CI runs are not included."
 }

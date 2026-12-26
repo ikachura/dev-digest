@@ -6,6 +6,7 @@ import type { Agent } from "@devdigest/shared";
 import messages from "../../../../../../messages/en/agents.json";
 import contextMessages from "../../../../../../messages/en/context.json";
 import { ToastProvider } from "../../../../../lib/toast";
+import ciMessages from "../../../../../../messages/en/ci.json";
 import metricsMessages from "../../../../../../messages/en/agentMetrics.json";
 
 // Mock the data hooks so the editor renders without a network/query client.
@@ -101,6 +102,20 @@ describe("A2 Agent Editor (smoke)", () => {
     );
     expect(screen.getByText("Stats")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "30 days" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText("Save agent")).toBeNull();
+  });
+
+  it("registers the CI tab and renders it for tab=ci", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {}))); // still loading
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <NextIntlClientProvider locale="en" messages={{ agents: messages, ci: ciMessages }}>
+          <AgentEditor agent={AGENT} tab="ci" onTab={() => {}} />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("CI")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "CI deployment" })).toBeInTheDocument();
     expect(screen.queryByText("Save agent")).toBeNull();
   });
 });

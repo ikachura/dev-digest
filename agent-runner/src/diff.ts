@@ -1,33 +1,21 @@
 import type { UnifiedDiff, DiffHunk } from '@devdigest/shared';
 
 /**
- * Repo-relative path prefixes whose diff sections are dropped BEFORE review.
- * These are DevDigest's own exported artifacts, not the target repo's code:
- *
- *  - `.devdigest/` — the checked-in agent config AND the ncc runner bundle
- *    (`.devdigest/runner/index.js`), a single minified megafile. GitHub rejects
- *    an inline comment on such a file with 422 "diff too large" and — because a
- *    review is all-or-nothing — fails the ENTIRE review. This prefix is the fix
- *    for that 422; it only ever appears in the diff of the export/update PR
- *    itself, but that PR would otherwise never post a passing review.
- *  - `.github/workflows/devdigest-review.yml` — the generated workflow; reviewing
- *    our own generated CI YAML is pure noise. Only this file: the target repo's
- *    other workflows are its own code and must be reviewed.
- *
- * Stripping them from the RAW diff (not just the parsed file list) matters:
- * single-pass review feeds `diff.raw` straight to the model
- * (`reviewer-core/review/run.ts`), so filtering only `files` would still spend
- * tokens on — and let the model cite — the ignored paths.
+ * DevDigest's own exported files: configuration, runner and the generated workflow.
+ * They are not reviewed, and a PR with only such files passes (SPEC-09 AC-26), so the
+ * match is exact: `.devdigest-other/` and `devdigest-review.yml.yml` are not ours.
  */
-export const IGNORED_DIFF_PREFIXES = ['.devdigest/', '.github/workflows/devdigest-review.yml'] as const;
+export function isOwnFile(path: string): boolean {
+  return path.startsWith('.devdigest/') || path === '.github/workflows/devdigest-review.yml';
+}
 
 /**
- * A path as git prints it in a diff header, without quotes and the `a/` or `b/`
- * side. Git quotes names with special or non-ASCII characters and writes their
- * bytes as octal escapes: `"b/src/\303\251.ts"` is `src/é.ts`.
+ * A path as git prints it in a diff header, without quotes. Git quotes names with
+ * special or non-ASCII characters and writes their bytes as octal escapes:
+ * `"b/src/\303\251.ts"` is `b/src/é.ts`. After a name with a space it adds a tab.
  */
-export function headerPath(printed: string): string {
-  let p = printed.trim();
+function unquote(printed: string): string {
+  let p = printed.replace(/\t$/, '');
   if (p.startsWith('"') && p.endsWith('"') && p.length > 1) {
     const escapes: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, '\\': 92 };
     const bytes: Buffer[] = [];
@@ -38,41 +26,69 @@ export function headerPath(printed: string): string {
     }
     p = Buffer.concat(bytes).toString('utf8');
   }
-  return p.replace(/^[ab]\//, '');
+  return p;
 }
 
-function isIgnoredDiffPath(path: string): boolean {
-  return IGNORED_DIFF_PREFIXES.some((prefix) => path.startsWith(prefix));
+/** The same without the `a/` or `b/` side. */
+export function headerPath(printed: string): string {
+  return unquote(printed).replace(/^[ab]\//, '');
 }
 
 /**
- * Remove whole `diff --git` sections for ignored paths from a raw unified diff,
- * keeping the raw text and the later-parsed file list consistent.
+ * Remove whole `diff --git` sections of DevDigest's own files from a raw unified diff.
+ * The raw text matters: a single-pass review sends it to the model as it is.
  *
- * A section goes only when BOTH its sides are ignored paths, so moving a file
- * into or out of `.devdigest/` stays visible. The `diff --git a/x b/y` line is
- * ambiguous (a folder may be named `x b`), so the names come from the lines
- * after it; a section without them (mode change, binary) is kept.
+ * A section goes only when BOTH its sides are own files, so moving a file into or out
+ * of `.devdigest/` stays visible. A section without readable names is kept.
+ *
+ * Only a line feed ends a line here. `^` with the `m` flag also matches after a U+2028
+ * or a CR inside a line, so an added line could pretend to be a header of an own file
+ * and hide the changes after it from the review.
  */
 export function stripIgnoredFiles(raw: string): string {
   return raw
-    .split(/^(?=diff --git )/m)
+    .split(/(?<=\n)(?=diff --git )/)
     .filter((section) => {
       const paths = sectionPaths(section);
-      return paths.length === 0 || !paths.every(isIgnoredDiffPath);
+      return paths.length === 0 || !paths.every(isOwnFile);
     })
     .join('');
 }
 
 /** Old and new path of one `diff --git` section, from its header lines only. */
 function sectionPaths(section: string): string[] {
+  const [first = '', ...lines] = section.split('\n');
   const paths: string[] = [];
-  for (const line of section.split('\n')) {
+  for (const line of lines) {
     if (line.startsWith('@@ ')) break;
-    const m = line.match(/^(?:--- |\+\+\+ )(.*)$/);
-    if (m && m[1]!.trim() !== '/dev/null') paths.push(headerPath(m[1]!));
+    const side = line.match(/^(?:---|\+\+\+) ([^]*)$/)?.[1];
+    if (side !== undefined && side !== '/dev/null') paths.push(headerPath(side));
+    const moved = line.match(/^(?:rename|copy) (?:from|to) ([^]*)$/)?.[1];
+    if (moved !== undefined) paths.push(unquote(moved));
   }
-  return paths;
+  if (paths.length > 0) return paths;
+
+  // An empty or binary file, or a new mode: only the first line has the name, twice.
+  // `a/x b/y` cannot be split safely (a folder may be named `x b`), two equal halves can.
+  const names = first.slice('diff --git '.length);
+  const half = (names.length - 1) / 2;
+  const [a, b] = [unquote(names.slice(0, half)), unquote(names.slice(half + 1))];
+  return a.startsWith('a/') && b === `b/${a.slice(2)}` ? [a.slice(2)] : [];
+}
+
+/**
+ * Can the engine cut this diff into files without losing a change? It sends one part
+ * for each parsed file and finds it by the plain path in the `diff --git` line. Lost
+ * would be a quoted name, and every section the parser gives no file for: a deleted
+ * file, a binary file, a pure rename or a new mode. The model would never see them,
+ * and the review could pass. When this is false, send the whole raw text at once.
+ */
+export function canSliceByFile(diff: UnifiedDiff): boolean {
+  const headers = diff.raw.split('\n').filter((l) => l.startsWith('diff --git '));
+  return (
+    headers.length === diff.files.length &&
+    diff.files.every((f, i) => headers[i]!.endsWith(` b/${f.path}`))
+  );
 }
 
 /**
@@ -127,7 +143,7 @@ export function parseUnifiedDiff(raw: string): UnifiedDiff {
     // changed line (`-- sql comment` removed shows up as `--- sql comment`).
     if (!hunk && line.startsWith('+++ ')) {
       if (!current) current = { path: '', additions: 0, deletions: 0, hunks: [] };
-      const printed = line.slice(4).trim();
+      const printed = line.slice(4);
       if (printed !== '/dev/null') current.path = headerPath(printed);
       continue;
     }

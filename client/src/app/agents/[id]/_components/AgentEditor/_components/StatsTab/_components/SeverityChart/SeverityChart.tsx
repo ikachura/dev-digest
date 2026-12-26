@@ -11,14 +11,22 @@ import { s } from "./styles";
 
 const totalOf = (i: MetricsInterval) => i.critical + i.warning + i.suggestion;
 
-export function SeverityChart({ intervals }: { intervals: MetricsInterval[] }) {
+export function SeverityChart({
+  intervals,
+  hasCiRuns,
+}: {
+  intervals: MetricsInterval[];
+  /** The studio has only the number of findings of a CI run, not their severities. */
+  hasCiRuns: boolean;
+}) {
   const t = useTranslations("agents.stats");
+  const tm = useTranslations("agentMetrics");
   const max = Math.max(0, ...intervals.map(totalOf));
   return (
     <Card>
       <SectionLabel icon="BarChart">{t("severity.title")}</SectionLabel>
       {max === 0 ? (
-        <p style={s.note}>{t("noFindings")}</p>
+        !hasCiRuns && <p style={s.note}>{t("noFindings")}</p>
       ) : (
         <div style={s.root}>
           <div aria-hidden style={s.bars}>
@@ -66,6 +74,7 @@ export function SeverityChart({ intervals }: { intervals: MetricsInterval[] }) {
           </div>
         </div>
       )}
+      {hasCiRuns && <p style={{ ...s.note, marginTop: 12 }}>{tm("ciFindings")}</p>}
     </Card>
   );
 }

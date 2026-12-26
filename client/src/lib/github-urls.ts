@@ -35,3 +35,8 @@ export function githubBlobUrl(
   }
   return url;
 }
+
+/** Links that come from the API are followed only when they lead to github.com. */
+export function isGithubUrl(url: string | null | undefined): url is string {
+  return !!url && url.startsWith(`${HOST}/`);
+}

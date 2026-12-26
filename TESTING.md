@@ -54,7 +54,10 @@ the address), and the target cases in `DiffTab.test.tsx` and `FileCard.test.tsx`
 (`metrics.test.tsx`, `period-flow.test.tsx`), `AgentPerformanceView.test.tsx` and the
 `AgentTable` / `CostBreakdown` helper tests, `StatsTab.test.tsx`, `agents/[id]/page.test.tsx`,
 `components/app-shell/AppShell.test.tsx` (`syncPulls`) and the trace drawer tests in
-`components/run-trace/`.
+`components/run-trace/`. Multi-agent review: `components/agent-picker/agent-picker.test.tsx`,
+`RunReviewDropdown.test.tsx`, `lib/hooks/multi-agent.test.tsx` and the tests under
+`repos/[repoId]/multi-agent/`. Export to CI: `ExportWizard.test.tsx`, `CiTab.test.tsx`,
+`CiRunsView.test.tsx` and `lib/hooks/ci-runs.test.tsx`.
 
 **server-unit** — the DB-free majority: adapters, prompt assembly, grounding,
 repo-intel ranking & indexing, pricing, route smoke, the intent layer (link
@@ -68,7 +71,9 @@ consistency and anchors), Blast radius (`blast-domain.test.ts`,
 token budget (`brief-rules.test.ts`), index runs and jobs
 (`repo-intel-resync.test.ts`, `repo-intel-concurrency.test.ts`,
 `jobs-failure.test.ts`), the counting rules of agent performance
-(`agent-performance-domain.test.ts`) and the SSRF-fenced
+(`agent-performance-domain.test.ts`), the grouping of multi-agent findings and the parallel run
+(`multi-agent-domain.test.ts`, `run-executor-parallel.test.ts`), Export to CI (`ci-files.test.ts`,
+`ci-domain.test.ts`, `github-ci.test.ts`, `runner-bundle.test.ts`) and the SSRF-fenced
 fetcher (`safe-fetch.test.ts`). The `typecheck` job also
 runs on Windows, which doubles as the `@ast-grep/napi` prebuilt gate (install
 fails there if the win32 prebuilt is missing).
@@ -87,7 +92,9 @@ tour (`onboarding.it.test.ts`: real index rows, a temporary clone, a mock model,
 OpenRouter provider against a local HTTP server) and the PR Brief (`brief.it.test.ts`: routes,
 workspace 404, one call for parallel requests, failure reasons, missing data, the log record) and agent
 performance (`agent-performance.it.test.ts`: both routes give the same numbers, workspace scoping, 422
-cases, reading changes nothing). They self-skip when Docker is unavailable. `intent.it.test.ts`
+cases, reading changes nothing), multi-agent review (`multi-agent.it.test.ts`,
+`multi-agent-launch.it.test.ts`) and Export to CI (`ci-export.it.test.ts`, `ci-runs.it.test.ts`,
+GitHub mocked). They self-skip when Docker is unavailable. `intent.it.test.ts`
 and `reviews.it.test.ts` pass an empty `MockSecretsProvider` and a
 `MockGitHubClient`, because review-run pre-work derives the intent and would
 otherwise reach the real `~/.devdigest/secrets.json`, GitHub and OpenRouter.
@@ -96,8 +103,10 @@ otherwise reach the real `~/.devdigest/secrets.json`, GitHub and OpenRouter.
 and a `run` with a stubbed model → grounded findings. No DB / GitHub / FS.
 
 **agent-runner** — the reviewer for GitHub Actions: manifest validation, diff
-parsing, the gate and exit code, what is posted and what is not. GitHub and the
-model are stubs. CI also builds the ncc bundle.
+parsing, the gate and exit code, what is posted and what is not, the check of an edited
+workflow, the built bundle (`test/bundle.test.ts`) and the files the studio exports, read
+back by the runner (`test/export-contract.test.ts`). GitHub and the model are stubs. CI
+builds the ncc bundle before the tests.
 
 **mcp** — config, output shaping and sanitising, API error mapping, the five
 tools over the SDK's in-memory transport (incl. blast radius statuses and

@@ -109,6 +109,7 @@ export class AgentPerformanceRepository {
         // From the joined row: the run's own pr_id may point to another workspace.
         prId: t.pullRequests.id,
         prNumber: t.pullRequests.number,
+        savedFindingsCount: t.agentRuns.findingsCount,
         total: found.total,
         critical: found.critical,
         warning: found.warning,

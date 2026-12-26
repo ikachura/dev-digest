@@ -64,10 +64,20 @@ export interface UpdateAgentInput {
   >;
 }
 
-export function useUpdateAgent() {
+/**
+ * `agentId` puts the saves of that agent in one scope: they reach the server one after
+ * another, so the last choice is also the last one saved. `skipGlobalErrorToast` is for
+ * a caller that shows the error itself.
+ */
+export function useUpdateAgent({
+  agentId,
+  skipGlobalErrorToast,
+}: { agentId?: string; skipGlobalErrorToast?: boolean } = {}) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, patch }: UpdateAgentInput) => api.put<Agent>(`/agents/${id}`, patch),
+    scope: agentId ? { id: `agent:${agentId}` } : undefined,
+    meta: { skipGlobalErrorToast },
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ["agents"] });
       qc.setQueryData(["agent", data.id], data);

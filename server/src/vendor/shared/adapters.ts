@@ -138,8 +138,13 @@ export interface CommitFile {
 export interface CommitFilesPayload {
   /** Branch to create-or-update with the commit (e.g. "devdigest/ci"). */
   branch: string;
-  /** Base branch to fork from when `branch` does not yet exist (e.g. "main"). */
+  /** Branch that `branch` starts from, see `start_from_base`. */
   base: string;
+  /**
+   * true: `branch` starts again from the latest commit of `base` (force).
+   * false: the commit goes on top of `branch`, if it exists, without force.
+   */
+  start_from_base: boolean;
   message: string;
   files: CommitFile[];
 }
@@ -166,6 +171,44 @@ export interface MergedPulls {
   };
 }
 
+/** One GitHub Actions workflow run (its latest attempt). */
+export interface WorkflowRun {
+  id: number;
+  attempt: number;
+  /** "queued", "in_progress", "completed", … */
+  status: string | null;
+  /** Set when completed: "success", "failure", "cancelled", … */
+  conclusion: string | null;
+  event: string;
+  /** Path of the workflow file. */
+  path: string;
+  head_sha: string;
+  head_branch: string | null;
+  repository_id: number;
+  /** Differs from `repository_id` for a fork; null when the fork is gone. */
+  head_repository_id: number | null;
+  /** Null when GitHub names no pull request of this repository, or several. */
+  pr_number: number | null;
+  /** Start of the latest attempt. */
+  started_at: string;
+}
+
+export interface RunArtifact {
+  id: number;
+  name: string;
+  /** Bytes of the zip. */
+  size: number;
+  expired: boolean;
+}
+
+/** Thrown by `downloadArtifact` when the zip is larger than the caller allows. */
+export class ArtifactTooLargeError extends Error {
+  constructor(maxBytes: number) {
+    super(`The artifact is larger than ${maxBytes} bytes`);
+    this.name = 'ArtifactTooLargeError';
+  }
+}
+
 export interface GitHubClient {
   listPullRequests(repo: RepoRef): Promise<PrMeta[]>;
   /**
@@ -188,13 +231,37 @@ export interface GitHubClient {
   ): Promise<PrReviewComment>;
   openPullRequest(repo: RepoRef, payload: OpenPrPayload): Promise<{ url: string }>;
   /**
-   * Commit `files` onto `branch` as ONE atomic commit (Git Data API: blobs →
-   * tree → commit → ref). Creates the branch from `base` if missing, else
-   * fast-forwards it. Idempotent: re-publishing just adds a new commit.
+   * Commit `files` onto `branch` as ONE commit (Git Data API: blobs → tree →
+   * commit → ref), see `start_from_base`. When the commit it would go on top of
+   * already has the same files, nothing is committed and `changed` is false. Refuses `branch` = `base`.
    */
-  commitFiles(repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string }>;
-  /** The open PR whose head is `branch`, if any (so re-publish reuses it). */
-  findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string } | null>;
+  commitFiles(
+    repo: RepoRef,
+    payload: CommitFilesPayload,
+  ): Promise<{ branch: string; changed: boolean }>;
+  /** The open PR whose head is `branch`, if any, and the branch it goes to. */
+  findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string; base: string } | null>;
+  /** GitHub's numeric id (it survives a rename) and the current default branch. */
+  getRepository(repo: RepoRef): Promise<{ id: number; default_branch: string }>;
+  /**
+   * Is the Actions secret `name` available to the repository, its own or the
+   * organization's? Reads names only, never throws.
+   */
+  actionsSecretStatus(repo: RepoRef, name: string): Promise<'ready' | 'not_set' | 'cant_check'>;
+  /** Runs of one workflow file, newest first, `limit` ≤ 100; [] when there is no such workflow. */
+  listWorkflowRuns(
+    repo: RepoRef,
+    opts: { workflow: string; createdAfter: Date; limit: number },
+  ): Promise<WorkflowRun[]>;
+  /** Artifacts of all attempts of a run. */
+  listRunArtifacts(repo: RepoRef, runId: number): Promise<RunArtifact[]>;
+  /** The artifact's zip. Reading stops with `ArtifactTooLargeError` above `maxBytes`. */
+  downloadArtifact(repo: RepoRef, artifactId: number, maxBytes: number): Promise<Uint8Array>;
+  /** Repository a PR goes to and its head branch; null when there is no such PR. */
+  getPullRefs(
+    repo: RepoRef,
+    n: number,
+  ): Promise<{ base_repo_id: number; head_ref: string } | null>;
   getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;
   /**
    * Read one file's text at `ref` (sha/branch) via the contents API, base64-decoded

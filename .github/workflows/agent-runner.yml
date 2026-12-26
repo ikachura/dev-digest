@@ -1,7 +1,8 @@
 # agent-runner suite — the DevDigest reviewer for GitHub Actions (@devdigest/agent-runner).
-# Tests are hermetic: no network, no LLM key. The build proves that ncc can bundle it.
+# Tests are hermetic: no network, no LLM key. The built bundle is tested too.
 # Uses npm (package-lock.json).
 #
+# server/src/modules/ci/** makes the files the runner reads; test/export-contract.test.ts checks both.
 # reviewer-core/src/** and server/src/vendor/shared/** are in the path filter because the runner
 # compiles both from source; reviewer-core needs its own node_modules for that.
 name: agent-runner
@@ -13,12 +14,14 @@ on:
       - 'agent-runner/**'
       - 'reviewer-core/src/**'
       - 'server/src/vendor/shared/**'
+      - 'server/src/modules/ci/**'
       - '.github/workflows/agent-runner.yml'
   pull_request:
     paths:
       - 'agent-runner/**'
       - 'reviewer-core/src/**'
       - 'server/src/vendor/shared/**'
+      - 'server/src/modules/ci/**'
       - '.github/workflows/agent-runner.yml'
 
 permissions:
@@ -53,6 +56,7 @@ jobs:
 
       - run: npm run typecheck
 
-      - run: npm test
-
+      # Before the tests: test/bundle.test.ts starts the built file.
       - run: npm run build
+
+      - run: npm test

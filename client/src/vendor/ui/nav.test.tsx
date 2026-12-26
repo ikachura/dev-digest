@@ -12,7 +12,7 @@ describe("sidebar nav", () => {
     expect(NAV.map((g) => [g.section, g.items.map((i) => i.key)])).toEqual([
       ["WORKSPACE", ["pulls", "onboarding-tour", "context"]],
       ["SKILLS LAB", ["skills", "agents", "conventions"]],
-      ["GLOBAL", ["multi-agent", "agent-performance"]],
+      ["GLOBAL", ["multi-agent", "agent-performance", "ci-runs"]],
     ]);
     expect(NAV[0]!.items[1]).toMatchObject({ label: "Onboarding Tour", href: "/repos/:repoId/onboarding" }); // SPEC-02 AC-1
     expect(NAV[0]!.items[2]).toMatchObject({ label: "Project Context", href: "/repos/:repoId/context", icon: "Folder" });
@@ -43,5 +43,9 @@ describe("sidebar nav", () => {
       href: "/repos/:repoId/multi-agent",
       icon: "Users",
     });
+  });
+
+  it("SPEC-09 AC-38: CI Runs under GLOBAL, named as in the command palette", () => {
+    expect(NAV[2]!.items[2]).toMatchObject({ key: "ci-runs", label: shell.nav["ci-runs"], href: "/ci-runs" });
   });
 });

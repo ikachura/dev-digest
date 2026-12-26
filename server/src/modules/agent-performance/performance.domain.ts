@@ -63,6 +63,8 @@ export interface CountedRun {
   skills: RunSkill[] | null;
   prId: string | null;
   prNumber: number | null;
+  /** The number saved with the run; a CI run has no saved findings, only this. */
+  savedFindingsCount: number | null;
   findings: RunFindings;
 }
 
@@ -257,7 +259,7 @@ export function buildAgentStats(input: {
       // Tokens of a failed or cancelled run are not known (AC-33).
       tokens_in: run.status === 'done' ? run.tokensIn : null,
       tokens_out: run.status === 'done' ? run.tokensOut : null,
-      findings_count: run.findings.total,
+      findings_count: run.source === 'ci' ? (run.savedFindingsCount ?? 0) : run.findings.total,
       source: run.source,
     })),
   };
