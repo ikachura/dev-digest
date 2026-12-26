@@ -101,3 +101,4 @@ a CI artifact by `.github/workflows/e2e-web.yml`).
 | `06-onboarding` | `/onboarding` → add-repository form renders (no submit) |
 | `07-settings` | `/settings/api-keys` + `/settings/models` → section titles render |
 | `08-project-context` | menu link "Project Context" → `/context` page → "No local clone" state (the demo repo has no clone) |
+| `09-agent-performance` | menu link "Agent Performance" → `/agent-performance` → "No finished agent runs yet" (the seed has no agent runs) |

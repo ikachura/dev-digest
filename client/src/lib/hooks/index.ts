@@ -15,3 +15,5 @@ export * from "./project-context";
 export * from "./onboarding";
 export * from "./brief";
 export * from "./pull-files";
+export * from "./agent-performance";
+export * from "./usePeriod";

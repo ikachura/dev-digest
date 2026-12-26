@@ -228,6 +228,57 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     await app.close();
   });
 
+  it('SPEC-06: a run saves the skills it used; a run without the record reads as null', async () => {
+    const app = await appWith(REVIEW_FIXTURE);
+    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    const agent = (
+      await app.inject({
+        method: 'POST',
+        url: '/agents',
+        payload: { name: 'Skilled', provider: 'openai', model: 'gpt-4.1', system_prompt: 's' },
+      })
+    ).json();
+    const [skill] = await pg.handle.db
+      .insert(t.skills)
+      .values({
+        workspaceId,
+        name: 'no-secrets',
+        description: '',
+        type: 'custom',
+        source: 'manual',
+        body: 'Flag hardcoded keys.',
+      })
+      .returning();
+    const linked = await app.inject({
+      method: 'POST',
+      url: `/agents/${agent.id}/skills`,
+      payload: { skill_ids: [skill!.id] },
+    });
+    expect(linked.statusCode).toBe(200);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: `/pulls/${pr.id}/review`,
+      payload: { agentId: agent.id },
+    });
+    const runId = res.json().runs[0].run_id;
+    await waitForPrRuns(pg.handle.db, pr.id, { expected: 1 });
+
+    const runRow = async (id: string) =>
+      (await pg.handle.db.select().from(t.agentRuns).where(eq(t.agentRuns.id, id)))[0]!;
+    const run = await runRow(runId);
+    expect(run.status).toBe('done');
+    expect(run.skills).toEqual([{ id: skill!.id, name: 'no-secrets' }]);
+
+    const [old] = await pg.handle.db
+      .insert(t.agentRuns)
+      .values({ workspaceId, prId: pr.id, status: 'done' })
+      .returning();
+    expect((await runRow(old!.id)).skills).toBeNull();
+
+    await app.close();
+  });
+
   it('M1 cost: a run persists its cost; the PR list sums known run costs per PR', async () => {
     const app = await appWith(REVIEW_FIXTURE);
     const { repo, pr } = await setupRepoAndPr(pg.handle.db, workspaceId);

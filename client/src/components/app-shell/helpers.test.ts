@@ -7,4 +7,9 @@ describe("activeKeyFor", () => {
     expect(activeKeyFor("/onboarding")).toBe("");
     expect(activeKeyFor("/repos/x/context")).toBe("context");
   });
+
+  it("SPEC-06 AC-1: tells Agent Performance from the agents list", () => {
+    expect(activeKeyFor("/agent-performance")).toBe("agent-performance");
+    expect(activeKeyFor("/agents/a1")).toBe("agents");
+  });
 });

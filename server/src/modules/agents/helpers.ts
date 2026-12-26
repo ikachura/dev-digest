@@ -1,4 +1,11 @@
-import type { Agent, AgentVersion, CiFailOn, Provider, ReviewStrategy } from '@devdigest/shared';
+import type {
+  Agent,
+  AgentVersion,
+  CiFailOn,
+  Provider,
+  ReviewStrategy,
+  RunSkill,
+} from '@devdigest/shared';
 import { AgentVersionConfig } from '@devdigest/shared';
 import type { AgentRow, AgentVersionRow } from './repository.js';
 import { isUnsafeSkillBody } from '../skills/injection.domain.js';
@@ -64,12 +71,19 @@ export function isUsableSkill(skill: Pick<PromptSkill, 'enabled' | 'body'>): boo
   return skill.enabled && !isUnsafeSkillBody(skill.body);
 }
 
+/** A skill as sent to the reviewer: its identity for the run's record, and the text. */
+export interface SentSkill extends RunSkill {
+  text: string;
+}
+
 /**
- * The skill texts sent to the reviewer, from an agent's linked skills (already
+ * The skills sent to the reviewer, from an agent's linked skills (already
  * ordered). Only usable skills are sent.
  */
-export function toPromptSkills(linked: { skill: PromptSkill }[]): string[] {
-  return linked.filter((l) => isUsableSkill(l.skill)).map((l) => formatSkill(l.skill));
+export function toPromptSkills(linked: { skill: PromptSkill & RunSkill }[]): SentSkill[] {
+  return linked
+    .filter((l) => isUsableSkill(l.skill))
+    .map(({ skill }) => ({ id: skill.id, name: skill.name, text: formatSkill(skill) }));
 }
 
 /**

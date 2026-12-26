@@ -48,7 +48,12 @@ states, helpers, graph layout, index rebuild, prior PRs) and `lib/hooks/blast.te
 Onboarding tour: `OnboardingView.test.tsx` (page, sections, polling) and
 `components/app-shell/helpers.test.ts`. PR Brief: `OverviewTab/OverviewTab.test.tsx` (card states,
 risks, review focus), the PR page's `page.test.tsx` (new head commit) and `helpers.test.ts` (target in
-the address), and the target cases in `DiffTab.test.tsx` and `FileCard.test.tsx`.
+the address), and the target cases in `DiffTab.test.tsx` and `FileCard.test.tsx`. Agent performance:
+`lib/period.test.ts`, `lib/hooks/agent-performance.test.tsx`, `components/agent-metrics/`
+(`metrics.test.tsx`, `period-flow.test.tsx`), `AgentPerformanceView.test.tsx` and the
+`AgentTable` / `CostBreakdown` helper tests, `StatsTab.test.tsx`, `agents/[id]/page.test.tsx`,
+`components/app-shell/AppShell.test.tsx` (`syncPulls`) and the trace drawer tests in
+`components/run-trace/`.
 
 **server-unit** — the DB-free majority: adapters, prompt assembly, grounding,
 repo-intel ranking & indexing, pricing, route smoke, the intent layer (link
@@ -61,7 +66,8 @@ consistency and anchors), Blast radius (`blast-domain.test.ts`,
 (`onboarding-tour.test.ts`), the PR Brief's known lines, answer and reference checks, model input and
 token budget (`brief-rules.test.ts`), index runs and jobs
 (`repo-intel-resync.test.ts`, `repo-intel-concurrency.test.ts`,
-`jobs-failure.test.ts`) and the SSRF-fenced
+`jobs-failure.test.ts`), the counting rules of agent performance
+(`agent-performance-domain.test.ts`) and the SSRF-fenced
 fetcher (`safe-fetch.test.ts`). The `typecheck` job also
 runs on Windows, which doubles as the `@ast-grep/napi` prebuilt gate (install
 fails there if the win32 prebuilt is missing).
@@ -78,7 +84,9 @@ state, idempotency) and Blast radius (`blast.it.test.ts`: callers linked by the
 real SQL, per-symbol cap, partial and missing index, workspace 404) and the onboarding
 tour (`onboarding.it.test.ts`: real index rows, a temporary clone, a mock model, the real
 OpenRouter provider against a local HTTP server) and the PR Brief (`brief.it.test.ts`: routes,
-workspace 404, one call for parallel requests, failure reasons, missing data, the log record). They self-skip when Docker is unavailable. `intent.it.test.ts`
+workspace 404, one call for parallel requests, failure reasons, missing data, the log record) and agent
+performance (`agent-performance.it.test.ts`: both routes give the same numbers, workspace scoping, 422
+cases, reading changes nothing). They self-skip when Docker is unavailable. `intent.it.test.ts`
 and `reviews.it.test.ts` pass an empty `MockSecretsProvider` and a
 `MockGitHubClient`, because review-run pre-work derives the intent and would
 otherwise reach the real `~/.devdigest/secrets.json`, GitHub and OpenRouter.

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { dayBucket, formatUsd } from "./format";
+import { dayBucket, formatDuration, formatUsd } from "./format";
 
 describe("formatUsd", () => {
   it.each([
@@ -34,6 +34,20 @@ describe("formatUsd", () => {
     expect(formatUsd(1.5, { estimated: true })).toBe("~$1.50");
     expect(formatUsd(null, { estimated: true })).toBe("—");
     expect(formatUsd(0.014, { estimated: false })).toBe("$0.0140");
+  });
+});
+
+describe("formatDuration", () => {
+  it.each([
+    [null, "—"],
+    [0, "0.0s"],
+    [8240, "8.2s"],
+    [59_960, "1m 0s"], // never "60.0s"
+    [65_000, "1m 5s"],
+    [3_599_700, "1h 0m"],
+    [3_720_000, "1h 2m"],
+  ])("formatDuration(%s) → %s", (input, expected) => {
+    expect(formatDuration(input)).toBe(expected);
   });
 });
 

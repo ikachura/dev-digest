@@ -1,4 +1,4 @@
-# Spec: Agent Performance and agent Stats | Spec ID: SPEC-06 | Status: approved
+# Spec: Agent Performance and agent Stats | Spec ID: SPEC-06 | Status: implemented
 Supersedes: —
 
 ## Problem and why

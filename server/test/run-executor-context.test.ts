@@ -114,6 +114,7 @@ async function run(
     insertReview: async () => ({ id: 'review-1' }),
     insertFindings: async () => [],
     markReviewed: async () => undefined,
+    saveRunSkills: async () => undefined,
     completeAgentRun: async (_runId: string, row: { status: string }) => statuses.push(row.status),
     saveRunTrace: async (_runId: string, trace: RunTrace) => traces.push(trace),
   } as unknown as ReviewRepository;

@@ -13,6 +13,8 @@ interface ShellContextOptions {
   onOpenCommandPalette: () => void;
   /** Asks before removing a repo (the AppShell's ConfirmDialog). */
   onRemoveRepo: (id: string) => void;
+  /** False: only show an already cached PR count, never load the list. */
+  syncPulls: boolean;
 }
 
 /**
@@ -20,14 +22,14 @@ interface ShellContextOptions {
  * list/active repo (mapped to the shell shape), theme, PR count, and the repo
  * selection / add / removal actions.
  */
-export function useShellContext({ onOpenCommandPalette, onRemoveRepo }: ShellContextOptions): ShellContext {
+export function useShellContext({ onOpenCommandPalette, onRemoveRepo, syncPulls }: ShellContextOptions): ShellContext {
   const pathname = usePathname() ?? "/";
   const router = useGuardedRouter();
   const rawRouter = useRouter();
   const guard = useGuard();
   const { theme, toggle } = useTheme();
   const { repoId, repos, activeRepo, setRepoId } = useActiveRepo();
-  const { data: pulls } = usePulls(repoId);
+  const { data: pulls } = usePulls(repoId, { enabled: syncPulls });
 
   const onSelectRepo = React.useCallback(
     // Guard the whole switch: the repo must not change if the user stays.

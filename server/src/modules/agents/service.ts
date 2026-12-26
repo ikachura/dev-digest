@@ -17,6 +17,7 @@ import {
   toAgentVersionDto,
   toPromptSkills,
   unsafeNewLinks,
+  type SentSkill,
 } from './helpers.js';
 
 /**
@@ -156,12 +157,12 @@ export class AgentsService {
   }
 
   /**
-   * The skill texts for an agent's review prompt: linked skills in link order,
-   * globally disabled ones dropped, each formatted by `formatSkill`. Empty when
+   * The skills for an agent's review prompt: linked skills in link order, globally
+   * disabled ones dropped, `text` formatted by `formatSkill`. Empty when
    * nothing is linked — the caller then omits the prompt section entirely.
    * The caller has already resolved the agent inside its workspace.
    */
-  async promptSkills(agentId: string): Promise<string[]> {
+  async promptSkills(agentId: string): Promise<SentSkill[]> {
     return toPromptSkills(await this.repo.linkedSkills(agentId));
   }
 

@@ -1,32 +1,45 @@
 {
   "title": "Agent Performance",
-  "subtitle": "Accept-rate is the headline quality signal · cost shown as a breakdown",
-  "loadError": "Could not load agent performance.",
+  "subtitle": "Which agents earn their keep: accept rate is the quality signal",
+  "empty": {
+    "never": {
+      "title": "No finished agent runs yet",
+      "body": "To run a review, open a pull request of a connected repository and click Run Review. The numbers appear here when the run ends."
+    },
+    "period": {
+      "title": "No runs in this period",
+      "body": "Choose another period above."
+    }
+  },
   "summary": {
     "totalRuns": "Total runs",
-    "avgAcceptRate": "Avg accept-rate",
     "totalCost": "Total cost",
-    "mostActive": "Most active"
-  },
-  "costByAgent": "Cost by agent",
-  "costByModel": "Cost by model",
-  "noCost": "No cost recorded yet.",
-  "sort": {
-    "acceptRate": "accept-rate",
-    "runs": "runs",
-    "cost": "cost"
+    "avgAcceptRate": "Avg accept rate",
+    "mostActive": "Most-active agent",
+    "runs": "{count, plural, one {# run} other {# runs}}"
   },
   "table": {
+    "label": "Agents",
     "agent": "Agent",
-    "accept": "Accept",
     "runs": "Runs",
-    "findings": "Findings",
-    "cost": "Cost",
-    "trend": "Trend"
+    "avgCost": "Avg cost",
+    "avgDuration": "Avg duration",
+    "acceptRate": "Accept rate",
+    "lastRun": "Last run",
+    "actions": "Actions",
+    "view": "View",
+    "viewAgent": "View {name}",
+    "lastRuns": "Last runs of {name}",
+    "recent": "{count, plural, one {Last run} other {Last # runs}}",
+    "noRuns": "No runs in this period",
+    "deletedAgents": "Deleted agents"
   },
-  "empty": {
-    "title": "No agent runs yet",
-    "body": "Run a review (manually) to populate per-agent performance."
-  },
-  "perAgent": "Per-agent"
+  "cost": {
+    "title": "Cost breakdown",
+    "byAgent": "By agent",
+    "byModel": "By model",
+    "byAgentLabel": "Cost by agent",
+    "byModelLabel": "Cost by model",
+    "unknownModel": "Unknown model"
+  }
 }

@@ -97,6 +97,7 @@ async function run(intent?: IntentProvider) {
     insertReview: async () => ({ id: 'review-1' }),
     insertFindings: async () => [],
     markReviewed: async () => undefined,
+    saveRunSkills: async () => undefined,
     completeAgentRun: async (_runId: string, row: { status: string }) => {
       completed.push(row);
     },

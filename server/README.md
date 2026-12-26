@@ -81,6 +81,7 @@ flowchart TB
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills"]
     skills["skills<br/>/skills · /skills/:id/versions(/:v/restore)<br/>/skills/import/(preview|url)"]
     conventions["conventions<br/>/repos/:id/conventions(/extract|/skill)"]
+    performance["agent-performance<br/>/agents/performance · /agents/:id/stats"]
   end
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
@@ -119,7 +120,8 @@ through `SecretsProvider` (`~/.devdigest/secrets.json`, mode `0600`, with
 Migrations are **not** applied on boot — run `pnpm db:migrate` (pgvector is
 enabled by migration `0000`; `./scripts/dev.sh` runs it on every start). An
 existing dev DB needs `0015_*` (the M3 `pr_intent` columns) before
-`/pulls/:id/intent` works. `pnpm db:seed` is idempotent demo data
+`/pulls/:id/intent` works, and `0017_*` (`agent_runs.skills`) before review runs and run reads
+work. `pnpm db:seed` is idempotent demo data
 (`acme/payments-api`, PR #482 with its intent row, the two built-in agents).
 The seed also refreshes the demo PR's files (with patches) and findings in an
 existing DB, so re-run `pnpm db:seed` once to see the Smart Diff demo
@@ -183,6 +185,43 @@ flowchart TD
 - **Known limitation.** Routes come from the text search of the index. A client file that calls
   `api.get('/users')` can appear in Critical paths as a file with a route, and a route is missed when
   its path is on the next line or the framework uses decorators or route files (NestJS, Next.js).
+
+Agent performance (SPEC-06) routes, workspace scoped. Both read saved data only (no LLM, no
+GitHub), each answer from one read-only `repeatable read` snapshot.
+
+| Route | Answer | Errors |
+|---|---|---|
+| `GET /agents/performance` | `AgentPerf`: totals, one row per agent, one common row for deleted agents, cost by model, intervals | 422 |
+| `GET /agents/:id/stats` | `AgentStats`: the same metrics for one agent, findings by category and severity, skill use, run history | 404 agent not in the workspace · 422 |
+
+The query of both is nothing (= 30 days), `period=1d`, `period=30d`, or `from` with `to` (ISO
+moments with an offset). 422: only one of `from` / `to`, either of them together with `period`,
+`from` not before `to`, a range longer than 367 × 24 h, a year outside 1–9999, or a bad agent id.
+
+Counting rules, shared by both routes (`modules/agent-performance/performance.domain.ts`):
+
+- A run counts when its status is `done`, `failed` or `cancelled` and it started in
+  `[start, end)`.
+- Total cost is the sum of the saved costs (`0` is a cost), also split into `billed_cost_usd` and
+  `estimated_cost_usd`; average cost divides by the runs that have one (`runs_without_cost` counts
+  the rest). Without any saved cost these values are `null`.
+- Average duration uses `done` runs only. Accept rate is accepted / (accepted + dismissed)
+  findings of the runs, `null` without decisions.
+- Chart intervals are counted back from the end of the period: 4 h up to 48 h, 24 h up to 14 days,
+  7 days beyond that.
+- The most active agent is the existing agent with the most runs (a tie goes to the later run).
+  Cost by model uses the provider and model saved with the run.
+- Skill use counts only runs with a record in `agent_runs.skills` (`null` = no record, `[]` = no
+  skills). The executor saves the ids and names of the skills it sends, right after reading them.
+
+**Known limits.**
+
+- Failed and cancelled runs have no saved cost or tokens, so the totals can be lower than what was
+  spent.
+- Runs made before the skills record existed have none, and nothing fills it in.
+- CI runs are not saved yet; every saved run has `source: 'local'`.
+- Right after a bulk import of runs or findings, the first answers can be slow until Postgres has
+  collected statistics on the new rows.
 
 ## Review context (non-obvious)
 

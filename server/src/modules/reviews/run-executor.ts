@@ -229,8 +229,17 @@ export class ReviewRunExecutor {
 
       // M2 — the agent's linked skills, in link order, globally disabled ones
       // dropped (AgentsService owns agent_skills). Omitted when empty so the
-      // prompt stays byte-identical to the no-skills shape.
-      const skills = await this.agentSkills.promptSkills(agent.id);
+      // prompt stays byte-identical to the no-skills shape. A queued run can be
+      // cancelled before its turn: then it reads nothing and gets no record.
+      if (this.container.runBus.isCancelled(runId)) throw new RunCancelledError();
+      const sentSkills = await this.agentSkills.promptSkills(agent.id);
+      // SPEC-06 — saved now, so a run that fails or is cancelled later keeps it.
+      await this.repo.saveRunSkills(
+        workspaceId,
+        runId,
+        sentSkills.map(({ id, name }) => ({ id, name })),
+      );
+      const skills = sentSkills.map((s) => s.text);
       if (skills.length > 0) {
         // Same join as reviewer-core's assemblePrompt `## Skills / rules` block.
         skillsBlock = skills.join('\n\n');

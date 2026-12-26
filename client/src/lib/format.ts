@@ -21,6 +21,17 @@ export function formatUsd(
   return `${approx}$${value.toFixed(abs < 1 ? 4 : 2)}`;
 }
 
+/** Run duration: "8.2s" · "1m 5s" · "1h 2m"; null → "—" (unknown). */
+export function formatDuration(ms: number | null): string {
+  if (ms == null) return "—";
+  const tenths = Math.round(ms / 100);
+  if (tenths < 600) return `${(tenths / 10).toFixed(1)}s`;
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+  const minutes = Math.round(ms / 60_000);
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
 /** Calendar-day bucket of a timestamp relative to `now`, in the viewer's local time zone. */
 export type DayBucket =
   | { kind: "today" }
