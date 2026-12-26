@@ -17,17 +17,21 @@ The order is part of the spec (AC-24): the first condition that applies decides.
 2. **Agent.** Reads `.devdigest/agents/$DEVDIGEST_AGENT.yaml`, validates it against
    `AgentManifest`, and reads its skills. Other manifests are ignored.
 3. **Changed files** between the two commits of the event. Only DevDigest's own files
-   (`.devdigest/**`, `.github/workflows/devdigest-review.yml`) → nothing to review. A list
-   of 300 files may be cut, so it never counts as "only own files".
-4. **Diff.** HTTP 406 → too large, failed. Then the head commit is read: another one than
-   the commit of the event → outdated, failed.
+   (`.devdigest/**`, `.github/workflows/devdigest-review.yml`) → nothing to review, if the
+   PR still has the head commit and base branch of the event; otherwise outdated, failed.
+   A list of 300 files may be cut, so it never counts as "only own files".
+4. **Diff.** HTTP 406 → too large, failed. Then the same check of head commit and base
+   branch → outdated, failed.
 5. **Review** by `reviewPullRequest`, the engine of the studio, over the diff without the
    own files. If a change has no parsed file (deleted, binary, renamed only) or a quoted
    name, map-reduce would lose it, so the whole diff goes in one pass. Verdict and gate
    come from the grounded findings and `ci_fail_on`.
 6. **Result file** `devdigest-result.json` (`CiResultArtifact`: numbers and versions only).
 7. **Post** on the reviewed commit: a review, a comment that names the commit, or nothing.
-8. **Outcome and exit code.**
+8. **Earlier requests.** After a passing `github_review`, the runner dismisses its own earlier
+   "Changes requested" reviews (known by a hidden marker), unless the PR has a newer commit or another base.
+   A failure here is a warning and changes nothing else.
+9. **Outcome and exit code.**
 
 `src/run.ts` (`runCi`) holds this flow with injected dependencies; `src/index.ts` wires
 them to the real world and is the only file that prints.
@@ -59,6 +63,7 @@ Path aliases declared in `agent-runner/tsconfig.json`:
 | `@devdigest/reviewer-core/*` | `../reviewer-core/src/*` |
 | `@devdigest/shared` | `../server/src/vendor/shared/index.ts` |
 | `@devdigest/shared/*` | `../server/src/vendor/shared/*` |
+| `@devdigest/ci/*` | `../server/src/modules/ci/*` (tests only) |
 
 If you lift this module onto a fresh branch or repo, bring `reviewer-core/` and
 `server/src/vendor/shared/` along (or re-point the aliases). `npm run build` (`ncc`)

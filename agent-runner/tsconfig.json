@@ -23,6 +23,7 @@
       "zod/*": ["./node_modules/zod/*"],
       "@devdigest/shared": ["../server/src/vendor/shared/index.ts"],
       "@devdigest/shared/*": ["../server/src/vendor/shared/*"],
+      "@devdigest/ci/*": ["../server/src/modules/ci/*"],
       "@devdigest/reviewer-core": ["../reviewer-core/src/index.ts"],
       "@devdigest/reviewer-core/*": ["../reviewer-core/src/*"]
     }

@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
+  dismissOldRequests,
   fetchChangedFiles,
-  fetchHeadSha,
   fetchPrDiff,
+  isCurrent,
   postGithubReview,
   postPrComment,
   type FetchLike,
@@ -15,6 +16,7 @@ const ctx = {
   prNumber: 42,
   baseSha: 'b'.repeat(40),
   headSha: 'a'.repeat(40),
+  baseRef: 'main',
 };
 
 /** Answers in order and records the requests. Nothing here reaches the network. */
@@ -31,8 +33,8 @@ function answers(...list: (Response | Error)[]) {
 
 describe('reads', () => {
   it('uses the API address of the job, the token and a time limit', async () => {
-    const { fetchImpl, calls } = answers(Response.json({ head: { sha: 'x' } }), new Response('diff'));
-    expect(await fetchHeadSha(ctx, 'tok', fetchImpl)).toBe('x');
+    const { fetchImpl, calls } = answers(Response.json({ head: { sha: ctx.headSha }, base: { ref: 'main', sha: 'moved on' } }), new Response('diff'));
+    expect(await isCurrent(ctx, 'tok', fetchImpl)).toBe(true);
     expect(await fetchPrDiff(ctx, '', fetchImpl)).toBe('diff');
     expect(calls.map((c) => c.url)).toEqual(
       Array(2).fill('https://github.example/api/v3/repos/acme/widgets/pulls/42'),
@@ -69,9 +71,9 @@ describe('reads', () => {
   it('gives the kind of a network error, not its text', async () => {
     const refused = Object.assign(new TypeError('foreign text'), { cause: { code: 'ECONNREFUSED' } });
     const timeout = new DOMException('foreign text', 'TimeoutError');
-    const read = (err: Error) => fetchHeadSha(ctx, 't', answers(err).fetchImpl);
+    const read = (err: Error) => isCurrent(ctx, 't', answers(err).fetchImpl);
     await expect(read(refused)).rejects.toThrow(/\(ECONNREFUSED\)$/);
-    await expect(read(timeout as unknown as Error)).rejects.toThrow(/\(over 30 seconds\)$/);
+    await expect(read(timeout as unknown as Error)).rejects.toThrow(/\(too slow\)$/);
   });
 });
 
@@ -80,8 +82,8 @@ describe('posts', () => {
 
   it('attaches the review to the reviewed commit, also in the retry without comments', async () => {
     const { fetchImpl, calls } = answers(new Response('', { status: 422 }));
-    await postGithubReview(ctx, 't', { body: 'b', event: 'APPROVE', comments }, fetchImpl);
-    const base = { commit_id: ctx.headSha, body: 'b', event: 'COMMENT' };
+    await postGithubReview(ctx, 't', { body: 'b', event: 'APPROVE', comments }, 'agent-1', fetchImpl);
+    const base = { commit_id: ctx.headSha, body: '<!-- devdigest-review agent=agent-1 -->\nb', event: 'COMMENT' };
     expect(calls.map((c) => c.body)).toEqual([{ ...base, comments }, base]);
   });
 
@@ -89,7 +91,7 @@ describe('posts', () => {
     const no = () => new Response('', { status: 422 });
     const { fetchImpl } = answers(no(), no());
     const review = { body: 'b', event: 'COMMENT' as const, comments };
-    await expect(postGithubReview(ctx, 't', review, fetchImpl)).rejects.toThrow(/HTTP 422/);
+    await expect(postGithubReview(ctx, 't', review, 'agent-1', fetchImpl)).rejects.toThrow(/HTTP 422/);
   });
 
   it('cuts a long body without half a character and keeps the commit', async () => {
@@ -98,5 +100,48 @@ describe('posts', () => {
     const body = String(calls[0]!.body.body);
     expect(body.length).toBeLessThan(65_536);
     expect(body).toMatch(/x\n\n_The review is longer.*was cut here\._\n\n_Reviewed commit: a{40}_$/);
+  });
+});
+
+describe('dismissOldRequests', () => {
+  const mark = '<!-- devdigest-review agent=agent-1 -->\ntext';
+  const review = (id: number, over: Record<string, unknown> = {}) => ({
+    id,
+    state: 'CHANGES_REQUESTED',
+    body: mark,
+    user: { login: 'github-actions[bot]' },
+    ...over,
+  });
+  const others = Array.from({ length: 95 }, (_, i) => review(100 + i, { state: 'COMMENTED' }));
+  const pages = () => [
+    Response.json([
+      review(1),
+      review(2, { user: { login: 'a-person' } }),
+      review(3, { body: 'of another workflow' }),
+      review(4, { state: 'DISMISSED' }),
+      review(5, { user: null, body: null }),
+      ...others,
+    ]),
+    Response.json([review(6), review(7, { body: mark.replace('agent-1', 'replaced-agent') })]),
+  ];
+  const reviews = 'https://github.example/api/v3/repos/acme/widgets/pulls/42/reviews';
+
+  it('dismisses only its own requests, on every page', async () => {
+    const { fetchImpl, calls } = answers(...pages());
+    await dismissOldRequests(ctx, 't', fetchImpl);
+    expect(calls.map((c) => `${c.init.method ?? 'GET'} ${c.url.replace(reviews, '')}`)).toEqual([
+      'GET ?per_page=100&page=1',
+      'GET ?per_page=100&page=2',
+      'PUT /1/dismissals',
+      'PUT /6/dismissals',
+      'PUT /7/dismissals',
+    ]);
+    expect(calls[2]!.body).toEqual({ event: 'DISMISS', message: expect.stringMatching(/passed/) });
+  });
+
+  it('goes on after a refusal and reports it', async () => {
+    const { fetchImpl, calls } = answers(...pages(), new Response('foreign', { status: 403 }));
+    await expect(dismissOldRequests(ctx, 't', fetchImpl)).rejects.toThrow(/earlier review \(HTTP 403\)$/);
+    expect(calls).toHaveLength(5);
   });
 });

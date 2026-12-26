@@ -66,7 +66,7 @@ export async function main(
   const secrets = [env.OPENROUTER_API_KEY, env.GITHUB_TOKEN];
   const write = deps.print ?? ((line: string) => console.log(line));
   const say = (text: string) => write(`[agent-runner] ${clean(text, secrets)}`);
-  const annotate = (level: 'notice' | 'error', text: string) =>
+  const annotate = (level: 'notice' | 'warning' | 'error', text: string) =>
     write(`::${level}::${clean(text, secrets).replaceAll('%', '%25')}`);
 
   const version = runnerVersion();
@@ -83,6 +83,7 @@ export async function main(
 
   const { level, text } = summary(result);
   annotate(level, text);
+  if ('warning' in result && result.warning) annotate('warning', result.warning);
   // The last step of the workflow passes only with a known outcome (AC-24).
   if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `outcome=${result.outcome}\n`);
   return PASSING.includes(result.outcome) ? 0 : 1;

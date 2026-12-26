@@ -6,8 +6,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { CiResultArtifact } from '@devdigest/shared';
-import { buildAgentFiles } from '../../server/src/modules/ci/manifest.domain.js';
-import { RUNNER_PATH } from '../../server/src/modules/ci/constants.js';
+import { buildAgentFiles } from '@devdigest/ci/manifest.domain.js';
+import { RUNNER_PATH } from '@devdigest/ci/constants.js';
 
 /**
  * The built runner, alone in a strange repository (SPEC-09 AC-22): only `index.js` is
@@ -57,7 +57,7 @@ describe.skipIf(!built)('the built runner', () => {
     writeFileSync(path.join(root, 'offline.mjs'), OFFLINE);
     writeFileSync(
       path.join(root, 'event.json'),
-      JSON.stringify({ pull_request: { number: 5, title: 'T', body: null, base: { sha: BASE }, head: { sha: HEAD } } }),
+      JSON.stringify({ pull_request: { number: 5, title: 'T', body: null, base: { sha: BASE, ref: 'main' }, head: { sha: HEAD } } }),
     );
     server = createServer((req, res) => {
       const chunks: Buffer[] = [];
@@ -84,7 +84,7 @@ describe.skipIf(!built)('the built runner', () => {
           return json({ files: files.map((filename) => ({ filename, status: 'modified' })) });
         }
         if (req.headers.accept?.includes('diff')) return res.end(DIFF);
-        return json({ head: { sha: HEAD } });
+        return json({ head: { sha: HEAD }, base: { ref: 'main' } });
       });
     });
     await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -158,7 +158,10 @@ describe.skipIf(!built)('the built runner', () => {
 
     const own = await start(cwd, { key: 'key' });
     expect(own).toMatchObject({ code: 0, output: 'outcome=nothing_to_review\n' });
-    expect(requests.map((r) => r.url)).toEqual([`/repos/acme/widgets/compare/${BASE}...${HEAD}`]);
+    expect(requests.map((r) => r.url)).toEqual([
+      `/repos/acme/widgets/compare/${BASE}...${HEAD}`,
+      '/repos/acme/widgets/pulls/5',
+    ]);
   });
 
   it('starts through a symlink to the folder and to the file', async () => {

@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse } from 'yaml';
 import type { CiPostAs, CiTrigger } from '@devdigest/shared';
-import { buildAgentFiles, type ManifestAgent } from '../../server/src/modules/ci/manifest.domain.js';
-import { buildWorkflow } from '../../server/src/modules/ci/workflow.domain.js';
-import { CHECK_NAME, EXPORT_BRANCH, RUNNER_PATH } from '../../server/src/modules/ci/constants.js';
+import { buildAgentFiles, type ManifestAgent } from '@devdigest/ci/manifest.domain.js';
+import { buildWorkflow } from '@devdigest/ci/workflow.domain.js';
+import { CHECK_NAME, EXPORT_BRANCH, RUNNER_PATH } from '@devdigest/ci/constants.js';
 import { loadManifest } from '../src/manifest.js';
 import { loadSkillBodies } from '../src/skills.js';
 import { refuseWorkflow } from '../src/workflow-check.js';
@@ -105,7 +105,8 @@ describe('the workflow as YAML (U2.4, AC-19, AC-20)', () => {
     const text = generate(triggers, postAs);
     expect(refuseWorkflow(text)).toBeNull();
     const w = parse(text) as Workflow;
-    expect(w.on).toEqual({ pull_request: { types: triggers } });
+    // `edited` is no choice of the user: it is there for a changed base branch.
+    expect(w.on).toEqual({ pull_request: { types: [...triggers, 'edited'] } });
     expect(w.permissions).toEqual({ contents: 'read', 'pull-requests': 'write' });
     expect(Object.keys(w.jobs)).toEqual(['review']);
     const job = w.jobs.review!;

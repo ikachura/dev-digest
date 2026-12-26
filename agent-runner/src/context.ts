@@ -14,6 +14,8 @@ export interface PrContext {
   /** Both commits come from the event, so they are the ones that started the job. */
   baseSha: string;
   headSha: string;
+  /** Base branch of the event; the PR may have another one by now. */
+  baseRef: string;
   runId: number;
   runAttempt: number;
   /** PR title and description (untrusted, author-controlled). */
@@ -28,7 +30,7 @@ const PullRequestEvent = z.object({
     number: z.number().int().positive(),
     title: z.string().nullish(),
     body: z.string().nullish(),
-    base: z.object({ sha: Sha }),
+    base: z.object({ sha: Sha, ref: z.string().min(1) }),
     head: z.object({ sha: Sha }),
   }),
 });
@@ -69,6 +71,7 @@ export function resolvePrContext(env: CiEnv, readFile: typeof readFileSync = rea
     prNumber: pr.number,
     baseSha: pr.base.sha,
     headSha: pr.head.sha,
+    baseRef: pr.base.ref,
     runId: positiveInt(env, 'GITHUB_RUN_ID'),
     runAttempt: positiveInt(env, 'GITHUB_RUN_ATTEMPT'),
     title: pr.title ?? '',

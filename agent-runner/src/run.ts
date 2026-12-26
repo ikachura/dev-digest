@@ -7,9 +7,10 @@ import { loadSkillBodies } from './skills.js';
 import { resolvePrContext, type CiEnv } from './context.js';
 import { canSliceByFile, isOwnFile, parseUnifiedDiff, stripIgnoredFiles } from './diff.js';
 import {
+  dismissOldRequests,
   fetchChangedFiles,
-  fetchHeadSha,
   fetchPrDiff,
+  isCurrent,
   postGithubReview,
   postPrComment,
   type FetchLike,
@@ -50,6 +51,8 @@ export type RunCiResult =
       artifact: CiResultArtifact;
       payload: GitHubReviewPayload;
       failOn: AgentManifest['ci_fail_on'];
+      /** Safe to print: a problem that does not change the outcome. */
+      warning?: string;
     }
   | { outcome: 'nothing_to_review' }
   /** `error` is safe to print. A result file exists only if the post was what failed. */
@@ -111,19 +114,24 @@ async function run(deps: RunCiDeps): Promise<RunCiResult> {
   }
   const ctx = resolvePrContext(env, readFile);
 
+  const requireCurrent = async () => {
+    if (await isCurrent(ctx, token, fetchImpl)) return;
+    throw new RunnerError(
+      'This run is outdated: the pull request has a newer commit or another base branch. ' +
+        'The run of its current state decides.',
+    );
+  };
+
   // 3. Only DevDigest's own files (AC-26). An empty or cut list proves nothing.
   const changed = await fetchChangedFiles(ctx, token, fetchImpl);
   if (changed.complete && changed.names.length > 0 && changed.names.every(isOwnFile)) {
+    await requireCurrent();
     return { outcome: 'nothing_to_review' };
   }
 
-  // 4. The diff (AC-27) and, after it, the head it belongs to (AC-29).
+  // 4. The diff (AC-27) and, after it, the state it belongs to (AC-29).
   const rawDiff = await fetchPrDiff(ctx, token, fetchImpl);
-  if ((await fetchHeadSha(ctx, token, fetchImpl)) !== ctx.headSha) {
-    throw new RunnerError(
-      'This run is outdated: the pull request has a newer commit. The run of that commit decides.',
-    );
-  }
+  await requireCurrent();
   const diff = parseUnifiedDiff(stripIgnoredFiles(rawDiff));
   if (!diff.raw.trim()) {
     throw new RunnerError('GitHub gave no changes to review for this pull request');
@@ -167,14 +175,26 @@ async function run(deps: RunCiDeps): Promise<RunCiResult> {
   writeFile(deps.resultPath, `${JSON.stringify(artifact, null, 2)}\n`);
 
   // 7. The post; `none` = exit code only.
-  if (postAs.data === 'github_review') await postGithubReview(ctx, token, payload, fetchImpl);
+  if (postAs.data === 'github_review') await postGithubReview(ctx, token, payload, manifest.id, fetchImpl);
   if (postAs.data === 'pr_comment') await postPrComment(ctx, token, payload.body, fetchImpl);
 
   // 8. The gate (AC-30).
+  const outcomeName = artifact.blockers > 0 ? 'blocked' : 'reviewed';
+  let warning: string | undefined;
+  if (outcomeName === 'reviewed' && postAs.data === 'github_review') {
+    try {
+      // A review takes minutes. An earlier request may belong to a newer commit by now.
+      if (await isCurrent(ctx, token, fetchImpl)) await dismissOldRequests(ctx, token, fetchImpl);
+    } catch (err) {
+      const reason = err instanceof RunnerError ? err.message : errorKind(err);
+      warning = `An earlier "Changes requested" review may still block the merge; dismiss it by hand. ${reason}`;
+    }
+  }
   return {
-    outcome: artifact.blockers > 0 ? 'blocked' : 'reviewed',
+    outcome: outcomeName,
     artifact,
     payload,
     failOn: manifest.ci_fail_on,
+    ...(warning ? { warning } : {}),
   };
 }
