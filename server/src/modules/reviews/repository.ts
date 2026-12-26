@@ -1,6 +1,6 @@
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
-import type { Finding, RunSkill, RunSummary, RunTrace } from '@devdigest/shared';
+import type { RunSkill, RunSummary, RunTrace } from '@devdigest/shared';
 
 /**
  * A2 — review data-access. The ONLY layer touching the DB for the review
@@ -14,7 +14,7 @@ import type { Finding, RunSkill, RunSummary, RunTrace } from '@devdigest/shared'
  * the intent module (`IntentRepository`); reviews reaches it via IntentService.
  */
 
-import type { FindingRow, PullRow } from '../../db/rows.js';
+import type { AgentRow, FindingRow, PullRow } from '../../db/rows.js';
 export type { FindingRow, PullRow };
 
 export type ReviewRow = typeof t.reviews.$inferSelect;
@@ -22,6 +22,7 @@ export type ReviewRow = typeof t.reviews.$inferSelect;
 import * as reviewRepo from './repository/review.repo.js';
 import * as runRepo from './repository/run.repo.js';
 import * as pullRepo from './repository/pull.repo.js';
+import type { AgentRunResult, AgentRunValues, CompletedAgentRun } from './repository/run.repo.js';
 
 export class ReviewRepository {
   constructor(private db: Db) {}
@@ -41,24 +42,6 @@ export class ReviewRepository {
   }
 
   // ---- reviews + findings -------------------------------------------------
-
-  insertReview(values: {
-    workspaceId: string;
-    prId: string;
-    agentId: string | null;
-    runId: string | null;
-    kind: 'summary' | 'review';
-    verdict: string | null;
-    summary: string | null;
-    score: number | null;
-    model: string | null;
-  }): Promise<ReviewRow> {
-    return reviewRepo.insertReview(this.db, values);
-  }
-
-  insertFindings(reviewId: string, findings: Finding[]): Promise<FindingRow[]> {
-    return reviewRepo.insertFindings(this.db, reviewId, findings);
-  }
 
   /** Reviews for a PR (newest first), each with its findings. */
   reviewsForPull(prId: string): Promise<{ review: ReviewRow; findings: FindingRow[] }[]> {
@@ -144,38 +127,32 @@ export class ReviewRepository {
     return runRepo.createAgentRun(this.db, values);
   }
 
+  /** A multi-agent run with one running agent run per agent; `runIds` in their order. */
+  createMultiAgentRun(values: {
+    workspaceId: string;
+    prId: string;
+    agents: AgentRow[];
+  }): Promise<{ id: string; runIds: string[] }> {
+    return runRepo.createMultiAgentRun(this.db, values);
+  }
+
+  /** Save the commit whose code a multi-agent run reviews. */
+  saveReviewedCommit(workspaceId: string, multiAgentRunId: string, sha: string): Promise<void> {
+    return runRepo.saveReviewedCommit(this.db, workspaceId, multiAgentRunId, sha);
+  }
+
+  /** End a running run and save its result with it; null when it is no longer running. */
   completeAgentRun(
     runId: string,
-    values: {
-      status: 'done' | 'failed' | 'cancelled';
-      durationMs: number;
-      tokensIn: number;
-      tokensOut: number;
-      /** USD; null/omitted when unknown (failed/cancelled run, unpriced model). */
-      costUsd?: number | null;
-      /** True when costUsd is a price-table estimate rather than the billed amount. */
-      costEstimated?: boolean;
-      findingsCount: number;
-      grounding: string;
-      /** Review score (0-100); null on failed/cancelled runs. */
-      score?: number | null;
-      /** Findings that tripped the agent's gate; 0 on failed/cancelled runs. */
-      blockers?: number | null;
-      /** Failure reason (status='failed') / cancellation note. Null clears it. */
-      error?: string | null;
-    },
-  ): Promise<void> {
-    return runRepo.completeAgentRun(this.db, runId, values);
+    values: AgentRunValues,
+    result?: AgentRunResult,
+  ): Promise<CompletedAgentRun | null> {
+    return runRepo.completeAgentRun(this.db, runId, values, result);
   }
 
   /** Record the skills a run sends to the model (`completeAgentRun` never touches them). */
   saveRunSkills(workspaceId: string, runId: string, skills: RunSkill[]): Promise<void> {
     return runRepo.saveRunSkills(this.db, workspaceId, runId, skills);
-  }
-
-  /** Record the head SHA a review ran against (PR-list freshness derivation). */
-  markReviewed(prId: string, sha: string): Promise<void> {
-    return pullRepo.markReviewed(this.db, prId, sha);
   }
 
   /** Persist the WHOLE run log as ONE document. PK = runId → agent_runs. */

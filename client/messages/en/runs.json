@@ -4,16 +4,25 @@
     "trifecta": "trifecta"
   },
   "column": {
+    "deletedAgent": "Deleted agent",
+    "running": "Running",
+    "pending": "The findings are shown when this agent ends.",
+    "noReason": "no reason was saved",
     "noFindings": "No findings.",
     "findingsCount": "{count, plural, one {# finding} other {# findings}}"
   },
   "conflicts": {
     "title": "Where agents disagree",
     "onlyConflicts": "Show only conflicts",
+    "later": "The comparison follows when all agents end.",
+    "nothingToCompare": "There is nothing to compare: fewer than 2 agents finished.",
+    "noProblems": "No agent found a problem.",
     "empty": "No conflicts — the agents agree on every flagged location.",
+    "leftOut": "{count, plural, one {# agent is left out because it did not finish.} other {# agents are left out because they did not finish.}}",
     "didNotFlag": "did not flag"
   },
   "tabs": {
+    "label": "Agents",
     "noSummary": "No summary."
   },
   "trace": {
@@ -134,27 +143,28 @@
   },
   "page": {
     "title": "Multi-Agent Review",
-    "subtitle": "this PR through every enabled agent in parallel",
-    "selectPr": "Select PR",
-    "prItem": "#{number} · {title}",
+    "agents": "{count, plural, one {# agent} other {# agents}} · parallel",
+    "configure": "Configure run",
     "view": {
-      "columns": "columns",
-      "tabs": "tabs"
+      "label": "View",
+      "columns": "Columns",
+      "tabs": "Tabs"
     },
-    "runAll": "Run all agents",
-    "running": "Running…",
-    "meta": "{count} agents · fan-out via p-queue · {duration}s total · {cost}",
-    "noAgents": {
-      "title": "Enable agents to run reviews",
-      "body": "Multi-agent review runs the PR through every enabled agent in parallel. You have no agents enabled yet.",
-      "cta": "Go to Agents"
-    },
-    "noRun": {
-      "title": "No multi-agent run yet",
-      "bodyReady": "Run all enabled agents on this PR to see N columns + conflicts.",
-      "bodySelect": "Select a PR to begin.",
-      "cta": "Run all agents"
-    },
-    "crumb": "Multi-Agent Review"
+    "totalTime": "{duration} total",
+    "unknownCost": "{count, plural, one {# run without a known cost} other {# runs without a known cost}}",
+    "intentCost": "The cost of the PR intent is not included.",
+    "commit": "Reviewed commit {sha}",
+    "commitUnknown": "The reviewed commit is unknown.",
+    "prChanged": "The PR has changed since this run.",
+    "loading": "Loading the results…",
+    "errorTitle": "The results could not be loaded",
+    "errorBody": "Check that the DevDigest API is running, then try again.",
+    "retry": "Retry",
+    "notRefreshed": "The results could not be refreshed. You see the data that was loaded before.",
+    "notFound": {
+      "title": "Multi-agent run not found",
+      "body": "It does not exist in this repository or was deleted.",
+      "cta": "Configure a new run"
+    }
   }
 }

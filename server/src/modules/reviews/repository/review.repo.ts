@@ -8,26 +8,25 @@ export type ReviewRow = typeof t.reviews.$inferSelect;
 
 // ---- reviews + findings ---------------------------------------------------
 
-export async function insertReview(
-  db: Db,
-  values: {
-    workspaceId: string;
-    prId: string;
-    agentId: string | null;
-    runId: string | null;
-    kind: 'summary' | 'review';
-    verdict: string | null;
-    summary: string | null;
-    score: number | null;
-    model: string | null;
-  },
-): Promise<ReviewRow> {
+export interface NewReview {
+  workspaceId: string;
+  prId: string;
+  agentId: string | null;
+  runId: string | null;
+  kind: 'summary' | 'review';
+  verdict: string | null;
+  summary: string | null;
+  score: number | null;
+  model: string | null;
+}
+
+export async function insertReview(db: Pick<Db, 'insert'>, values: NewReview): Promise<ReviewRow> {
   const [row] = await db.insert(t.reviews).values(values).returning();
   return row!;
 }
 
 export async function insertFindings(
-  db: Db,
+  db: Pick<Db, 'insert'>,
   reviewId: string,
   findings: Finding[],
 ): Promise<FindingRow[]> {

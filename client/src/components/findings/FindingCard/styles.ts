@@ -40,6 +40,13 @@ export const s = {
     gap: 10,
     flexWrap: "wrap",
   } satisfies CSSProperties,
+  titleButton: {
+    padding: 0,
+    border: "none",
+    background: "none",
+    textAlign: "left",
+    cursor: "pointer",
+  } satisfies CSSProperties,
   title: (muted: boolean, dismissed: boolean): CSSProperties => ({
     fontSize: 14,
     fontWeight: 600,

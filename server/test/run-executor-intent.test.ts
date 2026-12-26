@@ -94,12 +94,10 @@ async function run(intent?: IntentProvider) {
   const traces: RunTrace[] = [];
   const completed: { status: string }[] = [];
   const repo = {
-    insertReview: async () => ({ id: 'review-1' }),
-    insertFindings: async () => [],
-    markReviewed: async () => undefined,
     saveRunSkills: async () => undefined,
     completeAgentRun: async (_runId: string, row: { status: string }) => {
       completed.push(row);
+      return { review: { id: 'review-1' }, findings: [] };
     },
     saveRunTrace: async (_runId: string, trace: RunTrace) => {
       traces.push(trace);

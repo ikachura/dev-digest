@@ -5,6 +5,7 @@
 import React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { refreshPullsLists } from "./core";
+import { multiAgentKeys } from "./multi-agent";
 import { smartDiffKeys } from "./smart-diff";
 import { api, API_BASE } from "../api";
 import { notify } from "../toast";
@@ -72,6 +73,7 @@ export function useDeleteRun(prId: string | null | undefined) {
       qc.invalidateQueries({ queryKey: ["reviews", prId] });
       // Smart Diff finding lines (file dots, group ● N) come from the reviews too.
       if (prId) qc.invalidateQueries({ queryKey: smartDiffKeys.detail(prId) });
+      qc.invalidateQueries({ queryKey: multiAgentKeys.all });
       // PR-list Cost / Findings / Score are derived from runs + reviews (HW1).
       void refreshPullsLists(qc);
     },
@@ -98,6 +100,7 @@ export function useDeleteReview(prId: string | null | undefined) {
       qc.invalidateQueries({ queryKey: ["reviews", prId] });
       qc.invalidateQueries({ queryKey: ["pr-runs", prId] });
       if (prId) qc.invalidateQueries({ queryKey: smartDiffKeys.detail(prId) });
+      qc.invalidateQueries({ queryKey: multiAgentKeys.all });
       void refreshPullsLists(qc);
     },
   });
@@ -131,23 +134,24 @@ export function useCreatePrComment(prId: string | null | undefined) {
   });
 }
 
-// ---- Run a review (all enabled agents or a specific agent) ----
+// ---- Run a review with a chosen set of agents ----
 export interface RunReviewInput {
   prId: string;
-  agentId?: string;
-  all?: boolean;
+  agentIds: string[];
 }
 
 export function useRunReview() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ prId, agentId, all }: RunReviewInput) =>
-      api.post<ReviewRunResponse>(`/pulls/${prId}/review`, {
-        ...(agentId ? { agentId } : {}),
-        ...(all ? { all } : {}),
-      }),
+    mutationFn: ({ prId, agentIds }: RunReviewInput) =>
+      api.post<ReviewRunResponse>(`/pulls/${prId}/review`, { agentIds }),
+    // The caller shows the error next to the run button — no global toast on top.
+    meta: { skipGlobalErrorToast: true },
     onSuccess: (_d, { prId }) => {
       qc.invalidateQueries({ queryKey: ["reviews", prId] });
+      qc.invalidateQueries({ queryKey: ["pr-runs", prId] });
+      qc.invalidateQueries({ queryKey: ["pr-active-runs", prId] });
+      qc.invalidateQueries({ queryKey: multiAgentKeys.all });
     },
   });
 }
@@ -177,6 +181,8 @@ export function useFindingAction() {
         // A dismiss drops the finding from the Smart Diff dots / group ● N.
         qc.invalidateQueries({ queryKey: smartDiffKeys.detail(prId) });
       }
+      // The decision is shown in the columns and groups of a multi-agent run too.
+      qc.invalidateQueries({ queryKey: multiAgentKeys.all });
       // Dismissing changes the PR list's Findings column and Score (HW1).
       void refreshPullsLists(qc);
     },

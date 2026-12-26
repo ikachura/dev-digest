@@ -1,6 +1,6 @@
 /* PR Detail — /repos/:repoId/pulls/:number. F2 shell extended by A2 with:
    - Findings panel (VerdictBanner + FindingCards)
-   - RunReviewDropdown (run all / a specific agent) + live SSE RunStatus
+   - RunReviewDropdown (a chosen set of agents) + live SSE RunStatus
    - Basic file-by-file diff viewer in the Files tab
    Tab state lives in query (?tab), and so does the target of the Files changed
    tab (?file, ?line). */
@@ -22,10 +22,8 @@ import { readDiffTarget } from "./helpers";
 import { RunTraceDrawer } from "@/components/run-trace";
 import { usePullDetail, usePulls } from "../../../../../lib/hooks";
 import { useQueryClient } from "@tanstack/react-query";
-import { refreshPullsLists } from "@/lib/hooks/core";
-import { intentKeys } from "@/lib/hooks/intent";
 import { useFilesOfStoredHead, useGroupsFollowFiles } from "@/lib/hooks/pull-files";
-import { smartDiffKeys } from "@/lib/hooks/smart-diff";
+import { useRefreshOnAgentEnd } from "@/lib/hooks/useRefreshOnAgentEnd";
 import { usePrReviews, useCancelRun, usePrActiveRuns, usePrRuns, useDeleteRun } from "../../../../../lib/hooks/reviews";
 import { useActiveRepo, useRepoNotFound } from "../../../../../lib/repo-context";
 import { ApiError } from "../../../../../lib/api";
@@ -72,7 +70,7 @@ export default function PRDetailPage() {
   const groupsFollow = useGroupsFollowFiles(prId, detail.dataUpdatedAt);
 
   const isLoading = pullsLoading || (prId != null && detailLoading);
-  const { data: reviews, refetch: refetchReviews } = usePrReviews(prId);
+  const { data: reviews } = usePrReviews(prId);
 
   // Live run tracking is SERVER-SOURCED (agent_runs status='running'): survives
   // navigation AND reload, and self-clears via polling when runs finish.
@@ -89,11 +87,8 @@ export default function PRDetailPage() {
   const invalidateActiveRuns = () => {
     if (prId) qc.invalidateQueries({ queryKey: ["pr-active-runs", prId] });
   };
-  // When a run settles (done OR failed) refresh the full run history too, so a
-  // just-failed run shows up in "Run history" immediately — no page reload.
-  const invalidateRunHistory = () => {
-    if (prId) qc.invalidateQueries({ queryKey: ["pr-runs", prId] });
-  };
+  // Done, failed or cancelled, and on any tab.
+  useRefreshOnAgentEnd(prId, liveRunIds.length);
 
   const tab = search.get("tab") ?? "overview";
   const contentRef = React.useRef<HTMLDivElement>(null);
@@ -171,12 +166,11 @@ export default function PRDetailPage() {
       <PrDetailHeader
         pr={pr}
         prId={prId}
+        repoId={repoId}
         tab={tab}
         findingsCount={findingsCount}
         githubUrl={repoFullName ? githubPrUrl(repoFullName, pr.number) : null}
         onSetTab={setTab}
-        onRunStart={() => setTab("findings")}
-        onRunsStarted={() => invalidateActiveRuns()}
       />
 
       <div ref={contentRef} style={{ padding: "24px 32px 44px", display: "flex", flexDirection: "column", gap: 24, maxWidth: 1080, margin: "0 auto" }}>
@@ -214,18 +208,8 @@ export default function PRDetailPage() {
               deleteRun.reset();
               setRunToDelete(id);
             }}
-            onRunDone={() => {
-              invalidateActiveRuns();
-              invalidateRunHistory();
-              refetchReviews();
-              // The PR list's Cost / Findings / Score just changed — refresh the cached
-              // list now so going back to it doesn't flash the previous numbers.
-              void refreshPullsLists(qc);
-              // Run pre-work may have (re)derived the PR intent — refresh the Overview card.
-              if (prId) qc.invalidateQueries({ queryKey: intentKeys.detail(prId) });
-              // New findings move the Smart Diff dots / group ● N on the Files changed tab.
-              if (prId) qc.invalidateQueries({ queryKey: smartDiffKeys.detail(prId) });
-            }}
+            // The live stream ends before the next poll: read now which agents still run.
+            onRunDone={invalidateActiveRuns}
           />
         )}
 

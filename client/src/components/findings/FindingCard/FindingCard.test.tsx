@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord } from "@devdigest/shared";
-import messages from "../../../../../../../../messages/en/prReview.json";
+import messages from "../../../../messages/en/prReview.json";
 import { FindingCard } from "./FindingCard";
 
 afterEach(cleanup);
@@ -56,5 +56,18 @@ describe("FindingCard (smoke, both themes)", () => {
     expect(onAction).toHaveBeenCalledWith("accept");
     fireEvent.click(screen.getByText("Dismiss"));
     expect(onAction).toHaveBeenCalledWith("dismiss");
+  });
+
+  it("opens from its title, once per click, and names the severity in text", () => {
+    renderWithIntl(<FindingCard f={{ ...FINDING, start_line: 15, end_line: 11 }} />);
+    const title = screen.getByRole("button", { name: FINDING.title });
+    expect(screen.getByRole("img", { name: "Critical" })).toBeInTheDocument();
+    expect(screen.getByText("src/config.ts:11-15")).toBeInTheDocument();
+    expect(title).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(title);
+    expect(title).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Suggested fix")).toBeInTheDocument();
+    fireEvent.click(title);
+    expect(title).toHaveAttribute("aria-expanded", "false");
   });
 });

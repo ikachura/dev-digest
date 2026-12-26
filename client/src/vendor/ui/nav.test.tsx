@@ -12,7 +12,7 @@ describe("sidebar nav", () => {
     expect(NAV.map((g) => [g.section, g.items.map((i) => i.key)])).toEqual([
       ["WORKSPACE", ["pulls", "onboarding-tour", "context"]],
       ["SKILLS LAB", ["skills", "agents", "conventions"]],
-      ["GLOBAL", ["agent-performance"]],
+      ["GLOBAL", ["multi-agent", "agent-performance"]],
     ]);
     expect(NAV[0]!.items[1]).toMatchObject({ label: "Onboarding Tour", href: "/repos/:repoId/onboarding" }); // SPEC-02 AC-1
     expect(NAV[0]!.items[2]).toMatchObject({ label: "Project Context", href: "/repos/:repoId/context", icon: "Folder" });
@@ -34,5 +34,14 @@ describe("sidebar nav", () => {
       "href",
       "/agent-performance",
     );
+  });
+
+  it("SPEC-08 AC-14: Multi-Agent Review under GLOBAL, named as in the command palette", () => {
+    expect(NAV[2]!.items[0]).toMatchObject({
+      key: "multi-agent",
+      label: shell.nav["multi-agent"],
+      href: "/repos/:repoId/multi-agent",
+      icon: "Users",
+    });
   });
 });

@@ -76,6 +76,7 @@ flowchart TB
     intent["intent<br/>/pulls/:id/intent · /pulls/:id/intent/regenerate"]
     smartDiff["smart-diff<br/>/pulls/:id/smart-diff"]
     brief["brief<br/>/pulls/:id/brief"]
+    multiAgent["multi-agent<br/>/multi-agent-runs/:id · /(repos|pulls)/:id/multi-agent-runs/latest<br/>/agents/run-estimates"]
   end
   subgraph Agents["Agents & skills"]
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills"]
@@ -120,8 +121,8 @@ through `SecretsProvider` (`~/.devdigest/secrets.json`, mode `0600`, with
 Migrations are **not** applied on boot — run `pnpm db:migrate` (pgvector is
 enabled by migration `0000`; `./scripts/dev.sh` runs it on every start). An
 existing dev DB needs `0015_*` (the M3 `pr_intent` columns) before
-`/pulls/:id/intent` works, and `0017_*` (`agent_runs.skills`) before review runs and run reads
-work. `pnpm db:seed` is idempotent demo data
+`/pulls/:id/intent` works, and `0017_*` (`agent_runs.skills`) and `0018_*` (multi-agent run
+columns) before review runs and run reads work. `pnpm db:seed` is idempotent demo data
 (`acme/payments-api`, PR #482 with its intent row, the two built-in agents).
 The seed also refreshes the demo PR's files (with patches) and findings in an
 existing DB, so re-run `pnpm db:seed` once to see the Smart Diff demo
@@ -222,6 +223,38 @@ Counting rules, shared by both routes (`modules/agent-performance/performance.do
 - CI runs are not saved yet; every saved run has `source: 'local'`.
 - Right after a bulk import of runs or findings, the first answers can be slow until Postgres has
   collected statistics on the new rows.
+
+Multi-Agent Review (SPEC-08) routes, workspace scoped. The launch belongs to `modules/reviews`;
+`modules/multi-agent` only reads saved data (no model call).
+
+| Route | Answer | Errors |
+|---|---|---|
+| `POST /pulls/:id/review` `{ agentIds }` (10/min) | the runs and `multi_agent_run_id`; 1 to 10 different agents | 400 `invalid_run_request` (empty, over 10, or with `agentId` / `all`) · 404 unknown agent · 422 bad uuid |
+| `GET /multi-agent-runs/:id` | `MultiAgentRun`: one column per agent, totals, finding groups, reviewed commit; each read is one snapshot | 404 unknown, or no run left to show · 422 |
+| `GET /repos/:id/multi-agent-runs/latest` · `GET /pulls/:id/multi-agent-runs/latest` | the most recently started run, `id: null` if none | 422 |
+| `GET /agents/run-estimates` | per agent, average time and cost of its last 5 `done` local runs; an agent without any is absent | — |
+
+- **Parallel run.** Every review launch (`agentId`, `agentIds` or `all`) loads the diff and intent
+  once, then runs its agents in parallel, at most 10 at a time (`reviews/run-executor.ts`). A failed
+  or cancelled agent does not stop the others. A run ends only once: a model answer that arrives
+  after a cancel or delete is dropped.
+- **Grouping** (`multi-agent/grouping.domain.ts`). Groups appear when no agent is running. Two
+  findings are linked when they are in the same file, share a line, and have the same category or
+  similar titles (shared words / words of the shorter title at least 0.3, common words ignored).
+  Links chain (A–B and B–C make one group). A group is a conflict when a `done` agent did not flag
+  it or the highest severities differ. Accept and dismiss do not change groups.
+- **Deleted reviews.** A `done` run whose review was deleted has no column.
+
+**Known limits.**
+
+- Titles are compared by words, not meaning, so a group can join different problems, or one problem
+  can end up in two groups.
+- Failed and cancelled runs have no saved cost, so the total can be lower than what was spent
+  (`runs_without_cost` counts them).
+- The reviewed commit (`commit_sha`) is saved only when `git diff` on the clone gives the diff.
+  Clones are shallow (depth 1) and a review does not fetch the PR head, so for an ordinary PR the
+  stored patches are used and the commit stays unknown.
+- The total time stays unknown if the API restarted while an agent was running.
 
 ## Review context (non-obvious)
 

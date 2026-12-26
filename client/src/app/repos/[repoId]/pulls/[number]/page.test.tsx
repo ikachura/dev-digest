@@ -17,7 +17,7 @@ import PRDetailPage from "./page";
 
 const PR_PATH = "/repos/repo1/pulls/7";
 
-/** The page address: `replace` and `push` change it and draw the page again. */
+/** The page address: `replace` changes it and draws the page again; `push` only records. */
 const nav = vi.hoisted(() => {
   let query = "";
   const listeners = new Set<() => void>();
@@ -28,6 +28,7 @@ const nav = vi.hoisted(() => {
   return {
     go,
     replace: vi.fn(go),
+    push: vi.fn(),
     query: () => query,
     subscribe: (l: () => void) => {
       listeners.add(l);
@@ -37,7 +38,7 @@ const nav = vi.hoisted(() => {
 });
 vi.mock("next/navigation", async () => {
   const { useMemo, useSyncExternalStore } = await import("react");
-  const router = { replace: nav.replace, push: vi.fn(), prefetch: vi.fn(), back: vi.fn() };
+  const router = { replace: nav.replace, push: nav.push, prefetch: vi.fn(), back: vi.fn() };
   return {
     useParams: () => ({ repoId: "repo1", number: "7" }),
     usePathname: () => "/repos/repo1/pulls/7",
@@ -205,6 +206,58 @@ describe("PR page", () => {
     await act(() => qc.refetchQueries({ queryKey: ["pulls", "repo1"] }));
     expect(await block.findByText(/Out of date/)).toBeInTheDocument();
     expect(briefReads()).toBe(2);
+  });
+});
+
+describe("PR page: multi-agent review (SPEC-08 AC-13, AC-17)", () => {
+  it("links to the latest run of this PR and opens the page of a new one", async () => {
+    answers["/agents"] = () => json([{ id: "a1", name: "Security", enabled: true }]);
+    answers["/pulls/pr1/multi-agent-runs/latest"] = () => json({ id: "m1" });
+    answers["/pulls/pr1/review"] = () => json({ pr_id: "pr1", runs: [], reviews: [], multi_agent_run_id: "m2" });
+    renderPage();
+    expect(await screen.findByRole("link", { name: "Latest multi-agent run" })).toHaveAttribute(
+      "href",
+      "/repos/repo1/multi-agent/m1",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Run Review" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run multi-agent review (1)" }));
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/repos/repo1/multi-agent/m2"));
+    expect(posts).toEqual(["/pulls/pr1/review"]);
+  });
+});
+
+describe("PR page: agents that end (SPEC-08 AC-13)", () => {
+  it("refreshes the data of the PR when one of two agents ends, whatever tab is open", async () => {
+    vi.stubGlobal("EventSource", class {
+      addEventListener() {}
+      close() {}
+    });
+    const active = (...ids: string[]) => json(ids.map((run_id) => ({ run_id, agent_id: run_id, agent_name: run_id, ran_at: null })));
+    answers["/pulls/pr1/runs/active"] = () => active("r1", "r2");
+    renderPage(); // Overview
+    await screen.findByText("Description of the author.");
+    await waitFor(() => expect(qc.getQueryData(["pr-active-runs", "pr1"])).toHaveLength(2));
+    await waitFor(() => expect(qc.isFetching()).toBe(0));
+
+    const derived = ["/pulls/pr1/reviews", "/pulls/pr1/runs", "/pulls/pr1/intent", "/repos/repo1/pulls"];
+    qc.setQueryData(["smart-diff", "pr1"], { groups: [] }); // left from an earlier look at Files changed
+    calls = [];
+    answers["/pulls/pr1/runs/active"] = () => active("r2");
+    answers["/pulls/pr1/reviews"] = () => json([review("v1", "comment", "Fast Agent")]);
+    const poll = () => act(() => qc.refetchQueries({ queryKey: ["pr-active-runs", "pr1"] }));
+    await poll();
+    await waitFor(() => expect(calls).toEqual(expect.arrayContaining(derived)));
+    expect(qc.getQueryState(["smart-diff", "pr1"])?.isInvalidated).toBe(true);
+
+    // The other one still runs, and the finished one is already there.
+    fireEvent.click(tab(/^Agent runs/));
+    expect((await screen.findAllByText("Fast Agent"))[0]).toBeInTheDocument();
+    expect(screen.getByText("Review in progress…")).toBeInTheDocument();
+
+    await waitFor(() => expect(qc.isFetching()).toBe(0));
+    calls = [];
+    await poll();
+    expect(calls).toEqual(["/pulls/pr1/runs/active"]); // nobody ended: nothing else is read
   });
 });
 

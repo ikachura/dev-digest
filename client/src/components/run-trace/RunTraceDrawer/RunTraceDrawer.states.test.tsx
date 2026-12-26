@@ -1,8 +1,8 @@
-/* RunTraceDrawer over the real trace hook: no saved trace, a failed load, Retry,
-   and unknown findings (SPEC-06 AC-34). */
+/* RunTraceDrawer over the real hooks: no saved trace, a failed load, Retry, unknown
+   findings (SPEC-06 AC-34), and a run that ends while it is open (SPEC-08 AC-34). */
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import type { RunTrace } from "@devdigest/shared";
@@ -86,4 +86,59 @@ describe("RunTraceDrawer states", () => {
     renderDrawer({ findings: [] });
     expect(await screen.findByText(runs.trace.noFindings)).toBeInTheDocument();
   });
+
+  it("streams the log of a running run without asking for its trace, and then shows the saved one", async () => {
+    const sources: FakeEventSource[] = [];
+    class FakeEventSource {
+      onmessage: ((ev: MessageEvent) => void) | null = null;
+      onerror: (() => void) | null = null;
+      close = vi.fn();
+      addEventListener = vi.fn();
+      constructor(readonly url: string) {
+        sources.push(this);
+      }
+    }
+    vi.stubGlobal("EventSource", FakeEventSource);
+    let answer!: (res: Response) => void;
+    const fetchMock = vi.fn((_url: string) => new Promise<Response>((resolve) => (answer = resolve)));
+    vi.stubGlobal("fetch", fetchMock);
+    const subtitles: (string | null)[] = [];
+    const qc = new QueryClient();
+    const drawer = (running: boolean) => (
+      <QueryClientProvider client={qc}>
+        <NextIntlClientProvider locale="en" messages={{ runs }}>
+          <RunTraceDrawer runId="r1" agentName="Security" running={running} onClose={() => {}} />
+          <Probe onRender={() => subtitles.push(screen.queryByText(/^(running|completed)$/)?.textContent ?? null)} />
+        </NextIntlClientProvider>
+      </QueryClientProvider>
+    );
+    const view = render(drawer(true));
+    expect(subtitles).toEqual(["running"]); // from the first render on
+    expect(sources.map((es) => es.url)).toEqual([expect.stringMatching(/\/runs\/r1\/events$/)]);
+    act(() => sources[0]!.onmessage!({ data: JSON.stringify({ t: "00.1", kind: "info", msg: "Streamed line" }) } as MessageEvent));
+    expect(screen.getByText("Streamed line")).toBeInTheDocument();
+    // The stream may close before the page knows that the run ended.
+    act(() => sources[0]!.onerror!());
+    expect(screen.getByText("running")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    view.rerender(drawer(false));
+    expect(screen.getByText("completed")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Streamed line")).toBeInTheDocument();
+    await act(async () =>
+      answer(new Response(JSON.stringify({ ...TRACE, log: [{ t: "00.2", kind: "info", msg: "Saved line" }] }))),
+    );
+    expect(await screen.findByText("Saved line")).toBeInTheDocument();
+    expect(screen.queryByText("Streamed line")).not.toBeInTheDocument();
+    expect(sources).toHaveLength(1);
+  });
 });
+
+/** Looks at the page after the first commit, before later renders. */
+function Probe({ onRender }: { onRender: () => void }) {
+  React.useLayoutEffect(() => {
+    onRender();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
