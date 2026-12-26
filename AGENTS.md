@@ -95,7 +95,8 @@ Starter template: roadmap milestones M1–M8 add features back (see README.md).
 ## Stack
 Node 22+ · TypeScript 5 (ESM) · Fastify 5 · Drizzle ORM + postgres-js ·
 Postgres 16 + pgvector (Docker) · Next.js 15 / React 19 · TanStack Query ·
-Zod 3 · Vitest 2. pnpm for `server/` + `client/`, npm for `reviewer-core/`, `mcp/` + `e2e/`.
+Zod 3 · Vitest 2. pnpm for `server/` + `client/`, npm for `reviewer-core/`, `agent-runner/`,
+`mcp/` + `e2e/`.
 
 ## Commands
 - Whole stack: `./scripts/dev.sh` (`--no-seed` · `--no-client` · `--db-only`)
@@ -107,6 +108,7 @@ Zod 3 · Vitest 2. pnpm for `server/` + `client/`, npm for `reviewer-core/`, `mc
 - `server/` — Fastify API, DB, adapters, repo-intel indexer → server/AGENTS.md
 - `client/` — Next.js studio UI → client/AGENTS.md
 - `reviewer-core/` — pure engine: diff → prompt → LLM → grounded findings → reviewer-core/AGENTS.md
+- `agent-runner/` — the reviewer for GitHub Actions: one bundled script copied into a target repo → agent-runner/AGENTS.md
 - `mcp/` — local stdio MCP server, HTTP client of the API (not started by dev.sh) → mcp/AGENTS.md
 - `e2e/` — deterministic browser flows on seeded data → e2e/AGENTS.md
 - `docs/agent-prompts/` — reviewer system prompts (human-readable originals)
@@ -118,7 +120,7 @@ Zod 3 · Vitest 2. pnpm for `server/` + `client/`, npm for `reviewer-core/`, `mc
   through tsconfig path aliases, not published modules.
 - Zod contracts (`@devdigest/shared`): `server/src/vendor/shared` is canonical;
   `client/src/vendor/shared` is a COPY — a contract change must land in both.
-  reviewer-core and mcp import the server copy.
+  reviewer-core, agent-runner and mcp import the server copy.
 - A feature starts from an approved spec (`specs/` or `<package>/specs/`); a small change may skip
   it when the user says so.
 - Before opening a PR (`gh pr create`) the user runs `/pr-self-review` (manual-only skill)
