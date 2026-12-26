@@ -92,12 +92,16 @@ export async function deleteAgentRun(
     const [run] = await tx
       .delete(t.agentRuns)
       .where(and(eq(t.agentRuns.id, runId), eq(t.agentRuns.workspaceId, workspaceId)))
-      .returning({ status: t.agentRuns.status, multiAgentRunId: t.agentRuns.multiAgentRunId });
+      .returning({
+        status: t.agentRuns.status,
+        workspaceId: t.agentRuns.workspaceId,
+        multiAgentRunId: t.agentRuns.multiAgentRunId,
+      });
     await tx
       .delete(t.reviews)
       .where(and(eq(t.reviews.runId, runId), eq(t.reviews.workspaceId, workspaceId)));
     // Deleting an ended run is not the end of an agent (after a restart it stays unknown).
-    if (run?.status === 'running') await finishParent(tx, run.multiAgentRunId);
+    if (run?.status === 'running') await finishParent(tx, run);
     return run !== undefined;
   });
 }
@@ -129,9 +133,12 @@ export async function cancelRunIfRunning(
           eq(t.agentRuns.status, 'running'),
         ),
       )
-      .returning({ multiAgentRunId: t.agentRuns.multiAgentRunId });
+      .returning({
+        workspaceId: t.agentRuns.workspaceId,
+        multiAgentRunId: t.agentRuns.multiAgentRunId,
+      });
     if (!run) return false;
-    await finishParent(tx, run.multiAgentRunId);
+    await finishParent(tx, run);
     return true;
   });
 }
@@ -221,13 +228,16 @@ export async function createMultiAgentRun(
 /** Save the commit whose code the agents of this launch review. */
 export async function saveReviewedCommit(
   db: Db,
+  workspaceId: string,
   multiAgentRunId: string,
   sha: string,
 ): Promise<void> {
   await db
     .update(t.multiAgentRuns)
     .set({ commitSha: sha })
-    .where(eq(t.multiAgentRuns.id, multiAgentRunId));
+    .where(
+      and(eq(t.multiAgentRuns.id, multiAgentRunId), eq(t.multiAgentRuns.workspaceId, workspaceId)),
+    );
 }
 
 /**
@@ -236,25 +246,38 @@ export async function saveReviewedCommit(
  * order: run, then parent). Two runs ending together wait here for each other, and
  * the second statement then sees what the first one committed.
  */
-async function finishParent(tx: Tx, multiAgentRunId: string | null): Promise<void> {
+async function finishParent(
+  tx: Tx,
+  { workspaceId, multiAgentRunId }: { workspaceId: string; multiAgentRunId: string | null },
+): Promise<void> {
   if (!multiAgentRunId) return;
+  const thisParent = and(
+    eq(t.multiAgentRuns.id, multiAgentRunId),
+    eq(t.multiAgentRuns.workspaceId, workspaceId),
+  );
   const [parent] = await tx
     .select({ finishedAt: t.multiAgentRuns.finishedAt })
     .from(t.multiAgentRuns)
-    .where(eq(t.multiAgentRuns.id, multiAgentRunId))
+    .where(thisParent)
     .for('update');
   if (!parent || parent.finishedAt) return;
   const running = await tx
     .select({ id: t.agentRuns.id })
     .from(t.agentRuns)
-    .where(and(eq(t.agentRuns.multiAgentRunId, multiAgentRunId), eq(t.agentRuns.status, 'running')))
+    .where(
+      and(
+        eq(t.agentRuns.workspaceId, workspaceId),
+        eq(t.agentRuns.multiAgentRunId, multiAgentRunId),
+        eq(t.agentRuns.status, 'running'),
+      ),
+    )
     .limit(1);
   if (running.length > 0) return;
   await tx
     .update(t.multiAgentRuns)
     // Not now(): that is the start of the transaction, before the wait for the locks.
     .set({ finishedAt: sql`clock_timestamp()` })
-    .where(eq(t.multiAgentRuns.id, multiAgentRunId));
+    .where(thisParent);
 }
 
 export interface AgentRunValues {
@@ -317,7 +340,10 @@ export async function completeAgentRun(
         error: values.error ?? null,
       })
       .where(and(eq(t.agentRuns.id, runId), eq(t.agentRuns.status, 'running')))
-      .returning({ multiAgentRunId: t.agentRuns.multiAgentRunId });
+      .returning({
+        workspaceId: t.agentRuns.workspaceId,
+        multiAgentRunId: t.agentRuns.multiAgentRunId,
+      });
     if (!run) return null;
 
     let review: ReviewRow | null = null;
@@ -327,7 +353,7 @@ export async function completeAgentRun(
       findings = await insertFindings(tx, review.id, result.findings);
       await markReviewed(tx, result.review.prId, result.headSha);
     }
-    await finishParent(tx, run.multiAgentRunId);
+    await finishParent(tx, run);
     return { review, findings };
   });
 }

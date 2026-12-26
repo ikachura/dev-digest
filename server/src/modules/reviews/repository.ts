@@ -137,8 +137,8 @@ export class ReviewRepository {
   }
 
   /** Save the commit whose code a multi-agent run reviews. */
-  saveReviewedCommit(multiAgentRunId: string, sha: string): Promise<void> {
-    return runRepo.saveReviewedCommit(this.db, multiAgentRunId, sha);
+  saveReviewedCommit(workspaceId: string, multiAgentRunId: string, sha: string): Promise<void> {
+    return runRepo.saveReviewedCommit(this.db, workspaceId, multiAgentRunId, sha);
   }
 
   /** End a running run and save its result with it; null when it is no longer running. */

@@ -145,7 +145,7 @@ export class ReviewRunExecutor {
     if (multiAgentRunId && commit) {
       // The commit is shown next to the results; without it they are still valid.
       await this.repo
-        .saveReviewedCommit(multiAgentRunId, commit)
+        .saveReviewedCommit(workspaceId, multiAgentRunId, commit)
         .catch((err: Error) => runLog.info(`reviewed commit not saved — ${err.message}`));
     }
 

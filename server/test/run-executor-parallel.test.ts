@@ -241,7 +241,7 @@ describe('ReviewRunExecutor — the reviewed commit (AC-33)', () => {
   }
 
   it('saves the head of a diff that came from git', async () => {
-    expect(await savedCommits({ parent: 'parent-1' })).toEqual([['parent-1', 'head-sha']]);
+    expect(await savedCommits({ parent: 'parent-1' })).toEqual([['ws', 'parent-1', 'head-sha']]);
   });
 
   it('saves nothing without a parent', async () => {
