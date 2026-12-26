@@ -49,7 +49,7 @@
     },
     "zod": {
       "scope": "shared",
-      "paths": ["server/src/vendor/shared/**/*.ts", "client/src/vendor/shared/**/*.ts", "server/src/**/*.ts", "client/src/**/*.{ts,tsx}", "reviewer-core/src/**/*.ts", "mcp/src/**/*.ts"],
+      "paths": ["server/src/vendor/shared/**/*.ts", "client/src/vendor/shared/**/*.ts", "server/src/**/*.ts", "client/src/**/*.{ts,tsx}", "reviewer-core/src/**/*.ts", "agent-runner/src/**/*.ts", "mcp/src/**/*.ts"],
       "contains": "from ['\"]zod['\"]|\\bz\\.(object|string|enum|array|union|infer)\\b"
     },
     "security": {
@@ -61,6 +61,7 @@
         "server/src/modules/**/routes.ts",
         "server/src/modules/settings/**/*.ts",
         "reviewer-core/src/prompt.ts",
+        "agent-runner/src/**/*.ts",
         "client/src/lib/api.ts",
         "mcp/bin/**",
         "mcp/src/**/*.ts",
@@ -72,7 +73,7 @@
     },
     "typescript-expert": {
       "scope": "shared",
-      "paths": ["**/tsconfig*.json", "**/*.d.ts", "**/package.json", "reviewer-core/src/**/*.ts", "mcp/{src,scripts}/**/*.ts"],
+      "paths": ["**/tsconfig*.json", "**/*.d.ts", "**/package.json", "reviewer-core/src/**/*.ts", "agent-runner/src/**/*.ts", "mcp/{src,scripts}/**/*.ts"],
       "exclude": [".agents/skills/**"]
     },
     "mermaid-diagram": {

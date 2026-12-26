@@ -30,6 +30,7 @@ If a test wouldn't catch a class of regression we care about, we don't write it.
 | server-unit | `server/` | unit (hermetic) | vitest | `server-unit.yml` | no |
 | server-integration | `server/` | integration (real Postgres) | vitest | `server-integration.yml` | **yes** |
 | reviewer-core | `reviewer-core/` | unit (engine) | vitest | `reviewer-core.yml` | no |
+| agent-runner | `agent-runner/` | unit (hermetic) + bundle build | vitest, ncc | `agent-runner.yml` | no |
 | mcp | `mcp/` | unit + stdio (hermetic) | vitest | `mcp.yml` | no |
 | e2e web | `e2e/` | browser e2e (deterministic) | agent-browser + `run.ts` | `e2e-web.yml` | yes (stack) |
 
@@ -94,6 +95,10 @@ otherwise reach the real `~/.devdigest/secrets.json`, GitHub and OpenRouter.
 **reviewer-core** — the pure engine: `toReview` selection, prompt construction,
 and a `run` with a stubbed model → grounded findings. No DB / GitHub / FS.
 
+**agent-runner** — the reviewer for GitHub Actions: manifest validation, diff
+parsing, the gate and exit code, what is posted and what is not. GitHub and the
+model are stubs. CI also builds the ncc bundle.
+
 **mcp** — config, output shaping and sanitising, API error mapping, the five
 tools over the SDK's in-memory transport (incl. blast radius statuses and
 strict inputs), the run wait loop with its cost guards, and a stdio test
@@ -110,6 +115,7 @@ No `chat`, no model key.
 # per package
 cd client        && pnpm test           # + pnpm typecheck
 cd reviewer-core && npm test
+cd agent-runner  && npm test            # + npm run typecheck, npm run build
 cd mcp           && npm test            # + npm run typecheck
 
 # server — the unit/integration split (see note below)
