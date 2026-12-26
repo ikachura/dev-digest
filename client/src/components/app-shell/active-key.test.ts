@@ -9,3 +9,8 @@ it.each(["/repos/r1/multi-agent", "/repos/r1/multi-agent/m1", "/repos/r1/multi-a
     expect(item?.label).toBe("Multi-Agent Review");
   },
 );
+
+it("SPEC-09 AC-38: CI Runs is the active menu item on its page", () => {
+  const item = NAV.flatMap((group) => group.items).find((i) => i.key === activeKeyFor("/ci-runs"));
+  expect(item?.label).toBe("CI Runs");
+});

@@ -134,6 +134,13 @@
       "when": 1798290495421,
       "tag": "0018_premium_mother_askani",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798292758709,
+      "tag": "0019_fixed_scarecrow",
+      "breakpoints": true
     }
   ]
 }

@@ -13,7 +13,6 @@ import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/platform/config.js';
 import { MockAuthProvider, MockGitHubClient, MockSecretsProvider } from '../src/adapters/mocks.js';
-import ciRoutes from '../src/modules/ci/routes.js';
 import { CiRepository, type RunRecord } from '../src/modules/ci/repository.js';
 import { MAX_RESULT_BYTES, WORKFLOW_PATH } from '../src/modules/ci/constants.js';
 import { buildTrace } from '../src/modules/ci/result.domain.js';
@@ -177,7 +176,6 @@ d('CI runs (Testcontainers pg)', () => {
           auth: new MockAuthProvider(undefined, { id: workspace, name: 'w' }),
         },
       });
-      if (!built.hasRoute({ method: 'GET', url: '/ci-runs' })) await built.register(ciRoutes);
       return built;
     };
     app = await start(ws);

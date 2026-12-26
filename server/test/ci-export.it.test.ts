@@ -12,7 +12,6 @@ import {
   type MockGitHubOptions,
 } from '../src/adapters/mocks.js';
 import type { RunnerBundle } from '../src/adapters/runner-bundle/index.js';
-import ciRoutes from '../src/modules/ci/routes.js';
 import { listZipEntries, readZipEntry } from '../src/modules/skills/zip.js';
 import * as t from '../src/db/schema.js';
 
@@ -133,7 +132,6 @@ d('Export to CI (Testcontainers pg)', () => {
         runnerBundle,
       },
     });
-    if (!app.hasRoute({ method: 'GET', url: '/ci-runs' })) await app.register(ciRoutes);
   });
   afterAll(async () => {
     await app?.close();

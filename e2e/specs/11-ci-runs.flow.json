@@ -1,0 +1,12 @@
+{
+  "name": "CI Runs opens from the menu and explains how to export an agent",
+  "description": "Follows the CI Runs menu link and confirms the empty state: the seeded workspace has no exported agent, so GitHub is not asked. Read-only seeded data (no model call, no GitHub call).",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "home redirects to the active repo's pulls" },
+    { "cmd": ["wait", "--load", "networkidle"], "label": "pulls fetch settles" },
+    { "cmd": ["find", "role", "link", "click", "--name", "CI Runs"], "label": "open CI Runs from the menu" },
+    { "cmd": ["wait", "--url", "/ci-runs"], "label": "ci runs route reached" },
+    { "cmd": ["wait", "--text", "No agent is exported yet"], "label": "the empty state is shown" }
+  ]
+}
