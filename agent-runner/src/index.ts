@@ -18,7 +18,8 @@
  * real world and maps the result onto `process.exitCode`.
  */
 import path from 'node:path';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { OpenRouterProvider } from '@devdigest/reviewer-core';
 import { runCi, type PostAs } from './run.js';
 
@@ -62,10 +63,11 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
 
 // Only run when executed directly (CI), never on import (tests import `main`
 // / `runCi` directly and drive them with injected fixtures).
+// Both sides are real paths: `import.meta.url` is percent-encoded and has its
+// symlinks resolved, `argv[1]` is neither. A mismatch would exit 0 unreviewed.
 const isDirectRun =
-  typeof process !== 'undefined' &&
   process.argv[1] != null &&
-  import.meta.url === `file://${process.argv[1]}`;
+  realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
 
 if (isDirectRun) {
   main().then(

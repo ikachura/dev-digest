@@ -21,28 +21,58 @@ import type { UnifiedDiff, DiffHunk } from '@devdigest/shared';
  */
 export const IGNORED_DIFF_PREFIXES = ['.devdigest/', '.github/workflows/devdigest-review.yml'] as const;
 
+/**
+ * A path as git prints it in a diff header, without quotes and the `a/` or `b/`
+ * side. Git quotes names with special or non-ASCII characters and writes their
+ * bytes as octal escapes: `"b/src/\303\251.ts"` is `src/é.ts`.
+ */
+export function headerPath(printed: string): string {
+  let p = printed.trim();
+  if (p.startsWith('"') && p.endsWith('"') && p.length > 1) {
+    const escapes: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, '\\': 92 };
+    const bytes: Buffer[] = [];
+    for (const m of p.slice(1, -1).matchAll(/\\([0-7]{3})|\\(.)|([^\\]+)/g)) {
+      if (m[1]) bytes.push(Buffer.from([parseInt(m[1], 8) & 0xff]));
+      else if (m[2]) bytes.push(Buffer.from([escapes[m[2]] ?? m[2].charCodeAt(0)]));
+      else bytes.push(Buffer.from(m[3] ?? '', 'utf8'));
+    }
+    p = Buffer.concat(bytes).toString('utf8');
+  }
+  return p.replace(/^[ab]\//, '');
+}
+
 function isIgnoredDiffPath(path: string): boolean {
   return IGNORED_DIFF_PREFIXES.some((prefix) => path.startsWith(prefix));
 }
 
 /**
  * Remove whole `diff --git` sections for ignored paths from a raw unified diff,
- * keeping the raw text and the later-parsed file list consistent. GitHub's diff
- * media type emits exactly one `diff --git a/<path> b/<path>` header per file,
- * so splitting on that header and reading the new-side (`b/`) path is enough to
- * decide which sections to drop.
+ * keeping the raw text and the later-parsed file list consistent.
+ *
+ * A section goes only when BOTH its sides are ignored paths, so moving a file
+ * into or out of `.devdigest/` stays visible. The `diff --git a/x b/y` line is
+ * ambiguous (a folder may be named `x b`), so the names come from the lines
+ * after it; a section without them (mode change, binary) is kept.
  */
 export function stripIgnoredFiles(raw: string): string {
-  const kept: string[] = [];
-  let skipping = false;
-  for (const line of raw.split('\n')) {
-    if (line.startsWith('diff --git')) {
-      const match = line.match(/ b\/(.*)$/);
-      skipping = isIgnoredDiffPath(match?.[1]?.trim() ?? '');
-    }
-    if (!skipping) kept.push(line);
+  return raw
+    .split(/^(?=diff --git )/m)
+    .filter((section) => {
+      const paths = sectionPaths(section);
+      return paths.length === 0 || !paths.every(isIgnoredDiffPath);
+    })
+    .join('');
+}
+
+/** Old and new path of one `diff --git` section, from its header lines only. */
+function sectionPaths(section: string): string[] {
+  const paths: string[] = [];
+  for (const line of section.split('\n')) {
+    if (line.startsWith('@@ ')) break;
+    const m = line.match(/^(?:--- |\+\+\+ )(.*)$/);
+    if (m && m[1]!.trim() !== '/dev/null') paths.push(headerPath(m[1]!));
   }
-  return kept.join('\n');
+  return paths;
 }
 
 /**
@@ -97,8 +127,8 @@ export function parseUnifiedDiff(raw: string): UnifiedDiff {
     // changed line (`-- sql comment` removed shows up as `--- sql comment`).
     if (!hunk && line.startsWith('+++ ')) {
       if (!current) current = { path: '', additions: 0, deletions: 0, hunks: [] };
-      const p = line.slice(4).replace(/^b\//, '').trim();
-      current.path = p === '/dev/null' ? current.path : p;
+      const printed = line.slice(4).trim();
+      if (printed !== '/dev/null') current.path = headerPath(printed);
       continue;
     }
     if (!hunk && line.startsWith('--- ')) continue;

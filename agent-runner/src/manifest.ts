@@ -66,12 +66,18 @@ export function loadAgentManifest(manifestPath: string, deps: FsDeps = {}): Agen
     );
   }
 
-  const result = AgentManifest.safeParse(parsed);
+  // Strict: a misspelled key must fail, not silently fall back to a default gate.
+  const result = AgentManifest.strict().safeParse(parsed);
   if (!result.success) {
     const issues = result.error.issues
       .map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)
       .join('; ');
     throw new RunnerError(`Agent manifest at ${manifestPath} failed validation: ${issues}`);
+  }
+  if (result.data.provider !== 'openrouter') {
+    throw new RunnerError(
+      `Agent manifest at ${manifestPath} uses provider '${result.data.provider}'; the runner supports only openrouter`,
+    );
   }
   return result.data;
 }

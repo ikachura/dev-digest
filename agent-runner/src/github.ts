@@ -13,13 +13,22 @@ import type { PrContext } from './context.js';
 
 export type FetchLike = typeof fetch;
 
+/** GitHub refuses a review or comment body over 65,536 characters. */
+const MAX_BODY = 65_000;
+
+function fitBody(body: string): string {
+  if (body.length <= MAX_BODY) return body;
+  return `${body.slice(0, MAX_BODY)}\n\n_The review is longer than GitHub allows and was cut here._`;
+}
+
 const GITHUB_API_BASE = 'https://api.github.com';
 const API_VERSION = '2022-11-28';
 const USER_AGENT = 'devdigest-agent-runner';
 
 function authHeaders(token: string, accept: string): Record<string, string> {
   return {
-    Authorization: `Bearer ${token}`,
+    // An empty bearer is a 401 even for a public repository.
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     Accept: accept,
     'X-GitHub-Api-Version': API_VERSION,
     'User-Agent': USER_AGENT,
@@ -68,7 +77,7 @@ export async function postGithubReview(
   // still renders the "Approved ✅" summary, we just don't submit the formal
   // approval GitHub would reject.
   const event = payload.event === 'APPROVE' ? 'COMMENT' : payload.event;
-  const base = { body: payload.body, event };
+  const base = { body: fitBody(payload.body), event };
   const hasComments = !!payload.comments && payload.comments.length > 0;
   const withComments = hasComments
     ? { ...base, comments: payload.comments!.map((c) => ({ path: c.path, line: c.line, body: c.body })) }
@@ -107,7 +116,7 @@ export async function postPrComment(
       ...authHeaders(token, 'application/vnd.github+json'),
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ body }),
+    body: JSON.stringify({ body: fitBody(body) }),
   });
   if (!res.ok) {
     throw new RunnerError(

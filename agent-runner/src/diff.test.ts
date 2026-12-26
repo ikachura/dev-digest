@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseUnifiedDiff, stripIgnoredFiles } from './diff.js';
+import { headerPath, parseUnifiedDiff, stripIgnoredFiles } from './diff.js';
 
 /**
  * Sanity test for the self-authored unified-diff parser (agent-runner cannot
@@ -97,6 +97,14 @@ describe('parseUnifiedDiff — lines that look like headers', () => {
   });
 });
 
+describe('headerPath', () => {
+  it.each([
+    ['b/src/a.ts', 'src/a.ts'],
+    [String.raw`"b/src/\303\251.ts"`, 'src/é.ts'],
+    [String.raw`"b/a \"q\" \\ \t.ts"`, 'a "q" \\ \t.ts'],
+  ])('reads %s', (printed, path) => expect(headerPath(printed)).toBe(path));
+});
+
 describe('stripIgnoredFiles', () => {
   const raw = `diff --git a/src/config.ts b/src/config.ts
 --- a/src/config.ts
@@ -141,6 +149,43 @@ diff --git a/.github/workflows/devdigest-review.yml b/.github/workflows/devdiges
     const other = raw.replaceAll('devdigest-review.yml', 'deploy.yml');
     const files = parseUnifiedDiff(stripIgnoredFiles(other)).files.map((f) => f.path);
     expect(files).toContain('.github/workflows/deploy.yml');
+  });
+
+  it('is not fooled by a folder named like the second half of the header', () => {
+    const p = 'x b/.devdigest/evil.ts';
+    const evil = `diff --git a/${p} b/${p}\n--- a/${p}\n+++ b/${p}\n@@ -0,0 +1 @@\n+evil\n`;
+    expect(stripIgnoredFiles(evil)).toBe(evil);
+  });
+
+  it('keeps a file that is moved out of .devdigest/', () => {
+    const moved = `diff --git a/.devdigest/a.ts b/src/a.ts
+similarity index 90%
+rename from .devdigest/a.ts
+rename to src/a.ts
+--- a/.devdigest/a.ts
++++ b/src/a.ts
+@@ -1 +1 @@
+-one
++two
+`;
+    expect(stripIgnoredFiles(moved)).toBe(moved);
+  });
+
+  it('drops a new and a deleted DevDigest file', () => {
+    const own = `diff --git a/.devdigest/a.md b/.devdigest/a.md
+new file mode 100644
+--- /dev/null
++++ b/.devdigest/a.md
+@@ -0,0 +1 @@
++x
+diff --git a/.devdigest/b.md b/.devdigest/b.md
+deleted file mode 100644
+--- a/.devdigest/b.md
++++ /dev/null
+@@ -1 +0,0 @@
+-x
+`;
+    expect(stripIgnoredFiles(own)).toBe('');
   });
 
   it('is a no-op when nothing is ignored', () => {

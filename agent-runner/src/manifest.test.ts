@@ -74,4 +74,14 @@ ci_fail_on: "sometimes"
     const manifestPath = path.join(dir, 'agents', 'broken.yaml');
     expect(() => loadAgentManifest(manifestPath)).toThrow(RunnerError);
   });
+
+  it('fails on a misspelled key instead of using the default gate', () => {
+    writeFileSync(path.join(dir, 'agents', 'a.yaml'), `${VALID_MANIFEST_YAML}\nci_fail_om: any\n`);
+    expect(() => loadManifest(dir)).toThrow(/ci_fail_om/);
+  });
+
+  it('fails on a provider the runner cannot call', () => {
+    writeFileSync(path.join(dir, 'agents', 'a.yaml'), 'name: A\nprovider: anthropic\nmodel: m\nsystem_prompt: p\n');
+    expect(() => loadManifest(dir)).toThrow(/only openrouter/);
+  });
 });

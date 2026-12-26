@@ -15,6 +15,10 @@ export function loadSkillBodies(
   readFile: typeof readFileSync = readFileSync,
 ): string[] {
   return slugs.map((slug) => {
+    // The slug becomes a file name: nothing that could leave the skills folder.
+    if (!/^[a-z0-9][a-z0-9_-]*$/i.test(slug)) {
+      throw new RunnerError(`Invalid skill slug in the manifest: ${JSON.stringify(slug)}`);
+    }
     const skillPath = path.join(devdigestDir, 'skills', `${slug}.md`);
     try {
       return readFile(skillPath, 'utf8') as unknown as string;
