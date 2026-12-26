@@ -1,4 +1,4 @@
-# Spec: Export to CI | Spec ID: SPEC-09 | Status: approved
+# Spec: Export to CI | Spec ID: SPEC-09 | Status: implemented
 Supersedes: in [SPEC-06](SPEC-06-agent-performance.md), only for runs from CI: the non-goal "Runs from CI", the term "Findings of a run" and its AC-41 (see AC-43, AC-44 here)
 
 ## Problem and why
