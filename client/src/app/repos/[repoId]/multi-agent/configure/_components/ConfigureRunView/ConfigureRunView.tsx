@@ -90,7 +90,10 @@ export function ConfigureRunView() {
                 mono={false}
                 iconRight="ChevronDown"
                 value={pr?.id ?? ""}
-                onChange={setPrId}
+                onChange={(id) => {
+                  setPrId(id);
+                  launch.clearError();
+                }}
                 options={[
                   { value: "", label: t("selectPr") },
                   ...options.map((p) => ({ value: p.id, label: t("prOption", { number: p.number, title: p.title }) })),

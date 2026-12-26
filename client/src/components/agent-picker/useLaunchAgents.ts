@@ -17,6 +17,8 @@ export function useLaunchAgents(repoId: string) {
     // Also until the new page is open: a second click would pay for a second run.
     pending: run.isPending || run.isSuccess,
     error: run.error,
+    /** Forget the error of the last launch, for example when another PR is chosen. */
+    clearError: run.reset,
   };
 }
 

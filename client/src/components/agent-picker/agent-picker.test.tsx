@@ -76,7 +76,7 @@ describe("RunAgentsButton (SPEC-08 AC-4)", () => {
   const ids = (n: number) => Array.from({ length: n }, (_, i) => `a${i}`);
   const show = (prId: string | null, count: number, launch: Partial<AgentLaunch> = {}) => {
     cleanup();
-    const props = { launch: vi.fn(), pending: false, error: null, ...launch };
+    const props = { launch: vi.fn(), pending: false, error: null, clearError: vi.fn(), ...launch };
     render(
       <NextIntlClientProvider locale="en" messages={{ prReview }}>
         <RunAgentsButton prId={prId} agentIds={ids(count)} launch={props} />

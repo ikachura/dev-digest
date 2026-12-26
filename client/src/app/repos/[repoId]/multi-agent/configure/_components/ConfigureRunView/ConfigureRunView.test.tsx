@@ -125,6 +125,10 @@ describe("Configure run page", () => {
     expect(await select()).toHaveValue("p2");
     expect(await box(/^Old Agent/)).toBeChecked();
     expect(nav.push).not.toHaveBeenCalled();
+
+    // The error belongs to that launch, not to the next PR.
+    fireEvent.change(await select(), { target: { value: "p1" } });
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
   });
 
   it("SPEC-08 AC-2: an unknown PR in the address means none chosen", async () => {
