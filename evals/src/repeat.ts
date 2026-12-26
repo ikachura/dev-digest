@@ -1,50 +1,40 @@
 /**
- * Run the same eval pattern N times to measure stability (LLM evals are probabilistic — one
- * green run proves little). Wraps `vitest run`, so vitest flags (-t, path patterns) pass through;
- * only -n/--times and --label are consumed here. Aggregates the records written during the runs
- * into per-test pass rate, a per-practice breakdown, and metric stats (mean ± stddev).
+ * Run the same eval pattern N times to measure stability (one green run proves little). Vitest flags
+ * (-t, path patterns) pass through; only -n/--times and --label are consumed here.
  *
- *   pnpm eval:repeat skills/onion-architecture -n 5 --label baseline
+ *   pnpm eval:repeat skills/onion-architecture -n 5 --label v1
  *
- * --label saves the aggregate to results/repeat-<label>.json so two labeled series can be diffed
- * with `pnpm eval:delta baseline candidate`.
+ * --label saves the aggregate to results/repeat-<label>.json for `pnpm eval:delta v1 v2`. A series
+ * with a missing run, or whose artifact or cases changed meanwhile, is not saved.
  */
 
-import { mkdirSync, writeFileSync, existsSync, statSync, readdirSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { GREEN, RED, DIM, RESET, rateColor } from "./ansi.js";
+import { GREEN, RED, DIM, YELLOW, RESET, rateColor } from "./ansi.js";
 import { gitInfo } from "./git.js";
-import { countTests, runVitestOnce } from "./run-vitest.js";
+import { listCases, runVitestOnce } from "./run-vitest.js";
 import { RESULTS_DIR } from "./artifacts/paths.js";
-import { aggregate, loadRecords, recordCount, type NodeAggregate, type Stats } from "./records/stats.js";
+import { seriesProblem, shortId, type SeriesFile } from "./records/series.js";
+import { aggregate, loadRecords, type NodeAggregate, type Stats } from "./records/stats.js";
+
+const MAX_TIMES = 5;
 
 /**
- * vitest treats a path pattern as a SUBSTRING filter, so a bare `agents/architecture-reviewer`
- * also matches `agents/architecture-reviewer-lite/...` and silently doubles the run with the
- * wrong agent. Expand any positional arg that points at a directory into the exact `.eval.ts`
- * file paths inside it (which are NOT substrings of a sibling directory's files), so an A/B stays
- * a clean A/B. Args that already name a file, or that don't resolve to a directory, pass through.
+ * vitest treats a path pattern as a SUBSTRING filter, so `agents/architecture-reviewer` would also
+ * match `agents/architecture-reviewer-lite/...`. A directory becomes the exact eval files inside it.
  */
-function resolveEvalPatterns(args: string[]): string[] {
+export function resolveEvalPatterns(args: string[]): string[] {
   const out: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    // Preserve flags and the value that follows a value-taking flag (e.g. -t <pattern>).
     if (a.startsWith("-")) {
       out.push(a);
       if (a === "-t" || a === "--testNamePattern") out.push(args[++i]);
-      continue;
-    }
-    if (existsSync(a) && statSync(a).isDirectory()) {
-      const evals = readdirSync(a)
-        .filter((f) => f.endsWith(".eval.ts"))
-        .map((f) => join(a, f));
-      if (evals.length) {
-        out.push(...evals);
-        continue;
-      }
-    }
-    out.push(a);
+    } else if (existsSync(a) && statSync(a).isDirectory()) {
+      const evals = readdirSync(a).filter((f) => f.endsWith(".eval.ts"));
+      out.push(...(evals.length ? evals.map((f) => join(a, f)) : [a]));
+    } else out.push(a);
   }
   return out;
 }
@@ -53,85 +43,78 @@ const pct = (rate: number) => `${Math.round(rate * 100)}%`;
 const statLine = (label: string, s: Stats) =>
   `      ${label}: ${s.mean.toFixed(0)} ± ${s.stddev.toFixed(0)} [${s.min}–${s.max}]`;
 
-function printTest(agg: NodeAggregate, times: number): void {
-  const shortId = agg.nodeid.split(" > ").slice(-1)[0];
-  console.log(`\n  ${rateColor(agg.pass.rate)}${agg.pass.passed}/${agg.pass.total} ${pct(agg.pass.rate)}${RESET}  ${shortId}`);
-  const practices = Object.entries(agg.practices);
-  if (practices.length) {
-    for (const [text, s] of practices) {
-      console.log(`      ${rateColor(s.rate)}${s.passed}/${s.total} ${pct(s.rate).padStart(4)}${RESET}  ${text}`);
-    }
+export function printTest(agg: NodeAggregate): void {
+  console.log(`\n  ${rateColor(agg.pass.rate)}${agg.pass.passed}/${agg.pass.total} ${pct(agg.pass.rate)}${RESET}  ${shortId(agg.nodeid)}`);
+  if (agg.noResult.count) console.log(`      ${YELLOW}${agg.noResult.count} without a result${RESET}  ${agg.noResult.reasons.join("; ")}`);
+  for (const [text, s] of Object.entries(agg.practices)) {
+    console.log(`      ${rateColor(s.rate)}${s.passed}/${s.total} ${pct(s.rate).padStart(4)}${RESET}  ${DIM}[${s.by}]${RESET} ${text}`);
   }
   console.log(statLine("turns   ", agg.metrics.numTurns));
   console.log(statLine("duration", agg.metrics.durationMs));
   console.log(statLine("tok_out ", agg.metrics.outputTokens));
-  if (times < 5) console.log(`      ${DIM}(n=${times}: stddev indicative only)${RESET}`);
+}
+
+/** Run one configuration N times under one series id and return its records and its problem, if any. */
+export async function runSeries(cases: string[], vitestArgs: string[], times: number, env: Record<string, string> = {}, name = "run") {
+  const series = randomUUID();
+  for (let i = 1; i <= times; i++) {
+    const label = `${name} ${i}/${times}`;
+    const captured = await runVitestOnce(label, vitestArgs, { ...env, EVAL_SERIES: series, EVAL_RUN: String(i) });
+    const fresh = loadRecords(series).filter((r) => r.run === i);
+    if (fresh.length < cases.length) {
+      console.log(`  ${label}  ${RED}${fresh.length} of ${cases.length} records — run crashed${RESET}`);
+      console.log(captured.split("\n").slice(-12).join("\n"));
+      break; // the series cannot be saved any more: do not pay for the rest
+    }
+    const passed = fresh.filter((r) => r.status === "pass").length;
+    const none = fresh.filter((r) => r.status === "no_result").length;
+    const mark = passed === fresh.length ? `${GREEN}✓${RESET}` : `${RED}✗${RESET}`;
+    console.log(`  ${label}  ${mark} ${passed}/${fresh.length} cases${none ? `  ${YELLOW}${none} without a result${RESET}` : ""}`);
+  }
+  const records = loadRecords(series);
+  return { records, problem: seriesProblem(records, cases, times) };
 }
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
-  // Cap runs at 2 to keep token spend bounded — LLM sessions are expensive, and 2 runs is enough
-  // to catch a blatantly flaky case. Bump MAX_TIMES if you deliberately want a fuller stability run.
-  const MAX_TIMES = 5;
   let times = MAX_TIMES;
   let label: string | undefined;
-  const vitestArgs: string[] = [];
+  const rest: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "-n" || a === "--times") times = Number(argv[++i]);
     else if (a === "--label") label = argv[++i];
-    else vitestArgs.push(a);
+    else rest.push(a);
   }
-  if (vitestArgs.length === 0 || !Number.isFinite(times) || times < 1) {
+  if (rest.length === 0 || !Number.isInteger(times) || times < 1 || (label && !/^[\w.-]+$/.test(label))) {
     console.error("usage: pnpm eval:repeat <vitest pattern> [-n times<=5] [-t testNamePattern] [--label name]");
     process.exit(1);
   }
-  if (times > MAX_TIMES) {
-    console.error(`  ${DIM}capping -n ${times} → ${MAX_TIMES} (token economy)${RESET}`);
-    times = MAX_TIMES;
-  }
-  vitestArgs.splice(0, vitestArgs.length, ...resolveEvalPatterns(vitestArgs));
+  times = Math.min(times, MAX_TIMES);
+  const vitestArgs = resolveEvalPatterns(rest);
+  const cases = listCases(vitestArgs);
+  console.log(`\nRepeat: ${vitestArgs.join(" ")}\n  ${cases.length} case(s) × ${times} runs  (full answers in results/outputs/)\n`);
 
-  const startLine = recordCount();
-  let line = startLine;
-  const nCases = countTests(vitestArgs);
-  console.log(`\nRepeat: ${vitestArgs.join(" ")}`);
-  console.log(`  ${nCases ?? "?"} test case(s) × ${times} runs  (full traces in results/outputs/)\n`);
-  for (let i = 1; i <= times; i++) {
-    const captured = await runVitestOnce(`run ${i}/${times}`, vitestArgs);
-    const fresh = loadRecords(line);
-    line = recordCount();
-    if (fresh.length === 0) {
-      console.log(`  run ${i}/${times}  ${RED}no records — run crashed${RESET}`);
-      if (captured) console.log(captured.split("\n").slice(-6).join("\n"));
-      continue;
-    }
-    const passed = fresh.filter((r) => r.outcome).length;
-    const mark = passed === fresh.length ? `${GREEN}✓${RESET}` : `${RED}✗${RESET}`;
-    console.log(`  run ${i}/${times}  ${mark} ${passed}/${fresh.length} cases`);
-  }
-
-  const records = loadRecords(startLine);
+  const git = gitInfo();
+  const { records, problem } = await runSeries(cases, vitestArgs, times);
   const tests = aggregate(records);
-  const nodeids = Object.keys(tests).sort();
-
   console.log(`\n${"=".repeat(60)}\nRepeat summary (${times} runs)\n${"=".repeat(60)}`);
-  if (nodeids.length === 0) {
-    console.log("  (no records produced — check the pattern / -t filter)");
-  }
-  for (const id of nodeids) printTest(tests[id], times);
+  for (const id of Object.keys(tests).sort()) printTest(tests[id]);
 
+  if (problem) {
+    console.error(`\n${RED}Not a valid series${label ? `, '${label}' is not saved` : ""}:${RESET} ${problem}`);
+    process.exit(1);
+  }
   if (label) {
-    const git = gitInfo();
-    mkdirSync(RESULTS_DIR, { recursive: true });
-    const file = join(RESULTS_DIR, `repeat-${label}.json`);
-    writeFileSync(file, JSON.stringify({ label, git_sha: git.sha, dirty: git.dirty, times, vitestArgs, tests }, null, 2));
-    console.log(`\n${GREEN}Saved as '${label}'${RESET} -> ${file}`);
-    console.log(`Compare with: pnpm eval:delta <baseline-label> ${label}`);
+    const file: SeriesFile = { label, recorded_at: new Date().toISOString(), git_sha: git.sha, dirty: git.dirty, times, vitestArgs, tests };
+    writeFileSync(join(RESULTS_DIR, `repeat-${label}.json`), JSON.stringify(file, null, 2));
+    console.log(`\n${GREEN}Saved as '${label}'${RESET}. Compare with: pnpm eval:delta <label> ${label}`);
   }
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+if (process.argv[1]?.endsWith("repeat.ts")) {
+  main().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
+}

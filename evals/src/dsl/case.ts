@@ -1,217 +1,211 @@
 /**
- * Case types + the runners that turn a data array into vitest tests. This module owns the ONE
- * true measure → (log) → assert body, so case authors never rewrite it — which is exactly what
- * keeps the "assert before record" bug from recurring once record() lands (T2 slots into the
- * marked spot below, in this one file).
+ * Case types + the runners that turn a data array into vitest tests. This module owns the one
+ * run → score → record → assert path, so case authors only write data.
  */
 
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { test, expect } from "vitest";
-import { DEFAULT_THRESHOLD } from "../config.js";
-import { skillTask, agentTask, workflowTask } from "../tasks.js";
-import { runClaude, type Result, type RunOptions } from "../runtime/run-claude.js";
-import { patternMatch } from "../scoring/pattern-match.js";
+import { appendFileSync, existsSync, mkdirSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { expect, test } from "vitest";
+import { settle, type Settled } from "../ci/policy.js";
+import { DEFAULT_THRESHOLD, IS_CI } from "../config.js";
+import { REPO_ROOT, RESULTS_DIR } from "../artifacts/paths.js";
+import { agentTask, skillTask, workflowTask } from "../tasks.js";
+import type { Result, RunOptions, Trace } from "../runtime/run-claude.js";
+import { NoResultError } from "../runtime/no-result.js";
+import { runChecks, type CodeCheck, type Row } from "../scoring/checks.js";
 import { llmJudge, type Verdict } from "../scoring/llm-judge.js";
-import { logTrace, logVerdict } from "../logging/log.js";
-import { record } from "../records/record.js";
+import { logRows, logTrace } from "../logging/log.js";
+import { currentNodeId, record, SERIES, type Attempt } from "../records/record.js";
+import { artifactVersion, caseVersion, workflowVersion } from "../records/versions.js";
 
 // --- Case shapes ------------------------------------------------------------
 
-/** A judge-and-grounding case. Same shape for skills and agents; only the task differs. */
+/** A case of a skill or an agent: what to ask, what code checks, what the judge decides. */
 export interface QualityCase {
   name: string;
-  kind?: "quality" | "grounding";
   prompt: string;
-  /** Practices the judge scores (quality). Omit for a pure grounding case. */
+  /** All must pass. Prefer these: they are free and do not vary. */
+  checks?: CodeCheck[];
+  /** Yes/no statements about meaning, decided by the judge with a verbatim quote. */
   practices?: string[];
-  /** Substrings that must ALL appear before the judge runs (cheap-tier gate). */
-  grounding?: string[];
-  /** Judge score gate (default 0.6). */
+  /** Share of the practices that must pass (default 0.6). Does not apply to checks. */
   threshold?: number;
   maxTurns?: number;
+  /** Can make a CI job red. Only after calibration on the CI models (evals/AGENTS.md). */
+  blocking?: boolean;
 }
 export type SkillCase = QualityCase;
 export type AgentCase = QualityCase;
 
-/** A trace-asserted workflow case — a discriminated union routed by `kind`. */
-export type WorkflowCase =
-  | { kind: "dispatch"; name: string; prompt: string; expectSubagent: string; maxTurns?: number }
-  | {
-      kind: "activation";
-      name: string;
-      prompt: string;
-      skill: string;
-      shouldActivate: boolean;
-      maxTurns?: number;
-      // Whether a model spontaneously invokes the Skill tool (vs. performing the action directly)
-      // is behaviour-shaped and model-dependent — the README treats activation as "indicative, not
-      // blocking". Set this to record a mismatch as a ⚠ warning instead of failing the test.
-      indicative?: boolean;
-    }
-  | {
-      kind: "contrast";
-      name: string;
-      prompt: string;
-      expectFileRead: string;
-      tools?: string[];
-      maxTurns?: number;
-    }
-  | {
-      // A single-session composite: run ONE workflowTask and assert several trace facets at once.
-      // Cheaper than separate dispatch/activation/contrast cases (one session, not N) at the cost
-      // of coarser diagnostics and no control run — use contrast when you must isolate CLAUDE.md's
-      // contribution. Every provided expectation must hold; omitted fields are not checked.
-      kind: "trace";
-      name: string;
-      prompt: string;
-      expectSubagents?: string[];
-      expectSkills?: string[];
-      expectFilesRead?: string[];
-      maxTurns?: number;
-    };
+/** A case over the trace of a real session. Reports only, never blocks. */
+export type WorkflowCase = { name: string; prompt: string; maxTurns?: number } & (
+  | { kind: "dispatch"; expectSubagent: string }
+  | { kind: "activation"; skill: string; shouldActivate: boolean }
+  // One session, several facts at once: cheaper than one session per fact.
+  | { kind: "trace"; expectSubagents?: string[]; expectSkills?: string[]; expectFilesRead?: string[] }
+);
 
-/** Did a skill engage? Either an explicit Skill tool-call, or reading its SKILL.md. */
-export function activated(result: Result, skill: string): boolean {
-  const bySkill = result.skillsInvoked.some((s) => s === skill || s.endsWith(`:${skill}`));
-  const byRead = result.filesRead.some((f) => f.includes(`skills/${skill}/SKILL.md`));
-  return bySkill || byRead;
+// --- Scoring ------------------------------------------------------------------
+
+export interface Deps {
+  task: (prompt: string, artifact: string, opts?: RunOptions) => Promise<Result>;
+  judge: (output: string, practices: string[]) => Promise<Verdict>;
 }
 
-// --- Runners ----------------------------------------------------------------
+export type Scored = Attempt & { result?: Result };
 
-type Task = (prompt: string, artifact: string, opts?: RunOptions) => Promise<Result>;
+/** One run of a case: pass, fail, or no result. A failed check does not skip the judge. */
+export async function runQualityCase(c: QualityCase, artifact: string, deps: Deps): Promise<Scored> {
+  let result: Result | undefined;
+  let rows: Row[] = [];
+  try {
+    result = await deps.task(c.prompt, artifact, { maxTurns: c.maxTurns });
+    if (result.noResult) return { status: "no_result", reason: result.noResult, rows, result };
+    rows = runChecks(c.checks ?? [], result.text);
+    let judged = true;
+    if (c.practices?.length) {
+      const verdict = await deps.judge(result.text, c.practices);
+      rows = [...rows, ...verdict.results.map((r) => ({ ...r, by: "judge" as const }))];
+      judged = verdict.score >= (c.threshold ?? DEFAULT_THRESHOLD);
+    }
+    const checked = rows.every((r) => r.by !== "code" || r.passed);
+    return { status: checked && judged ? "pass" : "fail", rows, result };
+  } catch (err) {
+    if (err instanceof NoResultError) return { status: "no_result", reason: err.message, rows, result };
+    throw err;
+  }
+}
 
-function runQualityCases(artifact: string, cases: QualityCase[], task: Task): void {
+/** Repo-relative path; `.claude/skills` and `.claude/agents` are links to `.agents/`. */
+const repoPath = (f: string) => relative(REPO_ROOT, resolve(REPO_ROOT, f)).replace(/^\.claude\/(skills|agents)\//, ".agents/$1/");
+
+const wasRead = (t: Trace, file: string) => t.filesRead.some((f) => repoPath(f) === file);
+
+/** Did a skill engage? Either an explicit Skill tool-call, or reading its SKILL.md. */
+export const activated = (t: Trace, skill: string): boolean =>
+  t.skillsInvoked.some((s) => s === skill || s.endsWith(`:${skill}`)) || wasRead(t, `.agents/skills/${skill}/SKILL.md`);
+
+export function workflowRows(c: WorkflowCase, t: Trace): Row[] {
+  const row = (practice: string, passed: boolean): Row => ({ practice, passed, evidence: "", by: "code" });
+  if (c.kind === "dispatch") return [row(`calls the subagent ${c.expectSubagent}`, t.subagents.includes(c.expectSubagent))];
+  if (c.kind === "activation") {
+    return [row(`${c.shouldActivate ? "uses" : "does not use"} the skill ${c.skill}`, activated(t, c.skill) === c.shouldActivate)];
+  }
+  return [
+    ...(c.expectFilesRead ?? []).map((f) => row(`reads ${f}`, wasRead(t, f))),
+    ...(c.expectSubagents ?? []).map((s) => row(`calls the subagent ${s}`, t.subagents.includes(s))),
+    ...(c.expectSkills ?? []).map((s) => row(`uses the skill ${s}`, activated(t, s))),
+  ];
+}
+
+async function runWorkflowCase(c: WorkflowCase): Promise<Scored> {
+  // Stop when the evidence is in. "Does not use" can only be decided at the end.
+  const canStop = c.kind !== "activation" || c.shouldActivate;
+  const result = await workflowTask(c.prompt, {
+    maxTurns: c.maxTurns,
+    stopWhen: canStop ? (t) => workflowRows(c, t).every((r) => r.passed) : undefined,
+  });
+  if (result.noResult) return { status: "no_result", reason: result.noResult, rows: [], result };
+  const rows = workflowRows(c, result);
+  return { status: rows.every((r) => r.passed) ? "pass" : "fail", rows, result };
+}
+
+// --- Validation at load -----------------------------------------------------------
+
+export function assertQualityCases(cases: QualityCase[]): void {
   for (const c of cases) {
-    test(c.name, async () => {
-      const threshold = c.threshold ?? DEFAULT_THRESHOLD;
-      const result = await task(c.prompt, artifact, { maxTurns: c.maxTurns });
-      logTrace(c.name, result);
+    const names = [...(c.checks ?? []).map((k) => k.name), ...(c.practices ?? [])];
+    if (names.length === 0) throw new Error(`case "${c.name}" has no checks and no practices`);
+    if (new Set(names).size !== names.length) throw new Error(`case "${c.name}" has two checks or practices with one name`);
+  }
+}
 
-      // measure → record → assert. Everything measurable runs in the try; record() fires in the
-      // finally with whatever accumulated; the asserts happen strictly after. A failing config
-      // (e.g. baseline: grounding gate fails, judge skipped) still leaves a record.
-      let grounded: number | undefined;
-      let verdict: Verdict | undefined;
-      try {
-        // Cheap deterministic tier first — the grounding gate. When it fails the judge is skipped.
-        if (c.grounding?.length) grounded = patternMatch(result.text, c.grounding);
-        if (c.practices?.length && (grounded === undefined || grounded === 1)) {
-          verdict = await llmJudge(result.text, c.practices);
-          logVerdict(c.name, verdict);
-        }
-      } finally {
-        record(c.name, { result, verdict, grounded, threshold });
-      }
+export function assertWorkflowCases(cases: WorkflowCase[]): void {
+  for (const c of cases) {
+    const files = c.kind === "trace" ? (c.expectFilesRead ?? []) : [];
+    for (const f of files) if (!existsSync(join(REPO_ROOT, f))) throw new Error(`case "${c.name}" expects ${f}, which does not exist`);
+  }
+}
 
-      if (grounded !== undefined) {
-        expect(grounded, `missing concrete evidence; output:\n${result.text}`).toBe(1);
-      }
-      if (verdict) {
-        expect(verdict.score, JSON.stringify(verdict.results)).toBeGreaterThanOrEqual(threshold);
-      }
+// --- Runners ----------------------------------------------------------------------
+
+interface Plan {
+  name: string;
+  blocking: boolean;
+  threshold?: number;
+  caseVersion: string;
+  artifactVersion: () => string;
+  run: () => Promise<Scored>;
+}
+
+/** One line per case for src/ci/run.ts, which decides the exit code and writes the summary. */
+function writeVerdict(p: Plan, s: Settled<Scored>): void {
+  mkdirSync(RESULTS_DIR, { recursive: true });
+  const attempts = s.attempts.map((a) => ({ status: a.status, reason: a.reason, rows: a.rows, metrics: a.result?.metrics }));
+  const line = { case: p.name, nodeid: currentNodeId(p.name), blocking: p.blocking, status: s.status, reason: s.reason, attempts };
+  appendFileSync(join(RESULTS_DIR, `ci-${SERIES}.jsonl`), JSON.stringify(line) + "\n");
+}
+
+function defineCase(p: Plan): void {
+  test(p.name, async () => {
+    const runOnce = async (attempt: number): Promise<Scored> => {
+      const before = p.artifactVersion();
+      const scored = await p.run();
+      if (scored.result) logTrace(p.name, scored.result);
+      logRows(p.name, scored);
+      record(p.name, {
+        ...scored,
+        attempt,
+        threshold: p.threshold,
+        artifactVersion: { before, after: p.artifactVersion() },
+        caseVersion: p.caseVersion,
+      });
+      return scored;
+    };
+
+    let status: Settled<Scored>;
+    if (IS_CI) {
+      status = await settle(runOnce, { blocking: p.blocking });
+      writeVerdict(p, status);
+    } else {
+      const only = await runOnce(1);
+      status = { status: only.status, reason: only.reason, attempts: [only] };
+    }
+
+    if (status.status === "no_result") throw new Error(`no result: ${status.reason}`);
+    const last = status.attempts[status.attempts.length - 1];
+    const failed = last.rows.filter((r) => !r.passed).map((r) => `[${r.by}] ${r.practice}`);
+    expect(status.status, `failed:\n${failed.join("\n")}`).toBe("pass");
+  });
+}
+
+function runQualityCases(tier: "skill" | "agent", artifact: string, cases: QualityCase[], task: Deps["task"]): void {
+  assertQualityCases(cases);
+  for (const c of cases) {
+    defineCase({
+      name: c.name,
+      blocking: c.blocking ?? false,
+      threshold: c.practices?.length ? (c.threshold ?? DEFAULT_THRESHOLD) : undefined,
+      caseVersion: caseVersion(c),
+      artifactVersion: () => artifactVersion(tier, artifact),
+      run: () => runQualityCase(c, artifact, { task, judge: llmJudge }),
     });
   }
 }
 
-export const runSkillCases = (skill: string, cases: SkillCase[]) => runQualityCases(skill, cases, skillTask);
-export const runAgentCases = (agent: string, cases: AgentCase[]) => runQualityCases(agent, cases, agentTask);
+export const runSkillCases = (skill: string, cases: SkillCase[]) => runQualityCases("skill", skill, cases, skillTask);
+export const runAgentCases = (agent: string, cases: AgentCase[]) => runQualityCases("agent", agent, cases, agentTask);
 
 export function runWorkflowCases(cases: WorkflowCase[]): void {
+  assertWorkflowCases(cases);
   for (const c of cases) {
-    test(c.name, async () => {
-      if (c.kind === "dispatch") {
-        // Stop the moment the subagent is launched — no need to wait out its nested session.
-        const expect1 = c.expectSubagent;
-        const result = await workflowTask(c.prompt, {
-          maxTurns: c.maxTurns,
-          stopWhen: (p) => p.subagents.includes(expect1),
-        });
-        logTrace(c.name, result);
-        try {
-          expect(result.subagents, `subagents: ${result.subagents.join(", ")}`).toContain(c.expectSubagent);
-        } finally {
-          record(c.name, { result });
-        }
-      } else if (c.kind === "activation") {
-        const result = await workflowTask(c.prompt, { maxTurns: c.maxTurns });
-        logTrace(c.name, result);
-        const got = activated(result, c.skill);
-        try {
-          const detail = `skills: ${result.skillsInvoked.join(", ") || "(none)"} | reads: ${result.filesRead.join(", ")}`;
-          if (c.indicative && got !== c.shouldActivate) {
-            // Behaviour-shaped miss: the model did the work without invoking the Skill tool (or vice
-            // versa). Record it as a warning so the signal is visible without failing the gate.
-            console.warn(`⚠ indicative activation miss [${c.name}]: expected ${c.shouldActivate}, got ${got} — ${detail}`);
-          } else {
-            expect(got, detail).toBe(c.shouldActivate);
-          }
-        } finally {
-          record(c.name, { result });
-        }
-      } else if (c.kind === "trace") {
-        // One session, many asserts — every provided expectation is checked against the same trace.
-        // Stop as soon as ALL expectations are satisfied (e.g. doc read + subagent launched), so a
-        // dispatch-bearing trace doesn't pay for the nested subagent's full run.
-        const subs = c.expectSubagents ?? [];
-        const skls = c.expectSkills ?? [];
-        const files = c.expectFilesRead ?? [];
-        const skillEngaged = (p: { skillsInvoked: string[]; filesRead: string[] }, skill: string) =>
-          p.skillsInvoked.some((s) => s === skill || s.endsWith(`:${skill}`)) ||
-          p.filesRead.some((f) => f.includes(`skills/${skill}/SKILL.md`));
-        const result = await workflowTask(c.prompt, {
-          maxTurns: c.maxTurns,
-          stopWhen: (p) =>
-            subs.every((s) => p.subagents.includes(s)) &&
-            skls.every((s) => skillEngaged(p, s)) &&
-            files.every((f) => p.filesRead.some((r) => r.includes(f))),
-        });
-        logTrace(c.name, result);
-        try {
-          for (const sub of c.expectSubagents ?? []) {
-            expect(result.subagents, `subagents: ${result.subagents.join(", ")}`).toContain(sub);
-          }
-          for (const skill of c.expectSkills ?? []) {
-            expect(
-              activated(result, skill),
-              `skill ${skill} not engaged | skills: ${result.skillsInvoked.join(", ")} | reads: ${result.filesRead.join(", ")}`,
-            ).toBe(true);
-          }
-          for (const file of c.expectFilesRead ?? []) {
-            expect(
-              result.filesRead.some((f) => f.includes(file)),
-              `${file} not read | reads: ${result.filesRead.join(", ")}`,
-            ).toBe(true);
-          }
-          expect(result.isError).toBe(false);
-        } finally {
-          record(c.name, { result });
-        }
-      } else {
-        // contrast: treatment (real harness) vs control (empty tmpdir, no on-disk config).
-        const tools = c.tools ?? ["Read", "Grep", "Glob"];
-        const treatment = await workflowTask(c.prompt, { allowedTools: tools, maxTurns: c.maxTurns });
-        const emptyCwd = mkdtempSync(join(tmpdir(), "eval-control-"));
-        const control = await runClaude(c.prompt, {
-          allowedTools: tools,
-          maxTurns: c.maxTurns,
-          cwd: emptyCwd,
-          settingSources: [],
-        });
-        logTrace(`${c.name} [treatment]`, treatment);
-        logTrace(`${c.name} [control]`, control);
-        try {
-          const treatmentRead = treatment.filesRead.some((f) => f.includes(c.expectFileRead));
-          const controlRead = control.filesRead.some((f) => f.includes(c.expectFileRead));
-          expect(treatmentRead, `treatment reads: ${treatment.filesRead.join(", ")}`).toBe(true);
-          expect(controlRead, `control reads: ${control.filesRead.join(", ")}`).toBe(false);
-        } finally {
-          record(`${c.name} [treatment]`, { result: treatment });
-          record(`${c.name} [control]`, { result: control });
-        }
-      }
+    const { name, prompt, maxTurns, ...expectations } = c;
+    defineCase({
+      name,
+      blocking: false,
+      caseVersion: caseVersion({ prompt, maxTurns, expect: expectations }),
+      artifactVersion: () => workflowVersion(c.kind === "trace" ? c.expectFilesRead : []),
+      run: () => runWorkflowCase(c),
     });
   }
 }

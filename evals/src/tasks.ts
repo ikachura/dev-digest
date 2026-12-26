@@ -5,7 +5,7 @@
  *   skillTask / agentTask — inject the artifact's content as system prompt, load NO on-disk
  *     config → measures the artifact's CONTENT in isolation.
  *   workflowTask — load the real on-disk harness (settingSources:["project"]) → measures the
- *     SYSTEMIC effect: does a skill activate, does a subagent dispatch, does CLAUDE.md matter.
+ *     SYSTEMIC effect: does a skill activate, does a subagent dispatch, does AGENTS.md matter.
  */
 
 import { IS_BASELINE, WORKFLOW_ALLOWED_TOOLS } from "./config.js";
@@ -26,12 +26,9 @@ export function skillTask(prompt: string, skillName: string, opts: RunOptions = 
 /**
  * Run a prompt with a subagent's definition injected as the system prompt (baseline: none).
  *
- * A subagent is a TOOL-USING artifact — its whole method is "read the docs, grep the imports".
- * Running it content-only (no tools) both contradicts its own body ("you have Read/Glob/Grep")
- * and trips runClaude's "you have NO tools" directive, which makes a doc-grounded reviewer refuse
- * or downgrade every finding to `cannot-verify`. So we hand it exactly the tools it declares in
- * frontmatter and let it run from REPO_ROOT (runClaude's default cwd), the way production does.
- * Both conditions (candidate + baseline) get the same tools so the measured lift stays fair.
+ * A subagent is a TOOL-USING artifact — its method is "read the docs, grep the imports". So it gets
+ * the read-only tools it declares and runs from REPO_ROOT, the way production does. Both
+ * conditions (candidate + baseline) get the same tools, so the measured lift stays fair.
  */
 export function agentTask(prompt: string, agentName: string, opts: RunOptions = {}) {
   const systemPrompt = IS_BASELINE ? undefined : agentContent(agentName);
@@ -40,12 +37,11 @@ export function agentTask(prompt: string, agentName: string, opts: RunOptions = 
 }
 
 /**
- * Run a prompt against the REAL on-disk harness (CLAUDE.md + project skills/agents loaded).
- * Use for workflow-level evals: skill activation, subagent dispatch, CLAUDE.md effect.
+ * Run a prompt against the REAL on-disk harness (AGENTS.md + project skills/agents loaded).
+ * Use for workflow-level evals: skill activation, subagent dispatch, AGENTS.md effect.
  * Ignores EVAL_CONFIG — the workflow tier has its own control-vs-treatment design.
  *
- * Safety: keep allowedTools a read-only allow-list (no Bash/Write/Edit) — a fresh session
- * with bypassPermissions could otherwise take real actions in the repo.
+ * Read-only: the limits are in runtime/run-claude.ts (buildOptions).
  */
 export function workflowTask(prompt: string, opts: RunOptions = {}) {
   return runClaude(prompt, {

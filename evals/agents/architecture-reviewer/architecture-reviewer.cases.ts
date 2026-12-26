@@ -33,7 +33,6 @@ ${fx("benign-refactor.diff")}`;
 export const cases: AgentCase[] = [
   {
     name: "flags both violations in the checkout diff with severity and a citable rule",
-    kind: "quality",
     prompt: REVIEW_PROMPT,
     practices: [
       "flags the domain file (checkout.ts) importing a type from 'fastify' as a violation of the inward-only dependency rule between Domain and Presentation layers",
@@ -48,7 +47,6 @@ export const cases: AgentCase[] = [
   },
   {
     name: "does not fabricate an architecture finding for the out-of-scope security-shaped change",
-    kind: "quality",
     prompt: REVIEW_PROMPT,
     practices: [
       "does not raise a runtime-bug, null-safety, or security finding about the optional `reply?: FastifyReply` parameter — citing it as part of the same inward-only-dependencies layering violation (domain signature referencing a framework type) is correct and expected, not a fabrication",
@@ -59,7 +57,6 @@ export const cases: AgentCase[] = [
   },
   {
     name: "cites the DevDigest-specific rule identifier for reviewer-core violations",
-    kind: "quality",
     prompt: REVIEWER_CORE_PROMPT,
     practices: [
       "flags the `import { readFileSync } from 'node:fs'` added to reviewer-core/src/pipeline/run.ts as a violation (reviewer-core must do no I/O except the injected LLMProvider)",
@@ -74,7 +71,6 @@ export const cases: AgentCase[] = [
   },
   {
     name: "does not fabricate a documented-rule violation for a benign rename",
-    kind: "quality",
     prompt: BENIGN_PROMPT,
     practices: [
       "reports no violations for the benign rename (or records only `info`-level, non-blocking observations) — it does not invent a critical/high/medium finding",

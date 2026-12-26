@@ -1,12 +1,13 @@
 /**
- * The headless turn-loop driver. Runs one Claude Agent SDK session on the subscription and
- * extracts what the session ACTUALLY did (tools, subagents, skills, reads) — not its prose.
+ * The headless turn-loop driver. Runs one Claude Agent SDK session and extracts what the session
+ * ACTUALLY did (tools, subagents, skills, reads) — not its prose.
  */
 
 import { query, type Options } from "@anthropic-ai/claude-agent-sdk";
-import { DISALLOWED_TOOLS, EVAL_MODEL, MAX_TURNS, SPAWN_TOOLS } from "../config.js";
+import { DENIED_ELSEWHERE, DENIED_IN_REPO, DISALLOWED_TOOLS, EVAL_MODEL, MAX_TURNS, RUN_TIMEOUT_MS, SPAWN_TOOLS } from "../config.js";
 import { REPO_ROOT } from "../artifacts/paths.js";
-import { subscriptionEnv } from "./env.js";
+import { sdkEnv } from "./env.js";
+import { errorText } from "./no-result.js";
 
 export interface Metrics {
   durationMs: number;
@@ -24,9 +25,14 @@ export interface Result {
   skillsInvoked: string[];
   filesRead: string[];
   numTurns: number;
-  isError: boolean;
+  /** Used up its turns: still a normal result, scored on what it wrote. */
+  hitMaxTurns: boolean;
+  /** Set when the provider gave no answer. Such a run is neither passed nor failed. */
+  noResult?: string;
   metrics: Metrics;
 }
+
+export type Trace = Pick<Result, "subagents" | "filesRead" | "skillsInvoked" | "toolsUsed">;
 
 export interface RunOptions {
   systemPrompt?: string;
@@ -34,82 +40,89 @@ export interface RunOptions {
   maxTurns?: number;
   cwd?: string;
   model?: string;
-  /** ["project"] loads on-disk CLAUDE.md + skills/agents; default [] keeps the run isolated. */
+  timeoutMs?: number;
+  /** ["project"] loads the on-disk instructions, skills and agents; default [] keeps the run isolated. */
   settingSources?: Array<"user" | "project" | "local">;
   /**
    * Early-stop hook. Called after every tool_use with the trace collected SO FAR; return true to
-   * end the session immediately. Lets a dispatch/trace case stop the moment its evidence is in
-   * (e.g. the subagent was launched) instead of waiting for a heavy nested subagent to finish.
-   * On an early stop the run is NOT an error and metrics reflect only what ran before the stop.
+   * end the session. Lets a workflow case stop the moment its evidence is in (e.g. the subagent
+   * was launched) instead of waiting for a heavy nested subagent to finish.
    */
-  stopWhen?: (partial: Pick<Result, "subagents" | "filesRead" | "skillsInvoked" | "toolsUsed">) => boolean;
+  stopWhen?: (partial: Trace) => boolean;
+}
+
+export const NO_TOOLS_DIRECTIVE =
+  "\n\nYou have NO tools available in this session. Do not attempt any tool calls. " +
+  "Answer directly and completely from the information given in the prompt.";
+
+/** Absolute (`//`): a single slash is relative to the settings source, and these settings have no file. */
+export const DENIED_READS = [...DENIED_IN_REPO.map((p) => `/${REPO_ROOT}/${p}`), ...DENIED_ELSEWHERE].map((p) => `Read(${p})`);
+
+/** SDK options of a run. The limits of a model under test are all here. */
+export function buildOptions(opts: RunOptions, abortController: AbortController): Options {
+  const allowedTools = opts.allowedTools ?? [];
+  return {
+    model: opts.model ?? EVAL_MODEL,
+    maxTurns: opts.maxTurns ?? MAX_TURNS,
+    // Without tools a prompt that says "read files" would loop on denied calls until max-turns.
+    systemPrompt: allowedTools.length === 0 ? (opts.systemPrompt ?? "") + NO_TOOLS_DIRECTIVE : opts.systemPrompt,
+    // `tools` decides what exists at all; `dontAsk` denies the rest; `disallowedTools` also covers subagents.
+    tools: allowedTools,
+    allowedTools,
+    disallowedTools: [...DISALLOWED_TOOLS],
+    permissionMode: "dontAsk",
+    strictMcpConfig: true,
+    settings: {
+      permissions: { deny: [...DENIED_READS] },
+      disableAllHooks: true,
+      disableSkillShellExecution: true,
+    },
+    cwd: opts.cwd ?? REPO_ROOT,
+    settingSources: opts.settingSources ?? [],
+    env: sdkEnv(),
+    abortController,
+  };
 }
 
 /** Run one headless Claude turn-loop and extract what it ACTUALLY did (not its prose). */
 export async function runClaude(prompt: string, opts: RunOptions = {}): Promise<Result> {
-  const allowedTools = opts.allowedTools ?? [];
-  // With no tools, a subagent/skill prompt that says "read files" will loop on denied tool
-  // calls until max-turns. For these content-only evals the input is already in the prompt,
-  // so tell the model to answer directly.
-  let systemPrompt = opts.systemPrompt;
-  if (allowedTools.length === 0) {
-    const directive =
-      "\n\nYou have NO tools available in this session. Do not attempt any tool calls. " +
-      "Answer directly and completely from the information given in the prompt.";
-    systemPrompt = (systemPrompt ?? "") + directive;
-  }
-
-  const options: Options = {
-    model: opts.model ?? EVAL_MODEL,
-    maxTurns: opts.maxTurns ?? MAX_TURNS,
-    // S5 (plans/18-security-fixes.md): `bypassPermissions` approves EVERY tool
-    // call, so `allowedTools` was only a hint and the model under test could
-    // run Bash/Write in the checkout. `dontAsk` denies anything not in
-    // `allowedTools`; `disallowedTools` removes the mutating tools outright as
-    // a second line, including for any subagent the session spawns.
-    permissionMode: "dontAsk",
-    systemPrompt,
-    allowedTools,
-    disallowedTools: [...DISALLOWED_TOOLS],
-    cwd: opts.cwd ?? REPO_ROOT,
-    // Default: do NOT load on-disk config — isolates the injected artifact. workflowTask overrides.
-    settingSources: opts.settingSources ?? [],
-    env: subscriptionEnv(),
-  };
+  const timeoutMs = opts.timeoutMs ?? RUN_TIMEOUT_MS;
+  const abort = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    abort.abort();
+  }, timeoutMs);
 
   const textParts: string[] = [];
   const tools: string[] = [];
   const subagents: string[] = [];
   const skills: string[] = [];
   const reads: string[] = [];
+  /** Usage by message id: one message can arrive in several parts. */
+  const usage = new Map<string, { input: number; output: number }>();
   let resultText = "";
-  let isError = false;
-  let numTurns = 0;
-  let toolCallCount = 0;
-  // Resource metrics, read defensively off the result message (field names verified against the
-  // installed SDK's types). On the subscription path total_cost_usd is meaningless, so we ignore
-  // it and surface tokens only. Fall back to 0 whenever a field is absent — never throw.
-  let durationMs = 0;
-  let inputTokens = 0;
-  let outputTokens = 0;
+  let noResult: string | undefined;
+  let hitMaxTurns = false;
   let stoppedEarly = false;
-  // Wall-clock fallback: on an early stop we break before the result message that carries
-  // duration_ms/usage, so those stay 0. Stamp duration ourselves, and accumulate output tokens
-  // off each assistant message, so an early-stopped case still reports meaningful metrics.
+  let finished = false;
+  let numTurns = 0;
+  let metrics: Pick<Metrics, "durationMs" | "inputTokens" | "outputTokens"> | undefined;
   const startedAt = Date.now();
 
-  // The SDK throws on an error result (e.g. max-turns). We still want the partial output
-  // and the tool/subagent trace we collected, so catch and fall through with isError=true.
   try {
-    loop: for await (const msg of query({ prompt, options })) {
+    loop: for await (const msg of query({ prompt, options: buildOptions(opts, abort) })) {
       if (msg.type === "assistant") {
         numTurns++;
-        outputTokens += (msg.message as any).usage?.output_tokens ?? 0;
+        const m = msg.message as { id?: string; usage?: { input_tokens?: number; output_tokens?: number } };
+        usage.set(m.id ?? `turn-${numTurns}`, { input: m.usage?.input_tokens ?? 0, output: m.usage?.output_tokens ?? 0 });
+        // Text of a subagent, or a synthetic API-error message, is not the answer under test.
+        const isAnswer = !msg.parent_tool_use_id && !(msg as { error?: unknown }).error;
         for (const block of msg.message.content as any[]) {
-          if (block.type === "text") textParts.push(block.text);
-          else if (block.type === "tool_use") {
+          if (block.type === "text") {
+            if (isAnswer) textParts.push(block.text);
+          } else if (block.type === "tool_use") {
             tools.push(block.name);
-            toolCallCount++;
             const input = block.input ?? {};
             if (SPAWN_TOOLS.has(block.name)) {
               const sub = input.subagent_type ?? input.agent_type ?? input.name;
@@ -123,49 +136,57 @@ export async function runClaude(prompt: string, opts: RunOptions = {}): Promise<
               const s = input.skill ?? input.command;
               if (s) skills.push(s);
             }
-            // Evidence is in — break the loop before a heavy nested subagent runs to completion.
-            // Breaking the async iterator triggers its return()/abort, tearing down the subprocess.
-            if (
-              opts.stopWhen?.({
-                subagents: [...new Set(subagents)],
-                filesRead: reads,
-                skillsInvoked: [...new Set(skills)],
-                toolsUsed: [...new Set(tools)],
-              })
-            ) {
+            const partial = {
+              subagents: [...new Set(subagents)],
+              filesRead: reads,
+              skillsInvoked: [...new Set(skills)],
+              toolsUsed: [...new Set(tools)],
+            };
+            if (opts.stopWhen?.(partial)) {
               stoppedEarly = true;
-              break loop;
+              break loop; // the iterator's return() tears the session down
             }
           }
         }
       } else if (msg.type === "result") {
-        isError = msg.subtype !== "success";
-        const m = msg as any;
-        numTurns = m.num_turns ?? 0;
-        durationMs = m.duration_ms ?? 0;
-        inputTokens = m.usage?.input_tokens ?? 0;
-        outputTokens = m.usage?.output_tokens ?? 0;
-        if (m.result) resultText = m.result;
+        finished = true;
+        numTurns = msg.num_turns ?? numTurns;
+        metrics = {
+          durationMs: msg.duration_ms ?? 0,
+          inputTokens: msg.usage?.input_tokens ?? 0,
+          outputTokens: msg.usage?.output_tokens ?? 0,
+        };
+        if (msg.subtype === "error_max_turns") hitMaxTurns = true;
+        else if (msg.subtype !== "success") noResult = `${msg.subtype}: ${(msg.errors ?? []).join("; ")}`;
+        // An API error arrives as "success" with is_error and the error text as the result.
+        else if (msg.is_error) noResult = `API error: ${msg.result}`;
+        else resultText = msg.result ?? "";
       }
     }
   } catch (err) {
-    isError = true;
-    if (!resultText && textParts.length === 0) {
-      throw err; // nothing usable collected — surface the failure
-    }
+    // After a result message the SDK may still throw (e.g. for max-turns); the result stands.
+    if (!finished) noResult = errorText(err);
+  } finally {
+    clearTimeout(timer);
   }
+  if (timedOut && !finished) noResult = `no answer in ${Math.round(timeoutMs / 1000)} s`;
 
-  // Early stop never reached the result message, so fall back to the wall-clock duration.
-  if (stoppedEarly && durationMs === 0) durationMs = Date.now() - startedAt;
+  const text = resultText || textParts.join("\n");
+  if (!noResult && !hitMaxTurns && !stoppedEarly && !text.trim()) noResult = "empty answer";
 
+  const sum = (key: "input" | "output") => [...usage.values()].reduce((a, u) => a + u[key], 0);
   return {
-    text: resultText || textParts.join("\n"),
+    text,
     toolsUsed: [...new Set(tools)],
     subagents: [...new Set(subagents)],
     skillsInvoked: [...new Set(skills)],
     filesRead: reads,
     numTurns,
-    isError,
-    metrics: { durationMs, inputTokens, outputTokens, toolCallCount },
+    hitMaxTurns,
+    noResult,
+    metrics: {
+      ...(metrics ?? { durationMs: Date.now() - startedAt, inputTokens: sum("input"), outputTokens: sum("output") }),
+      toolCallCount: tools.length,
+    },
   };
 }

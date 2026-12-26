@@ -7,6 +7,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { RESULTS_DIR } from "../artifacts/paths.js";
+import type { Status } from "../ci/policy.js";
+import type { Metrics } from "../runtime/run-claude.js";
+import type { Row } from "../scoring/checks.js";
 import { FLAKY_LOW, FLAKY_HIGH, COST_REGRESSION_RATIO } from "../config.js";
 
 const RECORDS = join(RESULTS_DIR, "records.jsonl");
@@ -30,45 +33,42 @@ export function calcStats(values: number[]): Stats {
   return { mean, stddev, min, max, n };
 }
 
-export interface PracticeVerdict {
-  practice: string;
-  passed: boolean;
-  evidence: string;
-}
-
 export interface EvalRecord {
-  schema: number;
-  run_id: string;
+  schema: 2;
+  series: string;
+  run: number;
+  attempt: number;
+  recorded_at: string;
   git_sha: string;
   dirty: boolean;
   config: string;
+  backend: string;
+  models: { task: string; judge: string };
+  artifact_version: string;
+  artifact_version_after: string;
+  case_version: string;
   nodeid: string;
   label: string;
-  outcome: boolean;
+  status: Status;
+  reason?: string;
   score?: number;
   threshold?: number;
-  practices: PracticeVerdict[];
-  grounded?: number;
+  practices: Row[];
   num_turns: number;
-  metrics: { durationMs: number; inputTokens: number; outputTokens: number; toolCallCount: number };
+  hit_max_turns: boolean;
+  metrics: Metrics;
   trace: { tools: string[]; subagents: string[]; skills: string[]; reads: string[] };
   output_file: string;
 }
 
-/** Count the lines currently in records.jsonl — a marker to slice "new since a run started". */
-export function recordCount(): number {
-  if (!existsSync(RECORDS)) return 0;
-  return readFileSync(RECORDS, "utf8").split("\n").filter(Boolean).length;
-}
-
-/** Load records, optionally only those appended after `sinceLine`. */
-export function loadRecords(sinceLine = 0): EvalRecord[] {
+/** The records of one series. Older records have no `series` and are never mixed in. */
+export function loadRecords(series: string): EvalRecord[] {
   if (!existsSync(RECORDS)) return [];
   return readFileSync(RECORDS, "utf8")
     .split("\n")
     .filter(Boolean)
-    .slice(sinceLine)
-    .map((l) => JSON.parse(l) as EvalRecord);
+    .map((l) => JSON.parse(l) as EvalRecord)
+    .filter((r) => r.series === series);
 }
 
 export interface Series {
@@ -83,8 +83,14 @@ export interface NodeAggregate {
   nodeid: string;
   label: string;
   pass: Series;
-  /** Per practice text → pass series across the runs. Empty for workflow (no judge). */
-  practices: Record<string, Series>;
+  /** Runs without a result. They are in no rate. */
+  noResult: { count: number; reasons: string[] };
+  /** Per check or practice → pass series across the runs. */
+  practices: Record<string, Series & { by: Row["by"] }>;
+  models: { task: string; judge: string };
+  backend: string;
+  artifact_version: string;
+  case_version: string;
   metrics: {
     durationMs: Stats;
     inputTokens: Stats;
@@ -97,39 +103,39 @@ export interface NodeAggregate {
 /** Aggregate a flat record list into per-nodeid stats. Pass a single config's records. */
 export function aggregate(records: EvalRecord[]): Record<string, NodeAggregate> {
   const byNode = new Map<string, EvalRecord[]>();
-  for (const r of records) {
-    const arr = byNode.get(r.nodeid) ?? [];
-    arr.push(r);
-    byNode.set(r.nodeid, arr);
-  }
+  for (const r of records) byNode.set(r.nodeid, [...(byNode.get(r.nodeid) ?? []), r]);
 
   const out: Record<string, NodeAggregate> = {};
-  for (const [nodeid, rows] of byNode) {
-    const passed = rows.filter((r) => r.outcome).length;
+  for (const [nodeid, all] of byNode) {
+    const rows = all.filter((r) => r.status !== "no_result");
+    const none = all.filter((r) => r.status === "no_result");
 
-    // Per-practice: count only rows where that practice was actually judged.
-    const pPassed = new Map<string, number>();
-    const pTotal = new Map<string, number>();
-    for (const r of rows) {
-      for (const pv of r.practices) {
-        pTotal.set(pv.practice, (pTotal.get(pv.practice) ?? 0) + 1);
-        if (pv.passed) pPassed.set(pv.practice, (pPassed.get(pv.practice) ?? 0) + 1);
-      }
+    const counts = new Map<string, { passed: number; total: number; by: Row["by"] }>();
+    for (const row of rows.flatMap((r) => r.practices)) {
+      const c = counts.get(row.practice) ?? { passed: 0, total: 0, by: row.by };
+      c.total++;
+      if (row.passed) c.passed++;
+      counts.set(row.practice, c);
     }
-    const practices: Record<string, Series> = {};
-    for (const [text, total] of pTotal) practices[text] = series(pPassed.get(text) ?? 0, total);
 
+    const last = all[all.length - 1];
+    const stat = (f: (r: EvalRecord) => number) => calcStats(rows.map(f));
     out[nodeid] = {
       nodeid,
-      label: rows[rows.length - 1].label,
-      pass: series(passed, rows.length),
-      practices,
+      label: last.label,
+      pass: series(rows.filter((r) => r.status === "pass").length, rows.length),
+      noResult: { count: none.length, reasons: [...new Set(none.map((r) => r.reason ?? "unknown"))] },
+      practices: Object.fromEntries([...counts].map(([text, c]) => [text, { ...series(c.passed, c.total), by: c.by }])),
+      models: last.models,
+      backend: last.backend,
+      artifact_version: last.artifact_version,
+      case_version: last.case_version,
       metrics: {
-        durationMs: calcStats(rows.map((r) => r.metrics?.durationMs ?? 0)),
-        inputTokens: calcStats(rows.map((r) => r.metrics?.inputTokens ?? 0)),
-        outputTokens: calcStats(rows.map((r) => r.metrics?.outputTokens ?? 0)),
-        numTurns: calcStats(rows.map((r) => r.num_turns ?? 0)),
-        toolCallCount: calcStats(rows.map((r) => r.metrics?.toolCallCount ?? 0)),
+        durationMs: stat((r) => r.metrics.durationMs),
+        inputTokens: stat((r) => r.metrics.inputTokens),
+        outputTokens: stat((r) => r.metrics.outputTokens),
+        numTurns: stat((r) => r.num_turns),
+        toolCallCount: stat((r) => r.metrics.toolCallCount),
       },
     };
   }

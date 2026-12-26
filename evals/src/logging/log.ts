@@ -1,13 +1,13 @@
 /**
  * Human-readable run output. `logTrace` shows what a session DID (the trace workflow evals
- * assert on); `logVerdict` shows the judge's per-practice reasoning. Both no-op under EVAL_QUIET
+ * assert on); `logRows` shows every check and practice. Both no-op under EVAL_QUIET
  * so multi-run aggregation isn't drowned in per-run spam.
  */
 
 import { RED, GREEN, YELLOW, DIM, RESET } from "../ansi.js";
 import { QUIET } from "../config.js";
 import type { Result } from "../runtime/run-claude.js";
-import type { Verdict } from "../scoring/llm-judge.js";
+import type { Row } from "../scoring/checks.js";
 
 /**
  * Print what a session ACTUALLY did — tools, subagent(s), skills, files read, turns — plus a
@@ -15,7 +15,11 @@ import type { Verdict } from "../scoring/llm-judge.js";
  */
 export function logTrace(label: string, result: Result): void {
   if (QUIET) return;
-  const status = result.isError ? `${RED}ERROR${RESET}` : `${GREEN}ok${RESET}`;
+  const status = result.noResult
+    ? `${YELLOW}no result${RESET}`
+    : result.hitMaxTurns
+      ? `${YELLOW}out of turns${RESET}`
+      : `${GREEN}ok${RESET}`;
   console.log(`\n  trace: ${label} — ${status} (${result.numTurns} turns)`);
   console.log(`    tools:     ${result.toolsUsed.join(", ") || "(none)"}`);
   console.log(`    subagents: ${result.subagents.join(", ") || "(none)"}`);
@@ -30,15 +34,13 @@ export function logTrace(label: string, result: Result): void {
   console.log(`    ${DIM}text: ${preview}${result.text.length > 300 ? "…" : ""}${RESET}`);
 }
 
-/** Print the judge's per-practice breakdown: score, PASS/FAIL, and the verbatim evidence quote. */
-export function logVerdict(label: string, verdict: Verdict): void {
+/** Print every check and practice with its verdict; the judge's come with the quote. */
+export function logRows(label: string, a: { status: string; reason?: string; rows: Row[] }): void {
   if (QUIET) return;
-  const pct = Math.round(verdict.score * 100);
-  const scoreColor = verdict.score >= 1 ? GREEN : verdict.score > 0 ? YELLOW : RED;
-  console.log(`\n  judge: ${label} — ${scoreColor}${verdict.passed}/${verdict.total} (${pct}%)${RESET}`);
-  for (const r of verdict.results) {
-    const mark = r.passed ? `${GREEN}PASS${RESET}` : `${RED}FAIL${RESET}`;
-    console.log(`    [${mark}] ${r.practice}`);
-    console.log(`      ${DIM}evidence: ${r.evidence || "(none)"}${RESET}`);
+  const col = a.status === "pass" ? GREEN : a.status === "fail" ? RED : YELLOW;
+  console.log(`\n  result: ${label} — ${col}${a.status}${RESET}${a.reason ? ` (${a.reason})` : ""}`);
+  for (const r of a.rows) {
+    console.log(`    [${r.passed ? `${GREEN}PASS${RESET}` : `${RED}FAIL${RESET}`}] ${DIM}${r.by}${RESET} ${r.practice}`);
+    if (r.evidence) console.log(`      ${DIM}evidence: ${r.evidence}${RESET}`);
   }
 }

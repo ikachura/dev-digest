@@ -1,88 +1,91 @@
 /**
- * Persist one eval run. Every case — passing OR failing — leaves a durable record: the verdict
- * with its per-practice evidence, the grounding result, resource metrics, the trace, git
- * provenance, and the configuration it ran under. The full model output is written alongside so
- * it can be re-read (or re-judged) later instead of being thrown away.
+ * Persist one eval run. Every run — passed, failed or without a result — leaves a durable record:
+ * the rows with their evidence, metrics, the trace, git provenance, models and versions. The full
+ * answer is written alongside so it can be re-read later.
  *
  * `results/` is gitignored and append-only — deleting it is always safe.
  */
 
+import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect } from "vitest";
-import { EVAL_CONFIG } from "../config.js";
+import type { Status } from "../ci/policy.js";
+import { EVAL_BACKEND, EVAL_CONFIG, EVAL_JUDGE_MODEL, EVAL_MODEL } from "../config.js";
 import { RESULTS_DIR } from "../artifacts/paths.js";
 import { gitInfo } from "../git.js";
-import type { Result } from "../runtime/run-claude.js";
-import type { Verdict } from "../scoring/llm-judge.js";
+import type { Metrics, Result } from "../runtime/run-claude.js";
+import type { Row } from "../scoring/checks.js";
 
 const RECORDS = join(RESULTS_DIR, "records.jsonl");
-const OUTPUTS = join(RESULTS_DIR, "outputs");
 
-// One id per process (per vitest run), same format as the trend reporter.
-const RUN_ID = new Date().toISOString().replace(/[-:]/g, "").replace(/\..+/, "");
+/** All child runs of one repeat/benchmark share the series; a plain vitest run is its own series. */
+export const SERIES = process.env.EVAL_SERIES ?? randomUUID();
+const RUN = Number(process.env.EVAL_RUN ?? "1");
 const { sha: GIT_SHA, dirty: DIRTY } = gitInfo();
 
 const slugify = (s: string): string =>
   s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "case";
 
-export interface RecordData {
-  result: Result;
-  verdict?: Verdict;
-  grounded?: number;
-  threshold?: number;
-  extra?: Record<string, unknown>;
+export interface Attempt {
+  status: Status;
+  reason?: string;
+  rows: Row[];
+  metrics?: Metrics;
 }
 
-/**
- * Append a record for the currently-running test. Call from a `finally` so it fires even when
- * the assertions that follow it throw — that is what keeps a failing configuration's series
- * from being silently empty.
- */
-export function record(label: string, data: RecordData): void {
-  const { result, verdict, grounded, threshold, extra } = data;
+export interface RecordData extends Attempt {
+  attempt: number;
+  result?: Result;
+  threshold?: number;
+  /** Read before the run and again now: a difference means the artifact changed meanwhile. */
+  artifactVersion: { before: string; after: string };
+  caseVersion: string;
+}
+
+export const currentNodeId = (label: string): string => {
   const state = expect.getState();
-  const nodeid = `${state.testPath ?? "?"} > ${state.currentTestName ?? label}`;
+  return `${state.testPath ?? "?"} > ${state.currentTestName ?? label}`;
+};
 
-  // outcome: grounding gate failure short-circuits to false; else the judge threshold; else
-  // "did the run itself succeed" (workflow tests have neither grounding nor a judge verdict).
-  const outcome =
-    grounded !== undefined && grounded < 1
-      ? false
-      : verdict && threshold !== undefined
-        ? verdict.score >= threshold
-        : !result.isError;
+export function record(label: string, data: RecordData): void {
+  const { result } = data;
+  const outputFile = join("outputs", SERIES, `${RUN}-${data.attempt}-${EVAL_CONFIG}-${slugify(label)}.md`);
+  mkdirSync(join(RESULTS_DIR, "outputs", SERIES), { recursive: true });
+  writeFileSync(join(RESULTS_DIR, outputFile), result?.text ?? "");
 
-  const outDir = join(OUTPUTS, RUN_ID);
-  mkdirSync(outDir, { recursive: true });
-  const outputFile = join("outputs", RUN_ID, `${slugify(label)}.md`);
-  writeFileSync(join(RESULTS_DIR, outputFile), result.text);
-
+  const judged = data.rows.filter((r) => r.by === "judge");
   const row = {
-    schema: 1,
-    run_id: RUN_ID,
+    schema: 2,
+    series: SERIES,
+    run: RUN,
+    attempt: data.attempt,
+    recorded_at: new Date().toISOString(),
     git_sha: GIT_SHA,
     dirty: DIRTY,
     config: EVAL_CONFIG,
-    nodeid,
+    backend: EVAL_BACKEND,
+    models: { task: EVAL_MODEL, judge: EVAL_JUDGE_MODEL },
+    artifact_version: data.artifactVersion.before,
+    artifact_version_after: data.artifactVersion.after,
+    case_version: data.caseVersion,
+    nodeid: currentNodeId(label),
     label,
-    outcome,
-    score: verdict?.score,
-    threshold,
-    practices: verdict?.results ?? [],
-    grounded,
-    num_turns: result.numTurns,
-    metrics: result.metrics,
+    status: data.status,
+    reason: data.reason,
+    score: judged.length ? judged.filter((r) => r.passed).length / judged.length : undefined,
+    threshold: data.threshold,
+    practices: data.rows,
+    num_turns: result?.numTurns ?? 0,
+    hit_max_turns: result?.hitMaxTurns ?? false,
+    metrics: result?.metrics ?? { durationMs: 0, inputTokens: 0, outputTokens: 0, toolCallCount: 0 },
     trace: {
-      tools: result.toolsUsed,
-      subagents: result.subagents,
-      skills: result.skillsInvoked,
-      reads: result.filesRead,
+      tools: result?.toolsUsed ?? [],
+      subagents: result?.subagents ?? [],
+      skills: result?.skillsInvoked ?? [],
+      reads: result?.filesRead ?? [],
     },
     output_file: outputFile,
-    ...extra,
   };
-
-  mkdirSync(RESULTS_DIR, { recursive: true });
   appendFileSync(RECORDS, JSON.stringify(row) + "\n");
 }

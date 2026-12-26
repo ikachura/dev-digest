@@ -57,14 +57,12 @@ function casesTemplate(kind: "Skill" | "Agent"): string {
 export const cases: ${kind}Case[] = [
   {
     name: "TODO describe the good behavior this checks",
-    kind: "quality",
     prompt: "TODO the user/task prompt the ${kind.toLowerCase()} should handle",
-    practices: [
-      "TODO a specific, binary, citable thing the answer must do",
-      "TODO another one — keep each verifiable from a verbatim quote",
-    ],
-    // grounding: ["exact-substring-that-must-appear-before-judging"], // optional cheap gate
-    // threshold: 0.6,
+    // Code first: everything a text, a pattern or a function can decide. All checks must pass.
+    checks: [{ name: "TODO what the answer must contain", test: "TODO" }],
+    // The judge only for meaning. Each practice must be provable with a verbatim quote.
+    practices: ["TODO a specific yes/no statement about the answer"],
+    // threshold: 0.6, // for practices only
     // maxTurns: 8,
   },
   // Keep it minimal — one or two cases is enough to start.

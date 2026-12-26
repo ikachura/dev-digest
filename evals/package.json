@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Evals for the DevDigest Claude Code harness (skills + subagents + workflow). vitest + Claude Agent SDK, on the Claude Code subscription \u2014 no API token, no external services.",
   "scripts": {
+    "test": "vitest run src --exclude '**/*.eval.ts'",
     "eval": "vitest run",
     "eval:skills": "vitest run skills",
     "eval:agents": "vitest run agents",
@@ -15,6 +16,7 @@
     "eval:delta": "tsx src/delta.ts",
     "eval:benchmark": "tsx src/records/benchmark.ts",
     "eval:scaffold": "tsx src/scaffold.ts",
+    "eval:budget": "tsx src/budget.ts",
     "proxy:up": "scripts/litellm-proxy.sh up",
     "proxy:down": "scripts/litellm-proxy.sh down",
     "proxy:wait": "scripts/litellm-proxy.sh wait",
