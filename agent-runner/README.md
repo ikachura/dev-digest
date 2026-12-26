@@ -28,7 +28,7 @@ The order is part of the spec (AC-24): the first condition that applies decides.
    come from the grounded findings and `ci_fail_on`.
 6. **Result file** `devdigest-result.json` (`CiResultArtifact`: numbers and versions only).
 7. **Post** on the reviewed commit: a review, a comment that names the commit, or nothing.
-8. **Earlier requests.** After a passing `github_review`, the runner dismisses its own earlier
+8. **Earlier requests.** After every passing run the runner dismisses its own earlier
    "Changes requested" reviews (known by a hidden marker), unless the PR has a newer commit or another base.
    A failure here is a warning and changes nothing else.
 9. **Outcome and exit code.**

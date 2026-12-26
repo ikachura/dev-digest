@@ -291,7 +291,7 @@ describe('runCi', () => {
     it('AC-26 before AC-27: only own files pass, without asking for the diff GitHub would refuse', async () => {
       const r = await run({ github: { files: OWN, status: { diff: 406 } } });
       expect(r.result).toEqual({ outcome: 'nothing_to_review' });
-      expect(r.kinds).toEqual(['compare', 'pull']);
+      expect(r.kinds).toEqual(['compare', 'pull', 'pull', 'reviews', 'dismiss']);
       expect(r.prompts).toHaveLength(0);
       expect(r.file).toBeNull();
     });
@@ -498,16 +498,24 @@ deleted file mode 100644
 
       for (const opts of [
         {}, // blocked
-        { ...passing, env: { DEVDIGEST_POST_AS: 'pr_comment' } },
-        { ...passing, env: { DEVDIGEST_POST_AS: 'none' } },
+        { env: { DEVDIGEST_POST_AS: 'none' } }, // blocked
         { ...passing, github: { headAfterPost: NEWER } },
         { ...passing, github: { status: { post: 403 } } },
-        { ...passing, github: { files: OWN } },
+        { github: { files: OWN, head: NEWER } },
       ]) {
         const { kinds } = await run(opts);
         expect(kinds).not.toContain('reviews');
         expect(kinds).not.toContain('dismiss');
       }
+    });
+
+    it.each<[string, Parameters<typeof run>[0]]>([
+      ['a comment', { review: ALL_HALLUCINATED_REVIEW, env: { DEVDIGEST_POST_AS: 'pr_comment' } }],
+      ['no post', { review: ALL_HALLUCINATED_REVIEW, env: { DEVDIGEST_POST_AS: 'none' } }],
+      ['nothing to review', { github: { files: OWN } }],
+    ])('AC-30: a passing run with %s dismisses its earlier request too', async (_name, opts) => {
+      const { kinds } = await run(opts);
+      expect(kinds.slice(-3)).toEqual(['pull', 'reviews', 'dismiss']);
     });
 
     it('an edited PR with another base branch is compared with the new base', async () => {
@@ -658,6 +666,12 @@ deleted file mode 100644
       expect(r.lines).toHaveLength(3);
       expect(r.lines[2]).toMatch(/^::warning::An earlier "Changes requested".*\(HTTP 403\)$/);
       expect(r.all).not.toContain('MARKER');
+    });
+
+    it('a refused dismissal after "nothing to review" is a warning as well', async () => {
+      const r = await cli({ github: { files: OWN, status: { dismiss: 403 } } });
+      expect(r).toMatchObject({ code: 0, output: 'outcome=nothing_to_review\n' });
+      expect(r.lines[2]).toMatch(/^::warning::An earlier "Changes requested".*\(HTTP 403\)$/);
     });
 
     const both = `${KEY} and ${TOKEN}\n::set-output name=outcome::reviewed`;

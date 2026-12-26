@@ -54,7 +54,7 @@ export type RunCiResult =
       /** Safe to print: a problem that does not change the outcome. */
       warning?: string;
     }
-  | { outcome: 'nothing_to_review' }
+  | { outcome: 'nothing_to_review'; warning?: string }
   /** `error` is safe to print. A result file exists only if the post was what failed. */
   | { outcome: 'failed'; error: string };
 
@@ -122,11 +122,25 @@ async function run(deps: RunCiDeps): Promise<RunCiResult> {
     );
   };
 
+  /** Every passing end clears the runner's earlier requests (AC-30), whatever the way of posting is now. */
+  const clearOldRequests = async (): Promise<{ warning?: string }> => {
+    try {
+      // A review takes minutes. An earlier request may belong to a newer commit by now.
+      if (await isCurrent(ctx, token, fetchImpl)) await dismissOldRequests(ctx, token, fetchImpl);
+      return {};
+    } catch (err) {
+      const reason = err instanceof RunnerError ? err.message : errorKind(err);
+      return {
+        warning: `An earlier "Changes requested" review may still block the merge; dismiss it by hand. ${reason}`,
+      };
+    }
+  };
+
   // 3. Only DevDigest's own files (AC-26). An empty or cut list proves nothing.
   const changed = await fetchChangedFiles(ctx, token, fetchImpl);
   if (changed.complete && changed.names.length > 0 && changed.names.every(isOwnFile)) {
     await requireCurrent();
-    return { outcome: 'nothing_to_review' };
+    return { outcome: 'nothing_to_review', ...(await clearOldRequests()) };
   }
 
   // 4. The diff (AC-27) and, after it, the state it belongs to (AC-29).
@@ -180,21 +194,11 @@ async function run(deps: RunCiDeps): Promise<RunCiResult> {
 
   // 8. The gate (AC-30).
   const outcomeName = artifact.blockers > 0 ? 'blocked' : 'reviewed';
-  let warning: string | undefined;
-  if (outcomeName === 'reviewed' && postAs.data === 'github_review') {
-    try {
-      // A review takes minutes. An earlier request may belong to a newer commit by now.
-      if (await isCurrent(ctx, token, fetchImpl)) await dismissOldRequests(ctx, token, fetchImpl);
-    } catch (err) {
-      const reason = err instanceof RunnerError ? err.message : errorKind(err);
-      warning = `An earlier "Changes requested" review may still block the merge; dismiss it by hand. ${reason}`;
-    }
-  }
   return {
     outcome: outcomeName,
     artifact,
     payload,
     failOn: manifest.ci_fail_on,
-    ...(warning ? { warning } : {}),
+    ...(outcomeName === 'reviewed' ? await clearOldRequests() : {}),
   };
 }

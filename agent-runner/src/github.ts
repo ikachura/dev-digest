@@ -219,7 +219,7 @@ export async function dismissOldRequests(
   const what = 'dismissing an earlier review';
   let failure: RunnerError | undefined;
   for (const id of old) {
-    const put = { event: 'DISMISS', message: 'A newer DevDigest review of this pull request passed.' };
+    const put = { event: 'DISMISS', message: 'A newer DevDigest check of this pull request passed.' };
     try {
       const res = await send(what, `${reviewsUrl}/${id}/dismissals`, token, { put }, limited);
       if (!res.ok) throw refused(what, res.status);

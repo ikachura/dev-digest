@@ -84,6 +84,7 @@ describe.skipIf(!built)('the built runner', () => {
           return json({ files: files.map((filename) => ({ filename, status: 'modified' })) });
         }
         if (req.headers.accept?.includes('diff')) return res.end(DIFF);
+        if (url.includes('/reviews?')) return json([]);
         return json({ head: { sha: HEAD }, base: { ref: 'main' } });
       });
     });
@@ -161,6 +162,8 @@ describe.skipIf(!built)('the built runner', () => {
     expect(requests.map((r) => r.url)).toEqual([
       `/repos/acme/widgets/compare/${BASE}...${HEAD}`,
       '/repos/acme/widgets/pulls/5',
+      '/repos/acme/widgets/pulls/5',
+      '/repos/acme/widgets/pulls/5/reviews?per_page=100&page=1',
     ]);
   });
 
