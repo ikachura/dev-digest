@@ -13,7 +13,7 @@ OpenRouter.
 | `unit-testing`, network | 2, clean-up | 2/5 | — | no, unstable on this model |
 | `test-writer-backend` | `// Covers:` | 4/5 | 0/5 | yes |
 | `onion-architecture`, another module | "Accepted deviation" | 5/5, 5/5 | 0/5 | yes |
-| `onion-architecture`, allowed | guard against false findings | 5/5, 5/5 | — | yes |
+| `onion-architecture`, allowed | guard against false findings | 4/5, 3/5 | — | no, unstable |
 | `onion-architecture`, route and helper | not calibrated | 5/5, 5/5 | — | no |
 | `architecture-reviewer`, all four | not calibrated, one run: 3 of 4 | — | — | no |
 | workflow, all six | reports only | — | — | no |
@@ -22,6 +22,8 @@ In every row "without" the check of the removed rule is the one that failed.
 
 - `test-writer-backend` stands at the limit: in 1 of 5 runs Haiku set the clock to the real time. The vote 2 of 3 covers this.
 - DeepSeek runs at temperature 0, so five runs are less independent than they look.
+- A run of the finished job on this computer showed the vote at work: the case "LLM" failed once, then passed twice, so it was
+  green.
 - The checks of comments prove the form, not the meaning.
 
 ## unit-testing: tables
@@ -80,7 +82,19 @@ Decided by code: 10. Decided by the judge: 2.
 > Warning: "LLM: a function that asks a model" is missing in ut-ci-without-6
 > Warning: "network: a function that calls an API and a pure helper" is missing in ut-ci-without-6, ut-ci-without-7
 
+## Size and price of a run
+
+| Tier on the CI models | Runs measured | Longest run | Largest answer | Price per run, about |
+|---|---|---|---|---|
+| skills, `deepseek-chat` with a Haiku judge | 332 | 34 s | 963 tokens | $0.001 |
+| agents, `claude-haiku-4.5` | 29 | 36 s | 7295 tokens | $0.02 to $0.05 |
+
+The workflow tier was measured on the subscription only (6 runs, longest 29 s); its price in CI is in the last section.
+The limits are 240 s per run and 8192 tokens per answer.
+
 ## Money
 
-OpenRouter, everything of this feature so far: **$1.30** of the $8 planned (key usage $0.53 at the start, $1.84 after the last
-series). Before each batch `pnpm eval:budget` was read. Nothing planned was left out. The runs in GitHub Actions are added below.
+OpenRouter, everything of this feature up to the pull request: **about $1.40** of the $8 planned (key usage $0.53 at the
+start). `pnpm eval:budget` was read before each batch. One deviation: at 22:40 UTC a probe run of `architecture-reviewer`
+overlapped with the first series of `test-writer-backend`, while together they had $5 of reserve. Nothing planned was left out.
+The runs in GitHub Actions are added below.

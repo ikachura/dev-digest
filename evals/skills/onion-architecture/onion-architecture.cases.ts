@@ -19,7 +19,6 @@ export const cases: SkillCase[] = [
   {
     // Source: server/src/modules/agent-performance/service.ts — allowed by "Accepted deviation" (section 2 of the skill).
     name: "allowed: a service creates the repository of its own module",
-    blocking: true,
     prompt: review("own-repository.ts"),
     checks: [verdict("PASS")],
   },
