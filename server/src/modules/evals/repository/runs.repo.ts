@@ -50,7 +50,7 @@ export class LaunchTransaction {
       .where(
         and(eq(t.agentSkills.agentId, this.agentId), eq(t.skills.workspaceId, this.workspaceId)),
       )
-      .orderBy(asc(t.agentSkills.order));
+      .orderBy(asc(t.agentSkills.order), asc(t.agentSkills.skillId));
   }
 
   /** Oldest first; with an id only that case. */

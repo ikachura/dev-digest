@@ -112,7 +112,7 @@ EvalComparison    = { left, right: { run, config, differs_from_agent, skills_dif
 | `GET /agents/:id/evals` with or without the period query of SPEC-06 | eval-views | `EvalAgentView`; without a period: all runs |
 | `GET /eval-cases/:id`, `GET /eval-runs/:id`, `GET /eval-runs/compare?a=&b=` | eval-views | `EvalCaseView`, `EvalRunDetail`, `EvalComparison` |
 
-The three launch routes share one limit of 10 per minute (`rateLimit.groupId`).
+The three launch routes share one limit of 10 per minute (one `app.rateLimit()` handler; `groupId` alone still counts per route with the in-memory store).
 
 **Core/pipeline** — No change in `reviewer-core/`. A trial = `reviewPullRequest` with `systemPrompt`, `model`, `strategy`, `skills`, the parsed diff, `prDescription` (title as the first line) and the neutral `task`, nothing else.
 

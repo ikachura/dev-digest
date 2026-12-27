@@ -81,7 +81,7 @@ export class EvalViewsReader {
       .from(t.agentSkills)
       .innerJoin(t.skills, eq(t.skills.id, t.agentSkills.skillId))
       .where(and(eq(t.agentSkills.agentId, id), eq(t.skills.workspaceId, this.workspaceId)))
-      .orderBy(asc(t.agentSkills.order));
+      .orderBy(asc(t.agentSkills.order), asc(t.agentSkills.skillId));
     return { ...agent, linked };
   }
 
