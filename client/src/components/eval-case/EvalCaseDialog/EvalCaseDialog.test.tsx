@@ -422,6 +422,30 @@ describe("Run case (AC-19)", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("brings the started run and its result into view", async () => {
+    const seen: (string | null)[] = [];
+    // jsdom has no layout and no scrollIntoView
+    Element.prototype.scrollIntoView = function () {
+      seen.push(this.textContent);
+    };
+    try {
+      answers["GET /eval-runs/r1"] = () => json(runDetail({ status: "running" }, []));
+      await open({ kind: "finding", findingId: "f1" });
+      fireEvent.click(button("Run case"));
+      await wait();
+      expect(seen).toHaveLength(1);
+      answers["GET /eval-runs/r1"] = () => json(runDetail({}, [result()]));
+      await wait(2100);
+      expect(seen).toHaveLength(2);
+      expect(seen[1]).toContain("Done");
+      await wait(10_000);
+      // only the start and the end: a user who scrolls away is left alone
+      expect(seen).toHaveLength(2);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
   it("a failed save starts no run", async () => {
     answers["POST /agents/a1/eval-cases"] = () => problem(500, "internal");
     await open({ kind: "finding", findingId: "f1" });

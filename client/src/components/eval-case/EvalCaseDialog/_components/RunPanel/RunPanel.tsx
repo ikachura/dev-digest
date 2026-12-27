@@ -19,6 +19,13 @@ interface RunPanelProps {
 export function RunPanel({ runId, detail, error, lastResult }: RunPanelProps) {
   const t = useTranslations("evalCase.run");
   const format = useFormatter();
+  const ended = !!detail && detail.run.status !== "running";
+
+  // The form is longer than the window: without this a run would start and end out of sight.
+  const currentRef = React.useRef<HTMLElement>(null);
+  React.useEffect(() => {
+    if (runId) currentRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [runId, ended]);
 
   if (!runId) {
     if (!lastResult) return null;
@@ -36,18 +43,17 @@ export function RunPanel({ runId, detail, error, lastResult }: RunPanelProps) {
 
   const run = detail?.run;
   const gone = isNotFound(error);
-  const ended = !!run && run.status !== "running";
   const result = ended ? detail?.cases[0] : undefined;
 
   return (
-    <section aria-label={t("current")} style={s.result}>
+    <section ref={currentRef} aria-label={t("current")} style={s.result}>
       <div style={s.resultHead}>
         <h3 style={s.sectionTitle}>{t("current")}</h3>
         <span role="status">{gone ? t("gone") : t(`statuses.${run?.status ?? "running"}`)}</span>
       </div>
       {error && !gone && !ended && <p style={s.problem}>{t("notRead")}</p>}
-      {ended && run.reason && <p style={s.problem}>{t(`reasons.${run.reason}`)}</p>}
-      {ended && run.error && <p style={s.problem}>{run.error}</p>}
+      {ended && run?.reason && <p style={s.problem}>{t(`reasons.${run.reason}`)}</p>}
+      {ended && run?.error && <p style={s.problem}>{run.error}</p>}
       {result && !gone && <CaseResult result={result} />}
     </section>
   );
