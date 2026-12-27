@@ -441,6 +441,18 @@ describe("Run case (AC-19)", () => {
       await wait(10_000);
       // only the start and the end: a user who scrolls away is left alone
       expect(seen).toHaveLength(2);
+
+      answers["GET /eval-runs/r1"] = () => json(runDetail({ status: "running" }, []));
+      answers["POST /eval-cases/c1/run"] = () => json({ run_id: "r2" }, 201);
+      answers["GET /eval-runs/r2"] = () => json(runDetail({ id: "r2", status: "running" }, []));
+      fireEvent.click(button("Run case"));
+      await wait();
+      expect(seen).toHaveLength(3);
+      screen.getByRole("textbox", { name: "Expected output as JSON" }).focus();
+      answers["GET /eval-runs/r2"] = () => json(runDetail({ id: "r2" }, [result()]));
+      await wait(2100);
+      // somebody types: the field must not move away
+      expect(seen).toHaveLength(3);
     } finally {
       delete (Element.prototype as Partial<Element>).scrollIntoView;
     }

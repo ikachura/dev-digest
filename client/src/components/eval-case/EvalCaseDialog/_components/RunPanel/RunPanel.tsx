@@ -24,7 +24,10 @@ export function RunPanel({ runId, detail, error, lastResult }: RunPanelProps) {
   // The form is longer than the window: without this a run would start and end out of sight.
   const currentRef = React.useRef<HTMLElement>(null);
   React.useEffect(() => {
-    if (runId) currentRef.current?.scrollIntoView?.({ block: "nearest" });
+    if (!runId) return;
+    // The fields can be changed during the run: the field someone types in must not move away.
+    if (ended && document.activeElement?.matches("input, textarea, select")) return;
+    currentRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [runId, ended]);
 
   if (!runId) {

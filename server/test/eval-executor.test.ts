@@ -11,6 +11,7 @@ import { assemblePrompt } from '@devdigest/reviewer-core';
 import { MockLLMProvider } from '../src/adapters/mocks.js';
 import { taskLine } from '../src/modules/reviews/helpers.js';
 import { MODEL_CALL_TIMEOUT_MS } from '../src/modules/evals/constants.js';
+import { TimeoutError } from '../src/platform/resilience.js';
 import { EvalRunExecutor, type EvalLaunch } from '../src/modules/evals/run-executor.js';
 import type {
   EvalRunEnd,
@@ -621,6 +622,25 @@ describe('a model call that never ends', () => {
     ]);
     // a run without a failed trial can be compared
     expect(store.ends.get('run-1')).toMatchObject({ status: 'done' });
+  });
+
+  it('asks once more when the adapter itself gave up waiting, but not after another error', async () => {
+    const { store, llm, start } = setup();
+    const finished = start({ cases: snapshots(2) });
+    await settle();
+    const [slow, down] = [...llm.open];
+    slow!.fail(new TimeoutError(60_000));
+    down!.fail(new Error('No credits'));
+    await settle();
+    // the OpenAI and Anthropic adapters have a limit of their own, shorter than ours
+    expect(llm.seen).toHaveLength(3);
+    llm.open.at(-1)!.answer();
+    await finished;
+    // an error with a reason is an answer: asking again would only cost more
+    expect(store.trials.get('run-1')!.map((t) => [t.caseId, t.status])).toEqual([
+      ['case-2', 'failed'],
+      ['case-1', 'done'],
+    ]);
   });
 
   it('gives its place to another run, and a late error is harmless', async () => {

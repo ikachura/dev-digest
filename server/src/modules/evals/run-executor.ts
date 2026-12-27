@@ -6,6 +6,7 @@ import {
   type LLMProvider,
 } from '@devdigest/shared';
 import { reviewPullRequest, type ReviewOutcome } from '@devdigest/reviewer-core';
+import { TimeoutError } from '../../platform/resilience.js';
 import type { Logger } from '../reviews/run-executor.js';
 import { taskLine } from '../reviews/helpers.js';
 import { MAX_PARALLEL_TRIALS, MODEL_CALL_ATTEMPTS, MODEL_CALL_TIMEOUT_MS } from './constants.js';
@@ -257,6 +258,9 @@ class NoAnswer extends Error {
   }
 }
 
+/** No answer in time: by the limit here, or by the shorter one of the OpenAI and Anthropic adapters. */
+const isSilence = (err: unknown) => err instanceof NoAnswer || err instanceof TimeoutError;
+
 /**
  * The answer of a model call, but no longer than the time limit or a cancel. The call itself
  * cannot be stopped; what it answers later is ignored, an error included.
@@ -293,7 +297,7 @@ function withCosts(llm: LLMProvider, costs: CallCosts, cancelled: AbortSignal): 
     } catch (err) {
       // Also when the next attempt answers: the lost one may have been billed.
       costs.incomplete = true;
-      if (err instanceof NoAnswer && attempt < MODEL_CALL_ATTEMPTS) return counted(call, attempt + 1);
+      if (isSilence(err) && attempt < MODEL_CALL_ATTEMPTS) return counted(call, attempt + 1);
       throw err;
     }
   };
