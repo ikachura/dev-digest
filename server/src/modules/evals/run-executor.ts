@@ -8,7 +8,7 @@ import {
 import { reviewPullRequest, type ReviewOutcome } from '@devdigest/reviewer-core';
 import type { Logger } from '../reviews/run-executor.js';
 import { taskLine } from '../reviews/helpers.js';
-import { MAX_PARALLEL_TRIALS, MODEL_CALL_TIMEOUT_MS } from './constants.js';
+import { MAX_PARALLEL_TRIALS, MODEL_CALL_ATTEMPTS, MODEL_CALL_TIMEOUT_MS } from './constants.js';
 import {
   outcomeOf,
   stopReason,
@@ -251,6 +251,12 @@ class CallCosts {
   }
 }
 
+class NoAnswer extends Error {
+  constructor() {
+    super(`The model did not answer: ${MODEL_CALL_ATTEMPTS} attempts of ${MODEL_CALL_TIMEOUT_MS / 60_000} minutes.`);
+  }
+}
+
 /**
  * The answer of a model call, but no longer than the time limit or a cancel. The call itself
  * cannot be stopped; what it answers later is ignored, an error included.
@@ -259,10 +265,7 @@ async function answerInTime<T>(call: Promise<T>, cancelled: AbortSignal): Promis
   let stop!: (err: Error) => void;
   const stopped = new Promise<never>((_resolve, reject) => (stop = reject));
   const onCancel = () => stop(new Error('Run cancelled'));
-  const timer = setTimeout(
-    () => stop(new Error(`The model did not answer within ${MODEL_CALL_TIMEOUT_MS / 60_000} minutes.`)),
-    MODEL_CALL_TIMEOUT_MS,
-  );
+  const timer = setTimeout(() => stop(new NoAnswer()), MODEL_CALL_TIMEOUT_MS);
   cancelled.addEventListener('abort', onCancel);
   try {
     return await Promise.race([call, stopped]);
@@ -277,7 +280,10 @@ async function answerInTime<T>(call: Promise<T>, cancelled: AbortSignal): Promis
  * loses the known ones when one call fails or reports none.
  */
 function withCosts(llm: LLMProvider, costs: CallCosts, cancelled: AbortSignal): LLMProvider {
-  const counted = async <T extends Parameters<CallCosts['add']>[0]>(call: () => Promise<T>) => {
+  const counted = async <T extends Parameters<CallCosts['add']>[0]>(
+    call: () => Promise<T>,
+    attempt = 1,
+  ): Promise<T> => {
     // The engine asks before a review call, but not before it translates an answer.
     cancelled.throwIfAborted();
     try {
@@ -285,7 +291,9 @@ function withCosts(llm: LLMProvider, costs: CallCosts, cancelled: AbortSignal): 
       costs.add(result);
       return result;
     } catch (err) {
+      // Also when the next attempt answers: the lost one may have been billed.
       costs.incomplete = true;
+      if (err instanceof NoAnswer && attempt < MODEL_CALL_ATTEMPTS) return counted(call, attempt + 1);
       throw err;
     }
   };

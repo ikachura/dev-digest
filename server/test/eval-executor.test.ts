@@ -570,7 +570,7 @@ describe('a model call that never ends', () => {
   beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
   afterEach(() => void vi.useRealTimers());
 
-  it('fails its trial after 5 minutes, and the run goes on and ends', async () => {
+  it('fails its trial after two attempts of 3 minutes, and the run goes on and ends', async () => {
     const { store, llm, start } = setup();
     const finished = start({ cases: snapshots(5) });
     await settle();
@@ -579,17 +579,22 @@ describe('a model call that never ends', () => {
     await settle();
     llm.open[1]!.answer();
     await settle();
+    const seenBefore = llm.seen.length;
     vi.advanceTimersByTime(MODEL_CALL_TIMEOUT_MS - 1);
     await settle();
     // a slow answer is still allowed
     expect(store.ends.size).toBe(0);
     vi.advanceTimersByTime(1);
+    await settle();
+    // the same call is asked once more before the trial is lost
+    expect([llm.seen.length, store.ends.size]).toEqual([seenBefore + 1, 0]);
+    vi.advanceTimersByTime(MODEL_CALL_TIMEOUT_MS);
     await finished;
     // the call was paid, but nobody knows how much
     expect(store.trials.get('run-1')!.at(-1)).toMatchObject({
       caseId: 'case-1',
       status: 'failed',
-      error: 'The model did not answer within 5 minutes.',
+      error: 'The model did not answer: 2 attempts of 3 minutes.',
       costUsd: null,
       costIncomplete: true,
     });
@@ -602,6 +607,22 @@ describe('a model call that never ends', () => {
     expect(store.trials.get('run-1')).toEqual(saved);
   });
 
+  it('keeps its trial when the second attempt answers, with a cost that is not complete', async () => {
+    const { store, llm, start } = setup();
+    const finished = start({ cases: snapshots(1) });
+    await settle();
+    vi.advanceTimersByTime(MODEL_CALL_TIMEOUT_MS);
+    await settle();
+    llm.open.at(-1)!.answer({ findings: [finding()], cost: 0.25 });
+    await finished;
+    // the lost attempt may have been billed, so the known cost is only a part
+    expect(store.trials.get('run-1')).toMatchObject([
+      { status: 'done', costUsd: 0.25, costIncomplete: true },
+    ]);
+    // a run without a failed trial can be compared
+    expect(store.ends.get('run-1')).toMatchObject({ status: 'done' });
+  });
+
   it('gives its place to another run, and a late error is harmless', async () => {
     const { llm, start } = setup();
     const first = start({ cases: snapshots(4) });
@@ -612,9 +633,11 @@ describe('a model call that never ends', () => {
     // all places are taken
     expect(llm.seen).toHaveLength(4);
     vi.advanceTimersByTime(MODEL_CALL_TIMEOUT_MS);
+    await settle();
+    vi.advanceTimersByTime(MODEL_CALL_TIMEOUT_MS);
     await first;
-    // the other run got a place
-    expect(llm.seen).toHaveLength(5);
+    // two attempts of each hanging trial, then the other run got a place
+    expect(llm.seen).toHaveLength(9);
     // an unhandled rejection would fail this test file
     for (const call of hanging) call.fail(new Error('Connection closed'));
     await answerAll(llm, second);

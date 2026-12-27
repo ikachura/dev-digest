@@ -11,7 +11,13 @@ export const RUN_COST_LIMIT_USD = 1;
 export const MAX_FAILURES_IN_A_ROW = 3;
 
 /**
- * Longest wait for one call of the model. The timeout of the SDK ends when the response
+ * Longest wait for one attempt of a model call. The timeout of the SDK ends when the response
  * starts, and a provider can then keep the connection open for good.
  */
-export const MODEL_CALL_TIMEOUT_MS = 300_000;
+export const MODEL_CALL_TIMEOUT_MS = 180_000;
+
+/**
+ * Attempts of a model call without an answer. In the first live runs 2 of 60 calls hung; without
+ * a second attempt most runs of 50 trials would end as `partial`, which cannot be compared.
+ */
+export const MODEL_CALL_ATTEMPTS = 2;
