@@ -8,7 +8,8 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Modal } from "@devdigest/ui";
 import type { SkillVersion } from "@devdigest/shared";
-import { diffStats, lineDiff, metaChanges } from "./helpers";
+import { diffStats, lineDiff } from "@/lib/line-diff";
+import { metaChanges } from "./helpers";
 import { s } from "./styles";
 
 const PREFIX = { same: " ", add: "+", del: "-" } as const;

@@ -1,0 +1,213 @@
+{
+  "metrics": {
+    "recall": "Recall",
+    "precision": "Precision",
+    "citation_accuracy": "Grounding pass rate"
+  },
+  "groundingHint": "A valid citation does not prove that the finding is right.",
+  "incomplete": "incomplete",
+  "spread": "{lowest} to {highest}",
+  "spreadLabel": "Lowest and highest value of the trial rounds",
+  "points": "{value} points",
+  "version": "v{version}",
+  "droppedCount": "{count, plural, one {# dropped citation} other {# dropped citations}}",
+  "withoutCost": "{count, plural, one {# trial} other {# trials}} without a known cost",
+  "caseCount": "{passed} of {total}",
+  "change": {
+    "label": "Change from the earlier comparable run"
+  },
+  "status": {
+    "running": "Running",
+    "done": "Done",
+    "partial": "Partial",
+    "failed": "Failed",
+    "cancelled": "Cancelled"
+  },
+  "reason": {
+    "cost_limit": "The cost limit of the run was reached",
+    "failures_in_a_row": "3 failures in a row",
+    "trials_failed": "Some trials failed",
+    "cancelled": "Stopped by the user",
+    "server_restarted": "Server restarted",
+    "internal_error": "Internal error"
+  },
+  "refusal": {
+    "no_cases": "The agent has no eval cases.",
+    "run_in_progress": "The agent already has a run in progress.",
+    "no_api_key": "There is no API key for the provider of the agent."
+  },
+  "recallTrend": "Recall of the last runs, oldest first: {values}",
+  "metricTrend": "{metric} of the shown runs, oldest first: {values}",
+  "table": {
+    "title": "Eval runs",
+    "select": "Compare",
+    "selectRun": "Select the run of {when}",
+    "agent": "Agent",
+    "time": "Time",
+    "status": "Status",
+    "model": "Model",
+    "agent_version": "Prompt version",
+    "dataset_version": "Dataset version",
+    "trials": "Trials",
+    "dropped": "Dropped citations",
+    "cases": "Passed cases",
+    "cost": "Cost",
+    "details": "Details",
+    "open": "Open",
+    "openRun": "Open the run of {when}",
+    "finished": "{finished} of {total} finished",
+    "failed": "{count} failed"
+  },
+  "panel": {
+    "showMore": "Show more",
+    "compare": "Compare",
+    "compareHint": "Select two runs that are done or partial to compare them. Selected: {count}."
+  },
+  "launch": {
+    "titleOne": "Run eval: {name}",
+    "titleMany": "{count, plural, one {Run evals of # agent} other {Run evals of # agents}}",
+    "trials": "Trials per case",
+    "trialsHint": "The model does not always give the same answer. More trials show how much the result varies.",
+    "agents": "Agents",
+    "cases": "Cases",
+    "reviews": "Reviews",
+    "cost": "Estimated cost",
+    "noEstimate": "no estimate",
+    "partOfCost": "{count, plural, one {Not included: # agent without an estimate} other {Not included: # agents without an estimate}}",
+    "start": "Start",
+    "starting": "Starting…",
+    "error": "The run could not be started: {message}"
+  },
+  "progress": {
+    "running": "Eval is running",
+    "count": "{finished} of {total}",
+    "failed": "{count} failed",
+    "cancel": "Cancel",
+    "cancelRun": "Cancel the eval run of {agent}",
+    "cancelling": "Cancelling…",
+    "announce": "Latest eval run of {agent}: {status}"
+  },
+  "notes": {
+    "context": "An eval sends the diff, the PR title and the PR description of a case, and the agent's prompt and skills. It does not send PR intent, linked specs, attached documents, callers, the repo map or the rank note.",
+    "cost": "The cost of evals is not included in Agent Performance."
+  },
+  "alert": {
+    "title": "The latest run is worse than the earlier comparable run",
+    "metric": "{metric} is {points} points lower.",
+    "versions": "Prompt versions: v{from} → v{to}.",
+    "cases": "Passed before and failed now:"
+  },
+  "chart": {
+    "title": "Metric trend",
+    "legend": "Metrics",
+    "model": "Model",
+    "cost": "Cost",
+    "trials": "Trials per case",
+    "breaks": "Points that cannot be compared",
+    "break": {
+      "dataset": "{mark}. Before {when}: different case sets (v{from} → v{to}). The points before and after this mark cannot be compared.",
+      "scoring": "{mark}. Before {when}: different scoring rules. The points before and after this mark cannot be compared."
+    }
+  },
+  "details": {
+    "title": "Eval run of {agent}",
+    "configuration": "Configuration at the launch",
+    "provider": "Provider",
+    "strategy": "Strategy",
+    "systemPrompt": "System prompt",
+    "skill": "Skill: {name}",
+    "noSkills": "No skills",
+    "duration": "Time",
+    "readAtEnd": "The run is in progress. The trials below are from the moment when this view was opened; they are read again when the run ends.",
+    "results": "Cases",
+    "caseState": {
+      "passed": "Passed",
+      "failed": "Failed",
+      "incomplete": "Incomplete"
+    },
+    "passedTrials": "{passed}/{total}",
+    "deleted": "The case was deleted later",
+    "input": "Input of the case",
+    "prTitle": "PR title",
+    "prDescription": "PR description",
+    "diff": "Diff",
+    "trial": "Trial {number}",
+    "trialState": {
+      "passed": "passed",
+      "failed": "not passed",
+      "error": "ended with an error",
+      "waiting": "waiting",
+      "notStarted": "not started"
+    },
+    "expectations": "Expectations",
+    "anyFindingIsWrong": "None: any finding is wrong.",
+    "type": {
+      "must_find": "Must find",
+      "must_not_flag": "Must not flag"
+    },
+    "word": {
+      "found": "found",
+      "missed": "missed",
+      "flagged": "wrongly flagged",
+      "not_flagged": "not flagged"
+    },
+    "findings": "Returned findings",
+    "noFindings": "No findings.",
+    "match": {
+      "correct": "correct",
+      "wrong": "wrong",
+      "unlabelled": "unlabelled"
+    },
+    "rationale": "Explanation",
+    "add": "Add as expectation",
+    "addFinding": "Add as expectation: {title}",
+    "dropped": "Dropped citations",
+    "costIncomplete": "a part of the cost is not known"
+  },
+  "compare": {
+    "title": "Comparison of two runs",
+    "values": "Values",
+    "older": "Older run",
+    "newer": "Newer run",
+    "changeColumn": "Change",
+    "value": "Value",
+    "notComparable": "These runs cannot be compared, so no changes are shown.",
+    "reason": {
+      "dataset": "Different case sets (v{from} → v{to}).",
+      "scoring": "Different scoring rules.",
+      "incomplete": "A run is incomplete."
+    },
+    "configuration": "Changes of the configuration",
+    "sameConfiguration": "The configurations are the same.",
+    "skillsChanged": "skills changed",
+    "skillsChangedNote": "The prompt version is the same in both runs.",
+    "field": {
+      "provider": "Provider",
+      "model": "Model",
+      "strategy": "Strategy",
+      "system_prompt": "System prompt"
+    },
+    "promptDiff": "Lines of the system prompt",
+    "skills": "Skills",
+    "skillChange": {
+      "added": "added",
+      "removed": "removed",
+      "moved": "moved",
+      "text": "text changed"
+    },
+    "cases": "Cases",
+    "case": "Case",
+    "note": "Note",
+    "changedOnly": "Changed cases only",
+    "changed": "changed",
+    "notInBoth": "not in both",
+    "noChangedCases": "No case changed between passed and failed.",
+    "makeCurrent": "Make v{version} current",
+    "makeCurrentOf": "Make v{version} current, run of {when}",
+    "confirmTitle": "Make v{version} current?",
+    "confirmBody": "The provider, model, strategy and system prompt of the run of {when} are saved as a new version of the agent. All old versions are kept.",
+    "confirmSkills": "Skills are not changed. The agent's present skills differ from the ones of this run: {names}.",
+    "confirmNoSkills": "Skills are not changed. The agent has skills now, but this run had none.",
+    "madeCurrent": "Saved as version v{version} of the agent."
+  }
+}
