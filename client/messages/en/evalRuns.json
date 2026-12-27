@@ -209,7 +209,7 @@
     "confirmSkills": "Skills are not changed. The agent's present skills differ from the ones of this run: {names}.",
     "confirmNoSkills": "Skills are not changed. The agent has skills now, but this run had none.",
     "madeCurrent": "Saved as version v{version} of the agent.",
-    "costNotKnown": "A part of the cost is not known"
+    "costNotKnown": "Known costs only"
   },
   "caseRun": "Case run: {name}"
 }

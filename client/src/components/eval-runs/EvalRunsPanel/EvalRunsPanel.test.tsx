@@ -183,14 +183,14 @@ describe("comparison", () => {
     expect(within(drawer).getByText("The configurations are the same.")).toBeInTheDocument();
   });
 
-  it("shows no change of the cost when a part of it is not known in one of the runs", async () => {
+  it("marks the change of the cost when a part of it is not known in one of the runs", async () => {
     const data = comparison();
     data.right.run.trials_without_cost = 2;
     const drawer = await open(data);
     expect(cells(drawer, "Cost")).toEqual([
       "$0.0123",
       "$0.01232 trials without a known cost",
-      "—A part of the cost is not known",
+      "+$0.0020Known costs only",
     ]);
     expect(cells(drawer, "Recall")[2]).toBe("−16.7 points");
   });

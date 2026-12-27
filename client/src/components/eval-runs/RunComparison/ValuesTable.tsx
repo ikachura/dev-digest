@@ -126,15 +126,14 @@ export function ValuesTable({ comparison }: { comparison: EvalComparison }) {
   );
 }
 
-/** The sums hold only the known costs, so with an unknown part their difference says nothing. */
+/** The change of the known costs (AC-61). With an unknown part it is marked: the real one can differ. */
 function CostChange({ delta, runs }: { delta: number | null; runs: EvalRunRecord[] }) {
   const t = useTranslations("evalRuns.compare");
-  if (runs.some((run) => run.trials_without_cost > 0)) {
-    return (
-      <>
-        —<div style={shared.sub}>{t("costNotKnown")}</div>
-      </>
-    );
-  }
-  return delta === null ? "—" : formatCostChange(delta, runs.some((run) => run.cost_estimated));
+  if (delta === null) return "—";
+  return (
+    <>
+      {formatCostChange(delta, runs.some((run) => run.cost_estimated))}
+      {runs.some((run) => run.trials_without_cost > 0) && <div style={shared.sub}>{t("costNotKnown")}</div>}
+    </>
+  );
 }
