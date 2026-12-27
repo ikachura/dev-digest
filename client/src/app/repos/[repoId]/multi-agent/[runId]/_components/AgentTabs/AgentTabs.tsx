@@ -6,8 +6,10 @@ import { useTranslations } from "next-intl";
 import { CircularScore, Tabs } from "@devdigest/ui";
 import type { AgentColumn } from "@devdigest/shared";
 import { CostValue } from "@/components/agent-metrics";
+import { EvalCaseDialog, type EvalCaseSource } from "@/components/eval-case";
 import { FindingCard } from "@/components/findings";
 import { formatDuration } from "@/lib/format";
+import { useFindingCases } from "@/lib/hooks/eval-cases";
 import { useFindingAction } from "@/lib/hooks/reviews";
 import { shared } from "../../styles";
 import { useColumnLabels } from "../../useColumnLabels";
@@ -47,6 +49,13 @@ export function AgentTabs({
   const t = useTranslations("runs");
   const { name, status } = useColumnLabels();
   const action = useFindingAction();
+  const evalCases = useFindingCases(prId);
+  const [evalSource, setEvalSource] = React.useState<EvalCaseSource | null>(null);
+
+  const openEvalCase = (findingId: string) => {
+    const caseId = evalCases.data?.get(findingId);
+    setEvalSource(caseId ? { kind: "case", caseId } : { kind: "finding", findingId });
+  };
 
   return (
     <div>
@@ -99,11 +108,16 @@ export function AgentTabs({
               pending={action.isPending}
               repoFullName={repoFullName}
               headSha={commitSha}
+              evalCase={{
+                caseId: evalCases.data?.get(f.id) ?? null,
+                onOpen: () => openEvalCase(f.id),
+              }}
               onAction={(kind) => action.mutate({ findingId: f.id, action: kind, prId })}
             />
           </div>
         ))}
       </section>
+      {evalSource && <EvalCaseDialog source={evalSource} onClose={() => setEvalSource(null)} />}
     </div>
   );
 }

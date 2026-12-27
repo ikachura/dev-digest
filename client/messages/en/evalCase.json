@@ -1,0 +1,156 @@
+{
+  "newTitle": "New eval case",
+  "editTitle": "Eval case",
+  "subtitle": "A diff and the findings the agent should return for it",
+  "checkLines": "Check the lines of the expectation: the stored diff can be newer than the review.",
+  "dismissedNote": "A dismissed finding does not prove that there is no problem here. Save it as “must not flag” only if you are sure.",
+  "name": "Name",
+  "namePlaceholder": "stripe-key-leak",
+  "notes": "Notes (not sent to the model)",
+  "cancel": "Cancel",
+  "save": "Save",
+  "runCase": "Run case",
+  "running": "Running…",
+  "agent": {
+    "label": "Agent",
+    "choose": "Choose an agent…",
+    "loading": "Loading…",
+    "loadError": "Couldn’t load the agents.",
+    "required": "Choose an agent to save the case."
+  },
+  "input": {
+    "label": "Input",
+    "diff": "Diff",
+    "meta": "PR meta",
+    "title": "PR title",
+    "description": "PR description",
+    "diffMissing": "The file of this finding has no stored diff. Paste a diff to make the case.",
+    "diffPlaceholder": "--- a/src/config.ts\n+++ b/src/config.ts\n@@ -10,2 +10,3 @@\n const config = '{'\n+  retries: 0,\n '}';"
+  },
+  "expected": {
+    "label": "Expected output",
+    "empty": "empty []",
+    "emptyMeaning": "An empty list means that any finding is wrong.",
+    "validJson": "valid JSON",
+    "invalidJson": "invalid JSON",
+    "skeleton": "Finding skeleton",
+    "json": "Expected output as JSON",
+    "row": "Expectation {number}",
+    "remove": "Remove expectation {number}",
+    "type": "Type",
+    "file": "File",
+    "firstLine": "First line",
+    "lastLine": "Last line",
+    "severity": "Severity",
+    "category": "Category",
+    "title": "Title",
+    "noLabel": "—",
+    "types": {
+      "must_find": "must find",
+      "must_not_flag": "must not flag"
+    },
+    "severities": {
+      "CRITICAL": "Critical",
+      "WARNING": "Warning",
+      "SUGGESTION": "Suggestion"
+    },
+    "categories": {
+      "bug": "bug",
+      "security": "security",
+      "perf": "perf",
+      "style": "style",
+      "test": "test"
+    },
+    "invalid": {
+      "syntax": "This text is not JSON. The rows show the last valid list.",
+      "not_a_list": "The JSON must be a list of expectations.",
+      "value": "Missing or wrong value: {at}"
+    }
+  },
+  "problems": {
+    "name_empty": "The case needs a name.",
+    "diff_too_large": "The diff is larger than {kb} KB.",
+    "diff_unreadable": "The diff has a hunk whose header does not fit its content.",
+    "diff_without_hunks": "The diff has no file with a hunk (a part that starts with @@).",
+    "forbidden_characters": "The case has a character that cannot be stored, for example a NUL character or half of an emoji.",
+    "too_many_expectations": "A case can have at most {limit} expectations.",
+    "lines_reversed": "The first line is after the last line.",
+    "outside_diff": "These lines are not on the new side of this file in the diff.",
+    "contradiction": "A “must find” and a “must not flag” expectation share a line."
+  },
+  "failure": {
+    "problems": "The case was not saved. Fix the problems in the form.",
+    "notSaved": "The case was not saved: {message}",
+    "caseLimit": "The case was not saved: an agent can have at most {limit} cases.",
+    "hasCase": "The case was not saved: this finding already has a case.",
+    "openCase": "Open that case",
+    "notStarted": "The case is saved, but it could not be run: {message}",
+    "refused": {
+      "no_cases": "The case is saved, but it was not run: the agent has no cases.",
+      "run_in_progress": "The case is saved, but it was not run: another eval run of this agent is in progress.",
+      "no_api_key": "The case is saved, but it was not run: there is no API key for the agent’s provider. Add it in Settings."
+    }
+  },
+  "load": {
+    "loading": "Loading the case…",
+    "failed": "Couldn’t load the case",
+    "retry": "Retry",
+    "notFound": "Not found",
+    "notFoundBody": "This case or finding no longer exists."
+  },
+  "discard": {
+    "title": "Discard the changes?",
+    "body": "This case has changes that are not saved.",
+    "confirm": "Discard"
+  },
+  "run": {
+    "current": "Result",
+    "last": "Last result",
+    "changed": "changed since last run",
+    "gone": "This run no longer exists.",
+    "notRead": "Couldn’t read the run. Trying again…",
+    "statuses": {
+      "running": "Running…",
+      "done": "Done",
+      "partial": "Incomplete",
+      "failed": "Run failed",
+      "cancelled": "Cancelled"
+    },
+    "reasons": {
+      "cost_limit": "The run reached its cost limit.",
+      "failures_in_a_row": "3 trials in a row failed.",
+      "trials_failed": "The review ended with an error.",
+      "cancelled": "The run was cancelled.",
+      "server_restarted": "The server restarted during the run.",
+      "internal_error": "The run ended with an internal error."
+    }
+  },
+  "result": {
+    "states": {
+      "passed": "Passed",
+      "failed": "Failed",
+      "incomplete": "Incomplete"
+    },
+    "passedTrials": "{passed}/{total} trials passed",
+    "trial": "Trial {number}",
+    "notStarted": "not started",
+    "costIncomplete": "a part of the cost is unknown",
+    "expected": "Expected",
+    "returned": "Returned findings",
+    "dropped": "Dropped citations",
+    "nothingExpected": "No findings expected.",
+    "noFindings": "The agent returned no findings.",
+    "outcomes": {
+      "found": "found",
+      "missed": "missed",
+      "flagged": "wrongly flagged",
+      "not_flagged": "not flagged",
+      "unknown": "unknown"
+    },
+    "matches": {
+      "correct": "expected",
+      "wrong": "wrongly flagged",
+      "unlabelled": "not labelled"
+    }
+  }
+}

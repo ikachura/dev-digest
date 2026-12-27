@@ -11,7 +11,7 @@ describe("sidebar nav", () => {
   it("has a SKILLS LAB section with Skills (g s) and Agents; Pull Requests, Onboarding Tour and Project Context are under WORKSPACE", () => {
     expect(NAV.map((g) => [g.section, g.items.map((i) => i.key)])).toEqual([
       ["WORKSPACE", ["pulls", "onboarding-tour", "context"]],
-      ["SKILLS LAB", ["skills", "agents", "conventions"]],
+      ["SKILLS LAB", ["skills", "agents", "conventions", "eval"]],
       ["GLOBAL", ["multi-agent", "agent-performance", "ci-runs"]],
     ]);
     expect(NAV[0]!.items[1]).toMatchObject({ label: "Onboarding Tour", href: "/repos/:repoId/onboarding" }); // SPEC-02 AC-1
@@ -34,6 +34,12 @@ describe("sidebar nav", () => {
       "href",
       "/agent-performance",
     );
+  });
+
+  it("SPEC-11 AC-46: Eval Dashboard under SKILLS LAB, named as in the command palette", () => {
+    render(<Sidebar ctx={{ activeKey: "eval", repos: [] }} />);
+    const section = screen.getByText("SKILLS LAB").parentElement!;
+    expect(within(section).getByRole("link", { name: shell.nav.eval })).toHaveAttribute("href", "/eval");
   });
 
   it("SPEC-08 AC-14: Multi-Agent Review under GLOBAL, named as in the command palette", () => {

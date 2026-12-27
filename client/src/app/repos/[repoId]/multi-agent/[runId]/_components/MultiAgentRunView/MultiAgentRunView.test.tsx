@@ -7,6 +7,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import type { AgentColumn, FindingGroup, FindingRecord, MultiAgentRun, RunTrace } from "@devdigest/shared";
 import agentMetrics from "../../../../../../../../messages/en/agentMetrics.json";
+import common from "../../../../../../../../messages/en/common.json";
+import evalCase from "../../../../../../../../messages/en/evalCase.json";
 import prReview from "../../../../../../../../messages/en/prReview.json";
 import runs from "../../../../../../../../messages/en/runs.json";
 import shell from "../../../../../../../../messages/en/shell.json";
@@ -163,7 +165,7 @@ async function open(query = "") {
   nav.go(`${PATH}${query}`);
   render(
     <QueryClientProvider client={qc}>
-      <NextIntlClientProvider locale="en" messages={{ agentMetrics, prReview, runs, shell }}>
+      <NextIntlClientProvider locale="en" messages={{ agentMetrics, common, evalCase, prReview, runs, shell }}>
         <RepoProvider>
           <MultiAgentRunPage />
         </RepoProvider>
@@ -346,6 +348,36 @@ describe("tabs", () => {
     expect(nav.query()).toBe("view=columns");
     expect(region("Alpha").getByRole("button", { name: /Key in commit/ })).toHaveTextContent("accepted");
     expect(region("Alpha").getByRole("button", { name: /Limit is missing/ })).toHaveTextContent("dismissed");
+  });
+
+  it("SPEC-11 AC-1, AC-2: a decided finding can be turned into an eval case, one in the set opens its case", async () => {
+    const draft = {
+      finding_id: "limit",
+      case_id: null,
+      agent_id: "agent-Alpha",
+      decision: "dismissed",
+      diff_missing: true,
+      name: "Limit is missing",
+      input_diff: "",
+      input_meta: { title: null, description: null },
+      expected_output: [],
+    };
+    answer(run([{ ...ALPHA, findings: [KEY, { ...LIMIT, dismissed_at: "2026-12-26T11:00:00Z" }] }]));
+    answers["/findings/limit/eval-draft"] = () => json(draft);
+    answers["/pulls/pr1/eval-cases"] = () => json([{ finding_id: "key", case_id: "c1" }]);
+    answers["/eval-cases/c1"] = () => json({ case: { ...draft, id: "c1", name: "Saved case", notes: null }, last_result: null });
+    await open("?view=tabs");
+    fireEvent.click(button("Limit is missing"));
+    fireEvent.click(button("Turn into eval case"));
+    await wait(0);
+    const form = () => within(screen.getByRole("dialog"));
+    expect(form().getByLabelText("Name")).toHaveValue("Limit is missing");
+    fireEvent.click(form().getByRole("button", { name: "Cancel" }));
+
+    fireEvent.click(button("In eval set"));
+    await wait(0);
+    expect(form().getByLabelText("Name")).toHaveValue("Saved case");
+    expect(calls.filter((c) => !c.startsWith("GET"))).toEqual([]);
   });
 
   it("the address holds the view and the agent, with a default for unknown ones", async () => {

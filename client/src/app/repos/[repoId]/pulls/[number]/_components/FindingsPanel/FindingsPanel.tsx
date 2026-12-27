@@ -6,7 +6,9 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Toggle, EmptyState } from "@devdigest/ui";
 import type { FindingRecord, Severity } from "@devdigest/shared";
+import { EvalCaseDialog, type EvalCaseSource } from "@/components/eval-case";
 import { FindingCard } from "@/components/findings";
+import { useFindingCases } from "@/lib/hooks/eval-cases";
 import { useFindingAction } from "../../../../../../../lib/hooks/reviews";
 import { SeverityCounters } from "./_components/SeverityCounters";
 import { KEY_TO_ACTION } from "./constants";
@@ -26,6 +28,8 @@ export function FindingsPanel({
 }) {
   const t = useTranslations("prReview");
   const action = useFindingAction();
+  const evalCases = useFindingCases(prId);
+  const [evalSource, setEvalSource] = React.useState<EvalCaseSource | null>(null);
   const [hideLow, setHideLow] = React.useState(false);
   const [severity, setSeverity] = React.useState<Severity | null>(null);
   const [focusIdx, setFocusIdx] = React.useState(0);
@@ -56,6 +60,8 @@ export function FindingsPanel({
     const handler = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
+      // A key pressed in a dialog must not decide on the finding behind it.
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       // Clamp at 0: a severity filter can leave the list empty (length - 1 = -1).
       if (e.key === "j") setFocusIdx((i) => Math.max(0, Math.min(i + 1, shown.length - 1)));
       else if (e.key === "k") setFocusIdx((i) => Math.max(i - 1, 0));
@@ -66,6 +72,11 @@ export function FindingsPanel({
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, [shown, focusIdx, action, prId]);
+
+  const openEvalCase = (findingId: string) => {
+    const caseId = evalCases.data?.get(findingId);
+    setEvalSource(caseId ? { kind: "case", caseId } : { kind: "finding", findingId });
+  };
 
   return (
     <div>
@@ -94,11 +105,16 @@ export function FindingsPanel({
               pending={action.isPending}
               repoFullName={repoFullName}
               headSha={headSha}
+              evalCase={{
+                caseId: evalCases.data?.get(f.id) ?? null,
+                onOpen: () => openEvalCase(f.id),
+              }}
               onAction={(act) => action.mutate({ findingId: f.id, action: act, prId })}
             />
           ))
         )}
       </div>
+      {evalSource && <EvalCaseDialog source={evalSource} onClose={() => setEvalSource(null)} />}
     </div>
   );
 }
