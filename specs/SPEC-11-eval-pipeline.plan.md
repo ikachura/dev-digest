@@ -47,6 +47,7 @@ The pure scoring function, the contracts and the schema come first. A new server
 - **D20** *assumption* — The dashboard sparkline uses the last 20 `done` runs of an agent.
 - **D21** *from code* — `verify:l06` has its own Vitest config. Its setup file makes `net.Socket.prototype.connect` throw: the OpenAI SDK here does not use the global `fetch` (server/INSIGHTS.md, 2026-12-25), so a fake `fetch` would prove nothing. It also records each attempt and fails the test in a global `afterEach`, because the executor and the engine catch errors.
 - **D22** *from code* — `verify:l06` includes `test/eval-*.test.ts` and excludes `*.it.test.ts`, so every later unit test with that name is covered without another edit.
+- **D23** *from the live check* — Each model call of a trial has its own limit of 5 minutes. In the first live run one of 10 calls hung for 4.5 minutes: the 90 seconds of the SDK cover only the time until the answer starts. After the limit the trial is `failed` (AC-30, AC-31), its cost is incomplete, and its place is free; a cancel frees the place at once.
 
 ### Design
 
@@ -685,7 +686,7 @@ Non-functional: LLM cost → U2.4, U10.7, L5. Performance → U3.6. Security →
 | Different drizzle versions here and in CI | the race of two launches gives 500 in CI only | D6 with a test for both shapes |
 | A wrong label in the curated set | the metrics measure the label, not the agent | AC-69 before the first seed; two kinds of reviews of U6 |
 | The cheap model misses most `must_find`, so the baseline recall is too low for 20 points | AC-73 fails | L3 shows the level early, before 150 reviews are paid |
-| Four model calls hang | all eval runs wait | the provider's own timeout; Cancel frees the page, not the slot. Watch it in L3 |
+| Four model calls hang | all eval runs wait | D23: a limit of 5 minutes per call; Cancel frees the place. The provider's own timeout was not enough, see L3 |
 | U4 and U5 change side by side and do not fit | rework in wave 2 | fixed props, key prefix and callback in both units; typecheck after the wave |
 | Snapshots with 50 large cases | up to about 3 MB per run | lists never select them (U3 step 5) |
 | Secret scanning reacts to a fake key | push blocked | U6.2 |
