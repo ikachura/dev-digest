@@ -14,6 +14,17 @@ import {
   Onboarding,
   OnboardingState,
   EvalRun,
+  EvalCaseInput,
+  EvalExpectation,
+  EvalRunRecord,
+  EvalLaunchRefusal,
+  EvalRunRefusedDetails,
+  EvalRunsStarted,
+  PullEvalCases,
+  EVAL_ERROR_CODES,
+  ApiErrorBody,
+  FindingCategory,
+  Severity,
   MemoryItem,
   RunTrace,
   RunStats,
@@ -271,9 +282,7 @@ describe('AI contracts parse fixtures', () => {
         citation_accuracy: 0.95,
         traces_passed: 17,
         traces_total: 20,
-        duration_ms: 12000,
-        cost_usd: 0.23,
-        per_trace: [{ name: 't01', pass: true, expected: 'x', actual: 'x' }],
+        spread: null,
       }),
     ).not.toThrow();
     expect(() =>
@@ -665,5 +674,122 @@ describe('Export to CI contracts (SPEC-09)', () => {
     expect(ok({ workflow: 'x'.repeat(64 * 1024) })).toBe(true);
     // 2 bytes each: the limit counts bytes, not characters.
     expect(ok({ workflow: 'є'.repeat(33 * 1024) })).toBe(false);
+  });
+});
+
+describe('Eval contracts (SPEC-11)', () => {
+  const run = {
+    recall: null,
+    precision: 0.5,
+    citation_accuracy: 1,
+    traces_passed: 1,
+    traces_total: 2,
+    spread: { recall: null, precision: [0.25, 1], citation_accuracy: [1, 1] },
+  };
+  const expectation = { type: 'must_find', file: 'src/a.ts', start_line: 1, end_line: 2 };
+
+  it('EvalRun: a metric may have no value, but not a wrong one', () => {
+    // null is kept and not turned into 0
+    expect(EvalRun.parse(run)).toEqual(run);
+    // a run without any value
+    expect(EvalRun.safeParse({ ...run, precision: null, citation_accuracy: null, spread: null }).success).toBe(true);
+    // a metric is a fraction, not a percentage
+    expect(EvalRun.safeParse({ ...run, precision: 50 }).success).toBe(false);
+    // a missing metric is an error, not "no value"
+    expect(EvalRun.safeParse({ ...run, recall: undefined }).success).toBe(false);
+  });
+
+  it('EvalExpectation: labels are optional, an unknown key is refused', () => {
+    const accepts = (patch: object) => EvalExpectation.safeParse({ ...expectation, ...patch }).success;
+    // without labels
+    expect(accepts({})).toBe(true);
+    // with all labels
+    expect(accepts({ severity: 'WARNING', category: 'perf', title: 'Slow' })).toBe(true);
+    // a typo in a key would otherwise be lost without a word
+    expect(accepts({ startLine: 1 })).toBe(false);
+    // only the two types exist
+    expect(accepts({ type: 'may_find' })).toBe(false);
+    // half a line does not exist
+    expect(accepts({ end_line: 2.5 })).toBe(false);
+  });
+
+  it('the labels of an expectation are those of a finding', () => {
+    // knowledge.ts may not import findings.ts, so the values are written twice
+    expect(EvalExpectation.shape.severity.unwrap().options).toEqual(Severity.options);
+    // the same for the category
+    expect(EvalExpectation.shape.category.unwrap().options).toEqual(FindingCategory.options);
+  });
+
+  it('EvalCaseInput leaves the limits of a case to checkEvalCase', () => {
+    const input = {
+      name: '',
+      input_diff: '',
+      input_meta: { title: null, description: null },
+      expected_output: Array.from({ length: 21 }, () => expectation),
+    };
+    // refused later, with a code for each problem
+    expect(EvalCaseInput.safeParse(input).success).toBe(true);
+    // an id that Postgres could not read as a uuid is refused here
+    expect(EvalCaseInput.safeParse({ ...input, finding_id: 'f1' }).success).toBe(false);
+  });
+
+  it('EvalRunRecord takes only the metrics of a saved score', () => {
+    const record = {
+      id: 'r', agent_id: 'a', agent_name: 'A', kind: 'full', status: 'done', reason: null, error: null,
+      ran_at: '2026-01-15T12:00:00.000Z', duration_ms: 1, provider: 'openrouter', model: 'm', agent_version: 1,
+      dataset_version: 1, scoring_version: 1, trials: 3, trials_total: 6, trials_finished: 6, trials_failed: 0,
+      dropped_citations: 0, cost_usd: null, cost_estimated: false, trials_without_cost: 6, score: run,
+    };
+    // the case names of the score do not reach the lists
+    expect(EvalRunRecord.parse({ ...record, score: { ...run, cases: [] } })).toEqual(record);
+    // a run without a score
+    expect(EvalRunRecord.safeParse({ ...record, status: 'failed', score: null }).success).toBe(true);
+  });
+
+  it('EvalRunsStarted names every agent, a skipped one with a known reason', () => {
+    const agent = { id: 'a1', name: 'General Reviewer' };
+    const answer = {
+      started: [{ agent, run_id: 'r1' }],
+      skipped: EvalLaunchRefusal.options.map((reason) => ({ agent, reason })),
+    };
+    // the three refusals of AC-26
+    expect(EvalLaunchRefusal.options).toEqual(['no_cases', 'run_in_progress', 'no_api_key']);
+    // no field is dropped
+    expect(EvalRunsStarted.parse(answer)).toEqual(answer);
+    // the page has a text only for known reasons
+    expect(EvalRunsStarted.safeParse({ ...answer, skipped: [{ agent, reason: 'other' }] }).success).toBe(false);
+    // a started run can be opened
+    expect(EvalRunsStarted.safeParse({ ...answer, started: [{ agent }] }).success).toBe(false);
+  });
+
+  it('PullEvalCases is a list of findings with their case', () => {
+    const list = [{ finding_id: 'f1', case_id: 'c1' }];
+    // both ids are kept
+    expect(PullEvalCases.parse(list)).toEqual(list);
+    // a PR without cases
+    expect(PullEvalCases.parse([])).toEqual([]);
+    // the button needs the case it opens
+    expect(PullEvalCases.safeParse([{ finding_id: 'f1' }]).success).toBe(false);
+  });
+
+  it('a refused launch fits the error body of the API', () => {
+    const details = { reason: 'no_cases' };
+    const body = { error: { code: EVAL_ERROR_CODES.run_refused, message: 'No cases', details } };
+    // the usual envelope with the code of the plan
+    expect(ApiErrorBody.parse(body)).toEqual({
+      error: { code: 'eval_run_refused', message: 'No cases', details },
+    });
+    // the reason is in the details
+    expect(EvalRunRefusedDetails.parse(body.error.details)).toEqual(details);
+    // an unknown reason is refused
+    expect(EvalRunRefusedDetails.safeParse({ reason: 'other' }).success).toBe(false);
+    // the codes that the API table of the plan names
+    expect(Object.values(EVAL_ERROR_CODES)).toEqual([
+      'eval_run_refused',
+      'finding_undecided',
+      'finding_has_case',
+      'eval_case_limit',
+      'invalid_eval_case',
+    ]);
   });
 });
