@@ -228,3 +228,25 @@ describe("changes", () => {
     await waitFor(() => expect(requests("GET")).toHaveLength(2));
   });
 });
+
+describe("RunProgress and the focus", () => {
+  it("takes the focus of its Cancel button when the run ends, and only then", () => {
+    const ui = (status: "running" | "cancelled") => (
+      <TestApp>
+        <button>elsewhere</button>
+        <RunProgress run={run({ status })} onCancel={() => {}} />
+      </TestApp>
+    );
+    const { rerender } = render(ui("running"));
+    screen.getByRole("button", { name: /Cancel the eval run/ }).focus();
+    rerender(ui("cancelled"));
+    // the button is gone, and a keyboard user must not start again from the top of the page
+    expect(screen.getByRole("status").parentElement).toHaveFocus();
+
+    rerender(ui("running"));
+    screen.getByRole("button", { name: "elsewhere" }).focus();
+    rerender(ui("cancelled"));
+    // the end of a run must not pull the focus away from other work
+    expect(screen.getByRole("button", { name: "elsewhere" })).toHaveFocus();
+  });
+});
