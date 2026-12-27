@@ -12,8 +12,10 @@ import agentMetrics from "../../../../messages/en/agentMetrics.json";
 import agents from "../../../../messages/en/agents.json";
 import ci from "../../../../messages/en/ci.json";
 import context from "../../../../messages/en/context.json";
+import evalRuns from "../../../../messages/en/evalRuns.json";
 import runs from "../../../../messages/en/runs.json";
 import shell from "../../../../messages/en/shell.json";
+import { view } from "@/components/eval-runs/test-fixtures";
 import AgentEditorPage from "./page";
 
 const nav = vi.hoisted(() => ({ query: "", push: vi.fn(), replace: vi.fn() }));
@@ -45,6 +47,8 @@ const STATS: Partial<AgentStats> = {
   runs: 0,
 };
 
+const EVALS = view({ has_runs: false });
+
 const api = { agentStatus: 200, urls: [] as string[] };
 
 beforeEach(() => {
@@ -56,6 +60,7 @@ beforeEach(() => {
     const { pathname } = new URL(url);
     api.urls.push(pathname);
     if (pathname === "/agents/ag1") return new Response(JSON.stringify(AGENTS[0]), { status: api.agentStatus });
+    if (pathname === "/agents/ag1/evals") return new Response(JSON.stringify(EVALS));
     if (pathname === "/agents/ag1/stats") return new Response(JSON.stringify(STATS));
     if (pathname === "/agents") return new Response(JSON.stringify(AGENTS));
     return new Response(JSON.stringify(pathname === "/repos" ? [REPO] : []));
@@ -71,7 +76,7 @@ function renderPage(query: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <NextIntlClientProvider locale="en" messages={{ agents, agentMetrics, ci, context, runs, shell }}>
+      <NextIntlClientProvider locale="en" messages={{ agents, agentMetrics, ci, context, evalRuns, runs, shell }}>
         <ToastProvider>
           <RepoProvider>
             <AgentEditorPage />
@@ -108,6 +113,15 @@ describe("Agent editor page", () => {
     api.agentStatus = 404; // not retried
     renderPage("tab=stats");
     expect(await screen.findByText("Couldn’t load this agent")).toBeInTheDocument();
+    expect(await screen.findByText("acme/api")).toBeInTheDocument();
+    await settle();
+    expect(pullsRequests()).toBe(0);
+  });
+
+  it("tab=evals opens the Evals tab, without a PR sync", async () => {
+    renderPage("tab=evals");
+    expect(await screen.findByRole("heading", { name: /Eval cases/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save agent" })).not.toBeInTheDocument();
     expect(await screen.findByText("acme/api")).toBeInTheDocument();
     await settle();
     expect(pullsRequests()).toBe(0);

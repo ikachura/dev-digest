@@ -15,7 +15,7 @@ import { ApiError } from "../../../lib/api";
 import { neighbourAfterDelete } from "./helpers";
 import { useRevealOnLoad } from "../../../lib/use-reveal-on-load";
 
-const VALID_TABS = ["config", "skills", "context", "stats", "ci"];
+const VALID_TABS = ["config", "skills", "context", "evals", "stats", "ci"];
 
 /* Opening another agent changes the dynamic segment, so Next remounts this page
    and the sidebar list would jump back to the top. Its scroll position is kept
@@ -59,8 +59,8 @@ export default function AgentEditorPage() {
     [search],
   );
   const setTab = (t: string) => router.replace(agentHref(id, t), { scroll: false });
-  // The Stats tab only reads saved data; the sidebar's PR list would sync from GitHub.
-  const syncPulls = tab !== "stats";
+  // The Stats and Evals tabs show saved data; the sidebar's PR list would sync from GitHub.
+  const syncPulls = tab !== "stats" && tab !== "evals";
 
   const ids = React.useMemo(() => (agents ?? []).map((a) => a.id), [agents]);
   const openAgent = React.useCallback(
