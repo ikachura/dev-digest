@@ -1,0 +1,13 @@
+{
+  "name": "Eval Dashboard opens from the menu and shows the seeded agent without runs",
+  "description": "Follows the Eval Dashboard menu link and confirms that General Reviewer, which has the curated eval cases, is listed and that no eval has run yet. Read-only seeded data (no model call).",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "home redirects to the active repo's pulls" },
+    { "cmd": ["wait", "--load", "networkidle"], "label": "pulls fetch settles" },
+    { "cmd": ["find", "role", "link", "click", "--name", "Eval Dashboard"], "label": "open Eval Dashboard from the menu" },
+    { "cmd": ["wait", "--url", "/eval"], "label": "eval dashboard route reached" },
+    { "cmd": ["wait", "--text", "General Reviewer"], "label": "the seeded agent is listed" },
+    { "cmd": ["wait", "--text", "No runs yet"], "label": "the empty state of the runs is shown" }
+  ]
+}
