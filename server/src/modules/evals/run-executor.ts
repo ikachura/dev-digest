@@ -8,7 +8,7 @@ import {
 import { reviewPullRequest, type ReviewOutcome } from '@devdigest/reviewer-core';
 import type { Logger } from '../reviews/run-executor.js';
 import { taskLine } from '../reviews/helpers.js';
-import { MAX_PARALLEL_TRIALS } from './constants.js';
+import { MAX_PARALLEL_TRIALS, MODEL_CALL_TIMEOUT_MS } from './constants.js';
 import {
   outcomeOf,
   stopReason,
@@ -50,7 +50,8 @@ interface ActiveRun extends EvalLaunch {
   ended: EndedTrial[];
   saved: ScoredTrial[];
   lastError: string | null;
-  cancelled: boolean;
+  /** Aborted when the user cancels; a waiting model call ends at once. */
+  cancel: AbortController;
   /** `gone` = the database says that it is not running; `broken` = the database failed. */
   halted: 'gone' | 'broken' | null;
 }
@@ -83,7 +84,7 @@ export class EvalRunExecutor {
       ended: [],
       saved: [],
       lastError: null,
-      cancelled: false,
+      cancel: new AbortController(),
       halted: null,
     };
     this.active.set(run.runId, run);
@@ -108,8 +109,7 @@ export class EvalRunExecutor {
 
   /** Stops new trials and model calls at once; the caller saves the new status. */
   cancel(runId: string): void {
-    const run = this.active.get(runId);
-    if (run) run.cancelled = true;
+    this.active.get(runId)?.cancel.abort();
   }
 
   private async nextTrial(run: ActiveRun): Promise<void> {
@@ -124,7 +124,7 @@ export class EvalRunExecutor {
       run.queued--;
 
       const end = await this.review(run, next.snapshot, next.trial);
-      if (run.cancelled) return;
+      if (isCancelled(run)) return;
       // Before the save, so that no other trial starts after the limit was reached.
       run.ended.push({ ok: end.status === 'done', costUsd: end.costUsd });
       run.lastError = end.error ?? run.lastError;
@@ -147,9 +147,6 @@ export class EvalRunExecutor {
   ): Promise<EvalTrialEnd> {
     const started = Date.now();
     const { config } = run;
-    const checkCancelled = () => {
-      if (run.cancelled) throw new Error('Run cancelled');
-    };
     const costs = new CallCosts();
     let outcome: ReviewOutcome | null = null;
     let error: string | null = null;
@@ -162,11 +159,11 @@ export class EvalRunExecutor {
         model: config.model,
         strategy: config.strategy,
         diff: parseUnifiedDiff(snapshot.input_diff),
-        llm: withCosts(run.llm, costs, checkCancelled),
+        llm: withCosts(run.llm, costs, run.cancel.signal),
         ...(config.skills.length > 0 ? { skills: config.skills.map((s) => s.text) } : {}),
         ...(description ? { prDescription: description } : {}),
         task: taskLine(NEUTRAL_PULL),
-        checkCancelled,
+        checkCancelled: () => run.cancel.signal.throwIfAborted(),
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -209,9 +206,11 @@ export class EvalRunExecutor {
   }
 }
 
+const isCancelled = (run: ActiveRun) => run.cancel.signal.aborted;
+
 function mayStart(run: ActiveRun): boolean {
   return (
-    !run.cancelled &&
+    !isCancelled(run) &&
     !run.halted &&
     run.waiting.length > 0 &&
     stopReason(run.ended, true) === null
@@ -219,7 +218,7 @@ function mayStart(run: ActiveRun): boolean {
 }
 
 function endOf(run: ActiveRun): EvalRunEnd {
-  if (run.cancelled) return { status: 'cancelled', reason: 'cancelled', error: null, score: null };
+  if (isCancelled(run)) return { status: 'cancelled', reason: 'cancelled', error: null, score: null };
   const outcome = outcomeOf({
     total: run.cases.length * run.trials,
     finished: run.saved.filter((s) => s.status === 'done').length,
@@ -252,13 +251,37 @@ class CallCosts {
   }
 }
 
-/** The engine loses the known costs of a review when one call fails or reports none. */
-function withCosts(llm: LLMProvider, costs: CallCosts, checkCancelled: () => void): LLMProvider {
+/**
+ * The answer of a model call, but no longer than the time limit or a cancel. The call itself
+ * cannot be stopped; what it answers later is ignored, an error included.
+ */
+async function answerInTime<T>(call: Promise<T>, cancelled: AbortSignal): Promise<T> {
+  let stop!: (err: Error) => void;
+  const stopped = new Promise<never>((_resolve, reject) => (stop = reject));
+  const onCancel = () => stop(new Error('Run cancelled'));
+  const timer = setTimeout(
+    () => stop(new Error(`The model did not answer within ${MODEL_CALL_TIMEOUT_MS / 60_000} minutes.`)),
+    MODEL_CALL_TIMEOUT_MS,
+  );
+  cancelled.addEventListener('abort', onCancel);
+  try {
+    return await Promise.race([call, stopped]);
+  } finally {
+    clearTimeout(timer);
+    cancelled.removeEventListener('abort', onCancel);
+  }
+}
+
+/**
+ * The provider with a time limit per call. It also adds up the costs, because the engine
+ * loses the known ones when one call fails or reports none.
+ */
+function withCosts(llm: LLMProvider, costs: CallCosts, cancelled: AbortSignal): LLMProvider {
   const counted = async <T extends Parameters<CallCosts['add']>[0]>(call: () => Promise<T>) => {
     // The engine asks before a review call, but not before it translates an answer.
-    checkCancelled();
+    cancelled.throwIfAborted();
     try {
-      const result = await call();
+      const result = await answerInTime(call(), cancelled);
       costs.add(result);
       return result;
     } catch (err) {

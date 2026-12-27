@@ -91,7 +91,10 @@ const MAX_DIFF_CHARS = 64 * 1024;
 export interface NewSideLines {
   /** Path → new-side line numbers of its hunks; empty for a file without a hunk. */
   files: Map<string, Set<number>>;
-  /** A hunk declares new-side lines but has none, or a header has an impossible number. */
+  /**
+   * A hunk declares new-side lines but has none, a header has an impossible number, or a line
+   * inside a file looks like the name of the next one.
+   */
   unreadable: boolean;
 }
 
@@ -114,10 +117,18 @@ export function newSideLines(raw: string): NewSideLines {
     while (kept.length > 0 && isBlank(kept[kept.length - 1])) kept.pop();
   };
   let unreadable = false;
+  let inHunk = false;
   for (const line of raw.split('\n')) {
     if (line.startsWith('\\')) continue;
-    if (line.startsWith('diff --git')) dropBlankEnd();
+    if (line.startsWith('diff --git')) {
+      dropBlankEnd();
+      inHunk = false;
+    }
+    // The parser renames the current file here. It is either a second file of a plain diff
+    // or an added line that begins with "++ ", and the two cannot be told apart.
+    if (inHunk && line.startsWith('+++ ')) unreadable = true;
     const header = line.match(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/);
+    if (header) inHunk = true;
     if (header?.slice(1).some((n) => Number(n ?? 0) > MAX_LINE_NUMBER)) unreadable = true;
     kept.push(line);
   }

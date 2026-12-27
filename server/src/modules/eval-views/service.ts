@@ -111,7 +111,7 @@ export class EvalViewsService {
         period: period && { start: period.start.toISOString(), end: period.end.toISOString() },
         cases: summaries,
         cases_passed: passedCases(summaries),
-        estimate: estimates.get(agentId) ?? NO_ESTIMATE,
+        estimate: estimates.get(agent.id) ?? NO_ESTIMATE,
         running: all.find((r) => r.status === 'running') ?? null,
         has_runs: full.length > 0,
         runs,
@@ -126,10 +126,12 @@ export class EvalViewsService {
     });
   }
 
-  caseView(workspaceId: string, id: string): Promise<EvalCaseView> {
+  caseView(workspaceId: string, requestedId: string): Promise<EvalCaseView> {
     return this.repo.read(workspaceId, async (reader) => {
-      const saved = await reader.case(id);
+      const saved = await reader.case(requestedId);
       if (!saved) throw new NotFoundError('Eval case not found');
+      // As saved: the id of the request can be in upper case.
+      const { id } = saved;
       const evalCase = toEvalCase(saved);
       const attempt = (await reader.lastAttempts(saved.agentId, id)).get(id);
       const last = attempt?.complete ? await reader.caseSnapshot(attempt.runId, id) : undefined;

@@ -348,6 +348,20 @@ d('SPEC-11 lifecycle of eval runs (Testcontainers pg)', () => {
     expect((await runOf(runId))!.status).toBe('cancelled');
   });
 
+  it('cancel by an id in upper case frees a hanging call too (AC-32)', async () => {
+    const agent = await newAgent();
+    const llm = new GateLLM().wait();
+    const { service } = serviceWith(llm);
+    const { runId } = await service.launch(workspaceId, agent.id, { trials: 1 });
+    await vi.waitFor(() => expect(llm.requests).toHaveLength(1));
+    await service.cancel(workspaceId, runId.toUpperCase());
+    // the model has not answered, and the executor is done with the run
+    await vi.waitFor(() => expect(Reflect.get(service, 'executor').active.size).toBe(0));
+    llm.release();
+    // the end that the user chose
+    expect((await runOf(runId))!.status).toBe('cancelled');
+  });
+
   it('saves nothing for a run that has ended without its executor (AC-32)', async () => {
     const agent = await newAgent();
     const llm = new GateLLM().wait();

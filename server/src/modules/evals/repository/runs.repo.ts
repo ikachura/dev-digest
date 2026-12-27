@@ -134,9 +134,9 @@ export class EvalRunsRepository implements EvalRunStore {
   async get(
     workspaceId: string,
     runId: string,
-  ): Promise<{ agentId: string; config: EvalConfig } | undefined> {
+  ): Promise<{ id: string; agentId: string; config: EvalConfig } | undefined> {
     const [row] = await this.db
-      .select({ agentId: t.evalRuns.agentId, config: t.evalRuns.config })
+      .select({ id: t.evalRuns.id, agentId: t.evalRuns.agentId, config: t.evalRuns.config })
       .from(t.evalRuns)
       .where(and(eq(t.evalRuns.id, runId), eq(t.evalRuns.workspaceId, workspaceId)));
     return row;

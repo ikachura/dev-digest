@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type {
   ChatMessage,
   EvalCaseSnapshot,
@@ -10,6 +10,7 @@ import type {
 import { assemblePrompt } from '@devdigest/reviewer-core';
 import { MockLLMProvider } from '../src/adapters/mocks.js';
 import { taskLine } from '../src/modules/reviews/helpers.js';
+import { MODEL_CALL_TIMEOUT_MS } from '../src/modules/evals/constants.js';
 import { EvalRunExecutor, type EvalLaunch } from '../src/modules/evals/run-executor.js';
 import type {
   EvalRunEnd,
@@ -561,6 +562,99 @@ describe('cancel (AC-32)', () => {
     await finished;
     // the engine does not ask about a cancel before this call
     expect(llm.seen).toHaveLength(1);
+  });
+});
+
+describe('a model call that never ends', () => {
+  // Only the timers: `settle` needs the real setImmediate.
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
+  afterEach(() => void vi.useRealTimers());
+
+  it('fails its trial after 5 minutes, and the run goes on and ends', async () => {
+    const { store, llm, start } = setup();
+    const finished = start({ cases: snapshots(5) });
+    await settle();
+    const hanging = llm.open[0]!;
+    for (const call of llm.open.slice(1)) call.answer();
+    await settle();
+    llm.open[1]!.answer();
+    await settle();
+    vi.advanceTimersByTime(MODEL_CALL_TIMEOUT_MS - 1);
+    await settle();
+    // a slow answer is still allowed
+    expect(store.ends.size).toBe(0);
+    vi.advanceTimersByTime(1);
+    await finished;
+    // the call was paid, but nobody knows how much
+    expect(store.trials.get('run-1')!.at(-1)).toMatchObject({
+      caseId: 'case-1',
+      status: 'failed',
+      error: 'The model did not answer within 5 minutes.',
+      costUsd: null,
+      costIncomplete: true,
+    });
+    // one hanging call costs one trial, not the run
+    expect(store.ends.get('run-1')).toMatchObject({ status: 'partial', reason: 'trials_failed' });
+    const saved = structuredClone(store.trials.get('run-1'));
+    hanging.answer({ findings: [finding()], cost: 5 });
+    await settle();
+    // the late answer changes nothing
+    expect(store.trials.get('run-1')).toEqual(saved);
+  });
+
+  it('gives its place to another run, and a late error is harmless', async () => {
+    const { llm, start } = setup();
+    const first = start({ cases: snapshots(4) });
+    await settle();
+    const hanging = [...llm.open];
+    const second = start({ runId: 'run-2', cases: [snapshot('small')] });
+    await settle();
+    // all places are taken
+    expect(llm.seen).toHaveLength(4);
+    vi.advanceTimersByTime(MODEL_CALL_TIMEOUT_MS);
+    await first;
+    // the other run got a place
+    expect(llm.seen).toHaveLength(5);
+    // an unhandled rejection would fail this test file
+    for (const call of hanging) call.fail(new Error('Connection closed'));
+    await answerAll(llm, second);
+  });
+
+  it('leaves no timer behind after an answer, an error and a cancel', async () => {
+    const { llm, executor, start } = setup();
+    const finished = start({ cases: snapshots(3) });
+    await settle();
+    // one per open call
+    expect(vi.getTimerCount()).toBe(3);
+    const [answered, failed] = [...llm.open];
+    answered!.answer();
+    failed!.fail(new Error('Down'));
+    await settle();
+    executor.cancel('run-1');
+    await finished;
+    // a timer keeps the process and the prompt in memory
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('gives its place back at once when the run is cancelled (AC-32)', async () => {
+    const { store, llm, executor, start } = setup();
+    const first = start({ cases: snapshots(6) });
+    await settle();
+    const hanging = [...llm.open];
+    const second = start({ runId: 'run-2', cases: [snapshot('small')] });
+    executor.cancel('run-1');
+    // without an answer and without waiting for the time limit
+    await first;
+    await settle();
+    // the place went to the other run, not to a fifth trial of the cancelled one
+    expect(llm.seen).toHaveLength(5);
+    hanging[0]!.answer();
+    hanging[1]!.fail(new Error('Connection closed'));
+    await answerAll(llm, second);
+    // late results stay dropped
+    expect(store.trials.has('run-1')).toBe(false);
+    // the cancelled run did not become a failed one
+    expect(store.ends.get('run-1')).toMatchObject({ status: 'cancelled' });
   });
 });
 

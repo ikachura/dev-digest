@@ -435,6 +435,18 @@ d('eval views (Testcontainers pg)', () => {
     expect(own).toMatchObject({ newest: null, latest_done: null, recall: [] });
   });
 
+  it('AC-17, AC-25: an id in upper case gives the same answers', async () => {
+    const agent = await addAgent('Upper case');
+    const row = await addCase(agent, 'u');
+    await addRun(agent, '2026-01-01T00:00:00Z', [[row, [FOUND]]]);
+    const lower = await get<EvalCaseView>(`/eval-cases/${row.id}`);
+    // Postgres compares uuids without case, a Map in memory does not.
+    expect(lower.last_result).toMatchObject({ result: { exists: true } });
+    expect(await get<EvalCaseView>(`/eval-cases/${row.id.toUpperCase()}`)).toEqual(lower);
+    const estimate = (await view(agent.toUpperCase())).estimate;
+    expect(estimate).toEqual({ avg_trial_cost_usd: 0.1, estimated: false });
+  });
+
   it('AC-25: the estimate needs a done full run with the present model', async () => {
     const agent = await addAgent('Estimate');
     const row = await addCase(agent, 'e');

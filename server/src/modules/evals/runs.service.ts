@@ -55,7 +55,7 @@ export class EvalRunsService {
 
   constructor(
     private container: Container,
-    logger?: Logger,
+    private logger?: Logger,
   ) {
     this.repo = new EvalRunsRepository(container.db);
     this.cases = new EvalCasesRepository(container.db);
@@ -86,9 +86,13 @@ export class EvalRunsService {
     return this.launch(workspaceId, evalCase.agent_id, { caseId });
   }
 
-  /** Launch every enabled agent; a refused one is named and does not stop the others. */
+  /**
+   * Launch every enabled agent. A refused one is named, and no agent stops the others: the
+   * caller must learn about each paid run that has started.
+   */
   async launchAll(workspaceId: string, trials: number): Promise<EvalRunsStarted> {
     const answer: EvalRunsStarted = { started: [], skipped: [] };
+    let failure: Error | undefined;
     for (const { id, name, enabled } of await this.agents.list(workspaceId)) {
       if (!enabled) continue;
       const agent = { id, name };
@@ -96,19 +100,27 @@ export class EvalRunsService {
         const { runId } = await this.launch(workspaceId, id, { trials });
         answer.started.push({ agent, run_id: runId });
       } catch (err) {
-        if (!(err instanceof LaunchRefused)) throw err;
-        answer.skipped.push({ agent, reason: err.reason });
+        if (err instanceof LaunchRefused) {
+          answer.skipped.push({ agent, reason: err.reason });
+        } else if (!(err instanceof NotFoundError)) {
+          // Not found = deleted since the list was read, so there is nothing to run.
+          failure = withoutValues(err);
+          this.logger?.error({ agentId: id, err: failure.message }, 'eval run: launch failed');
+        }
       }
     }
+    if (failure && answer.started.length === 0) throw failure;
     return answer;
   }
 
   /** Also ends a run that no executor owns. A run that has ended stays as it is. */
   async cancel(workspaceId: string, runId: string): Promise<void> {
-    if (!(await this.repo.get(workspaceId, runId))) throw new NotFoundError('Eval run not found');
+    const run = await this.repo.get(workspaceId, runId);
+    if (!run) throw new NotFoundError('Eval run not found');
     // First, so that no model call starts while the status is being saved.
-    this.executor.cancel(runId);
-    await this.repo.cancel(workspaceId, runId);
+    // The id as saved: the one of the request can be in upper case.
+    this.executor.cancel(run.id);
+    await this.repo.cancel(workspaceId, run.id);
   }
 
   /** Give the agent the prompt and the model of a run, as a new version (AC-65). */

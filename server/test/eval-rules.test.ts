@@ -263,6 +263,30 @@ describe('newSideLines', () => {
     expect(missing).toEqual([]);
   });
 
+  const plain = (path: string, lines: string) => `--- ${path}\n+++ ${path}\n@@ -1,1 +1,2 @@\n x\n${lines}\n`;
+
+  it('reads a plain diff of one file', () => {
+    const result = newSideLines(plain('src/a.ts', '+y'));
+    // `diff -u` writes no "diff --git" line
+    expect([...result.files]).toEqual([['src/a.ts', new Set([1, 2])]]);
+    // and there is nothing ambiguous in it
+    expect(result.unreadable).toBe(false);
+  });
+
+  it.each([
+    ['a plain diff of several files', plain('src/a.ts', '+y') + plain('src/b.ts', '+z')],
+    ['an added line that begins with "++ "', `${a}@@ -1,1 +1,2 @@\n x\n+++ y\n`],
+    [
+      'such a line in the first of two files',
+      `${a}@@ -1,1 +1,2 @@\n x\n+++ y\n${header('src/b.ts')}@@ -1,1 +1,1 @@\n z\n`,
+    ],
+  ])('refuses %s', (_name, raw) => {
+    // the parser of the engine takes the line for a new file name
+    expect(newSideLines(raw).unreadable).toBe(true);
+    // the form and the API name the diff, not the lines of an expectation
+    expect(check({ input_diff: raw })).toEqual([{ code: 'diff_unreadable' }]);
+  });
+
   it('a deleted file has no new side', () => {
     const raw = 'diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-x\n';
     // no path to point to, and nothing wrong with the diff
