@@ -118,4 +118,19 @@ describe("A2 Agent Editor (smoke)", () => {
     expect(screen.getByRole("heading", { name: "CI deployment" })).toBeInTheDocument();
     expect(screen.queryByText("Save agent")).toBeNull();
   });
+
+  it("registers the Evals tab between Context and Stats and renders it for tab=evals", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {}))); // still loading
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <NextIntlClientProvider locale="en" messages={{ agents: messages, agentMetrics: metricsMessages }}>
+          <AgentEditor agent={AGENT} tab="evals" onTab={() => {}} />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+    const labels = screen.getAllByRole("button").map((b) => b.textContent);
+    expect(labels.slice(labels.indexOf("Context"), labels.indexOf("Stats") + 1)).toEqual(["Context", "Evals", "Stats"]);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading");
+    expect(screen.queryByText("Save agent")).toBeNull();
+  });
 });

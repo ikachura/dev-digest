@@ -88,9 +88,9 @@ Decided by code: 10. Decided by the judge: 2.
 |---|---|---|---|---|
 | skills, `deepseek-chat` with a Haiku judge | 332 | 34 s | 963 tokens | $0.001 |
 | agents, `claude-haiku-4.5` | 29 | 36 s | 7295 tokens | $0.02 to $0.05 |
+| workflow, `claude-haiku-4.5` | 12, in GitHub Actions | about 38 s with its judge, by the time stamps of the log | not read | $0.04 |
 
-The workflow tier was measured on the subscription only (6 runs, longest 29 s). Its price on the CI model is not measured
-before the first run in GitHub Actions; it is added in the last section then.
+On the subscription the longest of 6 workflow runs took 29 s.
 The limits are 240 s per run and 8192 tokens per answer.
 
 ## Money
@@ -99,3 +99,16 @@ OpenRouter, everything of this feature up to the pull request: **about $1.40** o
 start). `pnpm eval:budget` was read before each batch. One deviation: the first probe
 ran the cases of both skills at the same time in one vitest process instead of one after the other. Nothing planned was left out.
 The runs in GitHub Actions are added below.
+
+## In GitHub Actions
+
+| Run | What was checked | Result |
+|---|---|---|
+| [ikachura/dev-digest#24](https://github.com/ikachura/dev-digest/pull/24), [run](https://github.com/ikachura/dev-digest/actions/runs/52026403259) | every tier, because the engine changed | green. The case "LLM" failed once and passed twice: the vote 2 of 3. Three cases that do not block gave warnings |
+| [manual start, unknown target](https://github.com/ikachura/dev-digest/actions/runs/52026805877) | a wrong name | red, with the list of valid targets |
+| [manual start, `skills/unit-testing`](https://github.com/ikachura/dev-digest/actions/runs/52026808854) | one target | green, the other tiers skipped |
+| [ikachura/dev-digest#25](https://github.com/ikachura/dev-digest/pull/25), [run](https://github.com/ikachura/dev-digest/actions/runs/52027515845) | rules 6 and 7 of `unit-testing` deleted; closed without a merge | red: "rule 6: a comment directly above every expect (2 of 2 runs)" and "rule 7: title and summary are checked by type (2 of 2 runs)". `agents` and `workflow` skipped |
+| [manual start, `workflow`](https://github.com/ikachura/dev-digest/actions/runs/52027844965) | price of the tier | green, 6 of 6 |
+
+The key of GitHub Actions and the local one use the same balance, so the sums below hold both. The pull request with every tier
+cost about $0.50, its DevDigest review included. The workflow tier alone cost $0.22 for 6 runs. **All of SPEC-10: $1.57** of the $8 planned.

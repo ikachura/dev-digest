@@ -3,8 +3,7 @@
 The DevDigest UI: import repos, browse pull requests, run and read AI reviews,
 and author agents. App Router + React Server/Client components, data via
 **TanStack Query** hooks over the Fastify API. (This is the starter surface;
-later milestones add the Skills, Memory, Eval, CI, and
-dashboard screens.)
+later milestones add more screens, such as Memory.)
 
 - **Stack:** Next.js 15 (App Router), React 19, TanStack Query, `next-intl`
   (messages in `messages/<locale>/*.json`), `recharts`, `mermaid`,
@@ -27,7 +26,11 @@ flowchart TD
   ONB["/onboarding<br/>add repo"] -->|"POST /repos"| API[("Fastify API")]
   PULLS --> PR["/pulls/:number<br/>review detail<br/>(overview · diff · findings)"]
 
-  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills · context · stats · ci)"]
+  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills · context · evals · stats · ci)"]
+  EVAL["/eval<br/>Eval Dashboard"] -->|"GET /eval/dashboard · POST /eval/runs"| API
+  EVAL -->|"agent row"| EVALA["/eval/:agentId<br/>trend · runs · compare"]
+  EVALA -->|"GET /agents/:id/evals · POST /agents/:id/eval-runs<br/>GET /eval-runs/:id · /eval-runs/compare"| API
+  AGENT -->|"evals tab: GET /agents/:id/evals<br/>POST · PUT · DELETE eval cases"| API
   CIRUNS["/ci-runs<br/>CI Runs"] -->|"GET /ci-runs"| API
   AGENT -->|"ci tab: GET /ci-runs?agent_id= · GET /agents/:id/ci-export · /ci-secret<br/>POST /agents/:id/export-ci"| API
   PERF["/agent-performance<br/>all agents"] -->|"GET /agents/performance"| API
@@ -168,6 +171,22 @@ installations, holds **Fail CI on** (saved at once) and the agent's CI runs, and
 visible; **Refresh** on the page asks the server to read GitHub at once) and share
 `src/components/ci-runs`. Wizard hooks: `src/lib/hooks/ci-export.ts`. Strings: `messages/en/ci.json`
 and `ciExport.json`. Setup of the target repository: [`../docs/export-to-ci.md`](../docs/export-to-ci.md).
+
+**Evals** (SPEC-11). The SKILLS LAB menu entry **Eval Dashboard** opens `/eval`
+(`EvalDashboardView`: a row per agent, the newest runs of all agents, **Run all agents**).
+`/eval/:agentId` (`AgentEvalView`) keeps a period as Agent performance does and shows metric cards,
+a regression banner, the trend chart and the runs. The agent's **Evals** tab
+(`/agents/:id?tab=evals`, `EvalsTab`) has the latest numbers, the cases, **Run all evals** and the
+history of all runs. A full run asks for 1, 3 or 5 trials per case (3 at first) and shows the
+estimated cost. Pages with a running run read again every 2 s.
+
+A decided finding, on the PR page or in the Tabs view of a multi-agent run, has **Turn into eval
+case** (**In eval set** once it has one). Both that and **New eval case** open `EvalCaseDialog`
+(`src/components/eval-case`); nothing is saved before Save or **Run case**. Comparing two runs
+offers **Make vN current**, which does not change skills. Shared parts are in
+`src/components/eval-runs`; hooks in `src/lib/hooks/eval-runs.ts` and `eval-cases.ts`; strings in
+`messages/en/eval.json`, `evalRuns.json`, `evalCase.json` and `agents.json`. Server side, with the
+run states and scoring: [`../server/README.md`](../server/README.md#evals-of-reviewer-agents-spec-11).
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated

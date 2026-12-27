@@ -45,5 +45,6 @@ Entry format: `- YYYY-MM-DD — <insight> (<file:line>)`. Written via /engineeri
 - 2026-12-25 — SPEC-01: shared documents panel for the agent and skill Context tabs, `/repos/:repoId/context`, sizes and skips in the trace drawer, `useOrderedIds` shared with the Skills tab (specs/SPEC-01-project-context-folder.md)
 - 2026-12-25 — SPEC-02: `/repos/:repoId/onboarding`, five cards, polling hook that lets every open tab follow a generation (specs/SPEC-02-onboarding-generator.md)
 - 2026-12-25 — SPEC-03 PR Brief on Overview (`BriefCard`, `BriefRisks`, `ReviewFocus`), and Files changed opens at `?tab=diff&file=…&line=…` (specs/SPEC-03-pr-brief.md)
+- 2026-12-27 — SPEC-11 Eval pipeline: `components/eval-case` (form with rows and JSON), `components/eval-runs` (table, launch, details, comparison, trend), `/eval`, `/eval/:agentId`, Evals tab. A button that its own action disables loses the focus to `<body>`: `useReturnFocus` has a fallback element for this (specs/SPEC-11-eval-pipeline.md)
 
 ## Open Questions

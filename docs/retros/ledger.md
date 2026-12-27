@@ -33,3 +33,29 @@ Why cost is not three times higher: the General Reviewer writes thousands of out
 each, and output costs more than input. Time follows the slowest agent (the other two need about 8 s). The spread is
 large: the same single agent took 24 s and 68 s, so three launches show the size of the effect, not an exact ratio.
 On a big PR (PR 44, 85 files) the agents needed 120 s, 80 s and 16 s, and the whole launch 121 s.
+
+## Measurement: does a prompt change show in the eval metrics (SPEC-11 AC-72, AC-73)
+
+2026-12-27, General Reviewer on `deepseek/deepseek-v4-flash` with its 5 skills, the 10 curated cases (dataset v1, scoring
+v1), 5 trials per case = 50 reviews per run. Expectation, written before the first run: (2) lower precision, (3) lower recall by
+at least 20 points, with the best round of (3) below the worst round of (1).
+
+| Run | Prompt | Version | Recall (rounds) | Precision (rounds) | Grounding (rounds) | Passed cases | Cost |
+|---|---|---|---|---|---|---|---|
+| 1 | Baseline | v1 | 65.5% (54.5 to 81.8) | 62.9% (53.3 to 81.8) | 98.4% (91.7 to 100), 1 dropped | 3 of 10 | $0.0216, 2 trials not fully known |
+| 2 | Baseline plus "report style remarks and unused imports" | v2 | 69.1% (54.5 to 81.8) | 51.0% (47.1 to 56.3) | 100% (100 to 100) | 4 of 10 | $0.0319, 1 trial not fully known |
+| 3 | Only formatting remarks | v3 | 36.4% (27.3 to 45.5) | 55.3% (45.5 to 66.7) | 100% (100 to 100) | 2 of 10 | $0.0267, 1 trial not fully known |
+
+Both expectations held. (2): precision 11.9 points lower, recall inside the spread of the baseline. (3): recall 29.1 points
+lower, and its best round (45.5%) is below the worst one of the baseline (54.5%). Then "Make v1 current" saved the baseline
+prompt as v4; its text is the same byte for byte. No label and no case was changed after a run.
+
+What the numbers also show:
+
+- **Wrong lines cost much of the missing recall.** In "Payments server for support" the baseline named all three problems
+  in each of the 5 trials, but often a few lines off (the password on line 6 or 12 instead of 7), so only 8 of 15 count as
+  found. A diff with line numbers in the prompt could help the ordinary reviews too.
+- **Recall of the bad prompt is not 0**, because the skills still ask for real problems, and a remark about formatting on a
+  labelled line counts as found (a known limit of the score).
+- **Model calls hang.** The first baseline run ended as `partial`: one call gave no answer in 5 minutes. Since then a call has a
+  limit of 3 minutes and a second attempt; the next three runs needed it 4 times, and all 150 trials finished.

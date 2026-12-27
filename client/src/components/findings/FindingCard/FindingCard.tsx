@@ -32,6 +32,7 @@ export function FindingCard({
   pending,
   repoFullName,
   headSha,
+  evalCase,
 }: {
   f: FindingRecord;
   focused?: boolean;
@@ -40,6 +41,8 @@ export function FindingCard({
   pending?: boolean;
   repoFullName?: string | null;
   headSha?: string | null;
+  /** Offers to turn the finding into an eval case; `caseId` = the case it already has. */
+  evalCase?: { caseId: string | null; onOpen: () => void };
 }) {
   const t = useTranslations("prReview");
   const [expanded, setExpanded] = React.useState(defaultExpanded ?? false);
@@ -51,6 +54,9 @@ export function FindingCard({
   const accepted = !!f.accepted_at;
   const dismissed = !!f.dismissed_at;
   const muted = accepted || dismissed;
+  // A case stays when the decision is taken back, so it can still be opened.
+  const needsDecision = !muted && !evalCase?.caseId;
+  const evalReasonId = React.useId();
 
   return (
     <div data-finding-id={f.id} style={s.card(!!focused, sevColor, muted)}>
@@ -113,6 +119,25 @@ export function FindingCard({
             >
               {t("finding.dismiss")}
             </Button>
+            {evalCase && (
+              <>
+                <Button
+                  kind="ghost"
+                  size="sm"
+                  icon="FlaskConical"
+                  disabled={needsDecision}
+                  aria-describedby={needsDecision ? evalReasonId : undefined}
+                  onClick={evalCase.onOpen}
+                >
+                  {evalCase.caseId ? t("finding.inEvalSet") : t("finding.turnIntoEvalCase")}
+                </Button>
+                {needsDecision && (
+                  <span id={evalReasonId} style={s.evalReason}>
+                    {t("finding.evalNeedsDecision")}
+                  </span>
+                )}
+              </>
+            )}
           </div>
         </div>
       )}

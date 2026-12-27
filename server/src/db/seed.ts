@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { createDb, type Db } from './client.js';
 import * as t from './schema.js';
-import { eq, and, isNull } from 'drizzle-orm';
+import { asc, eq, and, isNull } from 'drizzle-orm';
 import {
   GENERAL_REVIEWER_PROMPT,
   SECURITY_REVIEWER_PROMPT,
@@ -14,6 +14,8 @@ import {
   SEED_PR_ADDITIONS,
   SEED_PR_DELETIONS,
 } from './seed-demo-pr.js';
+import { EVAL_SEED_CASES } from './seed-eval-cases.js';
+import { EVAL_LIMITS } from '../vendor/shared/eval-rules.js';
 
 /**
  * Demo PR #482 inputs. Shared by the PR insert and the seeded intent's
@@ -37,10 +39,11 @@ const DEFAULT_MODEL = 'deepseek/deepseek-v4-flash';
  * Seeds: default workspace + system user + membership, default settings,
  * demo repo (acme/payments-api), PR #482 with files/commits, a sample review
  * with a few findings, and the three built-in agents (General + Security +
- * Performance), all on the default openrouter/deepseek-v4-flash provider+model.
+ * Performance), all on the default openrouter/deepseek-v4-flash provider+model,
+ * and the curated eval cases of General Reviewer.
  *
- * Later milestones populate the other tables (skills, conventions, memory, eval,
- * …) once their features are built — they start empty here.
+ * Later milestones populate the other tables (skills, conventions, memory, …) once
+ * their features are built — they start empty here.
  */
 
 export const DEFAULT_WORKSPACE_NAME = 'default';
@@ -305,7 +308,49 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
     if (!existing) await db.insert(t.agents).values(a);
   }
 
+  await seedEvalCases(db, workspaceId);
+
   return { workspaceId, userId };
+}
+
+/**
+ * Curated eval cases of General Reviewer (SPEC-11 AC-67): adds the missing ones by their fixed
+ * id and never changes a case that exists. Stops at the limit of cases per agent.
+ */
+async function seedEvalCases(db: Db, workspaceId: string): Promise<void> {
+  const [agent] = await db
+    .select({ id: t.agents.id })
+    .from(t.agents)
+    .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.name, 'General Reviewer')))
+    .orderBy(asc(t.agents.createdAt), asc(t.agents.id))
+    .limit(1);
+  if (!agent) return;
+
+  const existing = await db
+    .select({ id: t.evalCases.id })
+    .from(t.evalCases)
+    .where(eq(t.evalCases.agentId, agent.id));
+  const have = new Set(existing.map((c) => c.id));
+  const missing = EVAL_SEED_CASES.filter((c) => !have.has(c.id)).slice(
+    0,
+    Math.max(0, EVAL_LIMITS.cases - existing.length),
+  );
+  if (missing.length === 0) return;
+  await db
+    .insert(t.evalCases)
+    .values(
+      missing.map((c) => ({
+        id: c.id,
+        workspaceId,
+        agentId: agent.id,
+        name: c.name,
+        inputDiff: c.input_diff,
+        inputMeta: c.input_meta,
+        expectedOutput: c.expected_output,
+        notes: c.notes,
+      })),
+    )
+    .onConflictDoNothing({ target: t.evalCases.id });
 }
 
 // CLI entrypoint

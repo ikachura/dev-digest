@@ -100,6 +100,41 @@
       "showMore": "Show more"
     }
   },
+  "evals": {
+    "runAll": "Run all evals",
+    "newCase": "New eval case",
+    "dashboard": "View full dashboard",
+    "configChanged": "configuration changed since the last run",
+    "busy": "An eval run of this agent is in progress.",
+    "casesPassed": "Cases passed",
+    "casesHeading": "Eval cases · {passed} of {total} passed",
+    "noCases": "No eval cases yet",
+    "noCasesBody": "Accept or dismiss a finding on a pull request and choose “Turn into eval case”, or write a case by hand with “New eval case”.",
+    "noRuns": "No runs yet",
+    "expectedGot": "expected {expected, plural, one {# finding} other {# findings}}, got {got}",
+    "empty": "empty []",
+    "changed": "changed since last run",
+    "state": {
+      "passed": "Passed",
+      "failed": "Failed",
+      "incomplete": "Incomplete",
+      "never_run": "Never run"
+    },
+    "run": "Run",
+    "runCase": "Run {name}",
+    "edit": "Edit",
+    "editCase": "Edit {name}",
+    "delete": "Delete",
+    "deleteCase": "Delete {name}",
+    "runError": "The case could not be run: {message}",
+    "confirm": {
+      "title": "Delete case?",
+      "body": "Delete “{name}”? Runs that used it stay readable.",
+      "delete": "Delete case",
+      "deleting": "Deleting…",
+      "error": "The case could not be deleted: {message}"
+    }
+  },
   "config": {
     "title": "Configuration",
     "enabled": "Enabled",

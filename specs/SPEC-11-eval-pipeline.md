@@ -1,4 +1,4 @@
-# Spec: Eval Pipeline for reviewer agents | Spec ID: SPEC-11 | Status: approved
+# Spec: Eval Pipeline for reviewer agents | Spec ID: SPEC-11 | Status: implemented
 Supersedes: [SPEC-08](SPEC-08-multi-agent-review.md), Non-goals: only "Turn into eval case" and the menu item "Eval Dashboard". "Learn" and "Reply to author" stay out.
 
 ## Problem and why

@@ -1,7 +1,10 @@
-import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
+import { act, render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord, Severity } from "@devdigest/shared";
+import common from "../../../../../../../../messages/en/common.json";
+import evalCase from "../../../../../../../../messages/en/evalCase.json";
 import messages from "../../../../../../../../messages/en/prReview.json";
 
 const mutate = vi.fn();
@@ -11,10 +14,25 @@ vi.mock("../../../../../../../lib/hooks/reviews", () => ({
 
 import { FindingsPanel } from "./FindingsPanel";
 
+/** Answers by path; the panel itself only reads which findings have a case. */
+let answers: Record<string, unknown>;
+let qc: QueryClient;
+const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
+  const body = answers[new URL(url).pathname];
+  return new Response(JSON.stringify(body ?? {}), { status: body ? 200 : 404 });
+});
+
+beforeEach(() => {
+  answers = { "/pulls/pr1/eval-cases": [] };
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  vi.stubGlobal("fetch", fetchMock);
+});
 afterEach(() => {
   cleanup();
+  qc.clear();
   mutate.mockClear();
-  vi.restoreAllMocks();
+  fetchMock.mockClear();
+  vi.unstubAllGlobals();
 });
 
 function finding(id: string, severity: Severity, title: string, confidence = 0.9): FindingRecord {
@@ -46,13 +64,14 @@ const FINDINGS: FindingRecord[] = [
 ];
 const ALL_TITLES = ["Hardcoded secret", "Missing rate limit", "Maybe a race", "Extract magic number"];
 
-function renderWithIntl(ui: React.ReactElement) {
-  return render(
-    <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+const tree = (ui: React.ReactElement) => (
+  <QueryClientProvider client={qc}>
+    <NextIntlClientProvider locale="en" messages={{ common, evalCase, prReview: messages }}>
       {ui}
-    </NextIntlClientProvider>,
-  );
-}
+    </NextIntlClientProvider>
+  </QueryClientProvider>
+);
+const renderWithIntl = (ui: React.ReactElement) => render(tree(ui));
 
 const counters = () => within(screen.getByRole("group", { name: "Filter findings by severity" }));
 const pill = (name: string | RegExp) => counters().getByRole("button", { name });
@@ -151,11 +170,7 @@ describe("FindingsPanel — severity counters (HW1)", () => {
     const afterDismiss = FINDINGS.map((x) =>
       x.id === "f2" ? { ...x, dismissed_at: "2026-11-22T12:00:00Z" } : x,
     );
-    rerender(
-      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-        <FindingsPanel findings={afterDismiss} prId="pr1" />
-      </NextIntlClientProvider>,
-    );
+    rerender(tree(<FindingsPanel findings={afterDismiss} prId="pr1" />));
     expect(pill("2 Warning")).toHaveAttribute("aria-pressed", "true"); // filter survives refetch
     expect(visibleTitles()).toEqual(["Missing rate limit", "Maybe a race"]);
   });
@@ -191,28 +206,89 @@ describe("FindingsPanel — severity counters (HW1)", () => {
     const { rerender } = renderWithIntl(<FindingsPanel findings={noCritical} prId="pr1" />);
     fireEvent.click(pill("1 Warning"));
     fireEvent.click(pill("1 Warning")); // back to all
-    rerender(
-      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-        <FindingsPanel findings={[]} prId="pr1" />
-      </NextIntlClientProvider>,
-    );
+    rerender(tree(<FindingsPanel findings={[]} prId="pr1" />));
     fireEvent.keyDown(window, { key: "j" }); // empty list
-    rerender(
-      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-        <FindingsPanel findings={noCritical} prId="pr1" />
-      </NextIntlClientProvider>,
-    );
+    rerender(tree(<FindingsPanel findings={noCritical} prId="pr1" />));
     fireEvent.keyDown(window, { key: "d" });
     expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ findingId: "w", action: "dismiss" }));
   });
 
   it("clicking counters triggers no finding action and no fetch", () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
     renderWithIntl(<FindingsPanel findings={FINDINGS} prId="pr1" />);
+    fetchMock.mockClear();
     fireEvent.click(pill("1 Critical"));
     fireEvent.click(pill("2 Warning"));
     fireEvent.click(pill("2 Warning"));
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(mutate).not.toHaveBeenCalled();
+  });
+});
+
+describe("FindingsPanel — eval cases (SPEC-11)", () => {
+  const ACCEPTED = { ...finding("f1", "CRITICAL", "Hardcoded secret"), accepted_at: "2026-12-26T10:00:00Z" };
+  const DRAFT = {
+    finding_id: "f1",
+    case_id: null,
+    agent_id: "a1",
+    decision: "accepted",
+    diff_missing: false,
+    name: "Hardcoded secret",
+    input_diff: "--- a/src/config.ts\n+++ b/src/config.ts\n@@ -11 +11 @@\n+key",
+    input_meta: { title: null, description: null },
+    expected_output: [{ type: "must_find", file: "src/config.ts", start_line: 11, end_line: 11 }],
+  };
+
+  it("AC-1, AC-8: opens a filled form, or the case that the finding has", async () => {
+    answers["/findings/f1/eval-draft"] = DRAFT;
+    answers["/pulls/pr1/eval-cases"] = [{ finding_id: "f2", case_id: "c2" }];
+    answers["/eval-cases/c2"] = {
+      case: { ...DRAFT, id: "c2", name: "Saved case", notes: null },
+      last_result: null,
+    };
+    renderWithIntl(<FindingsPanel findings={[ACCEPTED, FINDINGS[1]!]} prId="pr1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Turn into eval case" }));
+    expect(await screen.findByLabelText("Name")).toHaveValue("Hardcoded secret");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Missing rate limit" }));
+    fireEvent.click(await screen.findByRole("button", { name: "In eval set" }));
+    expect(await screen.findByLabelText("Name")).toHaveValue("Saved case");
+  });
+
+  it("while the form is open the keys decide nothing; focus returns to the opener", async () => {
+    answers["/findings/f1/eval-draft"] = DRAFT;
+    renderWithIntl(<FindingsPanel findings={[ACCEPTED]} prId="pr1" />);
+    const opener = screen.getByRole("button", { name: "Turn into eval case" });
+    opener.focus();
+    fireEvent.click(opener);
+    await screen.findByLabelText("Name");
+    expect(screen.getByRole("dialog")).toHaveFocus();
+    for (const target of [screen.getByRole("button", { name: "Save" }), screen.getByLabelText("Type")]) {
+      target.focus();
+      for (const key of ["a", "d", "j", "k"]) fireEvent.keyDown(target, { key });
+    }
+    expect(mutate).not.toHaveBeenCalled();
+
+    // Discarding from the question on top brings the focus back too.
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "x" } });
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(opener).toHaveFocus());
+    fireEvent.keyDown(opener, { key: "d" });
+    expect(mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it("after Save the button says that the finding is in the eval set", async () => {
+    answers["/findings/f1/eval-draft"] = DRAFT;
+    answers["/agents/a1/eval-cases"] = { id: "c1" };
+    renderWithIntl(<FindingsPanel findings={[ACCEPTED]} prId="pr1" />);
+    await act(async () => {}); // the first answer: no cases
+    fireEvent.click(screen.getByRole("button", { name: "Turn into eval case" }));
+    await screen.findByLabelText("Name");
+    answers["/pulls/pr1/eval-cases"] = [{ finding_id: "f1", case_id: "c1" }];
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("button", { name: "In eval set" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

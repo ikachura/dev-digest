@@ -58,7 +58,8 @@ the address), and the target cases in `DiffTab.test.tsx` and `FileCard.test.tsx`
 `components/run-trace/`. Multi-agent review: `components/agent-picker/agent-picker.test.tsx`,
 `RunReviewDropdown.test.tsx`, `lib/hooks/multi-agent.test.tsx` and the tests under
 `repos/[repoId]/multi-agent/`. Export to CI: `ExportWizard.test.tsx`, `CiTab.test.tsx`,
-`CiRunsView.test.tsx` and `lib/hooks/ci-runs.test.tsx`.
+`CiRunsView.test.tsx` and `lib/hooks/ci-runs.test.tsx`. Product evals: the tests under `app/eval/`,
+`components/eval-case/`, `components/eval-runs/` and the agent editor's `EvalsTab/`.
 
 **server-unit** — the DB-free majority: adapters, prompt assembly, grounding,
 repo-intel ranking & indexing, pricing, route smoke, the intent layer (link
@@ -75,7 +76,7 @@ token budget (`brief-rules.test.ts`), index runs and jobs
 (`agent-performance-domain.test.ts`), the grouping of multi-agent findings and the parallel run
 (`multi-agent-domain.test.ts`, `run-executor-parallel.test.ts`), Export to CI (`ci-files.test.ts`,
 `ci-domain.test.ts`, `github-ci.test.ts`, `runner-bundle.test.ts`) and the SSRF-fenced
-fetcher (`safe-fetch.test.ts`). The `typecheck` job also
+fetcher (`safe-fetch.test.ts`), and the product's eval pipeline (`eval-*.test.ts`, see below). The `typecheck` job also
 runs on Windows, which doubles as the `@ast-grep/napi` prebuilt gate (install
 fails there if the win32 prebuilt is missing).
 
@@ -95,7 +96,8 @@ workspace 404, one call for parallel requests, failure reasons, missing data, th
 performance (`agent-performance.it.test.ts`: both routes give the same numbers, workspace scoping, 422
 cases, reading changes nothing), multi-agent review (`multi-agent.it.test.ts`,
 `multi-agent-launch.it.test.ts`) and Export to CI (`ci-export.it.test.ts`, `ci-runs.it.test.ts`,
-GitHub mocked). They self-skip when Docker is unavailable. `intent.it.test.ts`
+GitHub mocked). The product evals add `eval-cases.it.test.ts`, `eval-lifecycle.it.test.ts`,
+`eval-routes.it.test.ts`, `eval-views.it.test.ts` and `eval-seed.it.test.ts`. They self-skip when Docker is unavailable. `intent.it.test.ts`
 and `reviews.it.test.ts` pass an empty `MockSecretsProvider` and a
 `MockGitHubClient`, because review-run pre-work derives the intent and would
 otherwise reach the real `~/.devdigest/secrets.json`, GitHub and OpenRouter.
@@ -124,6 +126,27 @@ subscription or an OpenRouter key and never run in `pnpm test`. See `evals/READM
 main journeys (boot → PR list → PR detail; agents) against a real seeded stack.
 No `chat`, no model key.
 
+## Two kinds of evals
+
+| | Product evals (SPEC-11) | Harness evals (SPEC-10) |
+|---|---|---|
+| What is measured | the reviewer agents a DevDigest user configures | this repository's own skills, subagents and instructions |
+| Where | `server/src/modules/{evals,eval-views}`, `/eval` in the app | [`evals/`](evals/README.md), `evals.yml` |
+| Judge | code only | code checks and a model judge |
+
+## Eval pipeline check (`verify:l06`)
+
+`cd server && pnpm verify:l06` runs `test/eval-*.test.ts` (without the `*.it.test.ts` files) through
+`vitest.l06.config.ts`. It needs no Docker, no network and no model: `test/helpers/no-network.ts` fails a
+test that tries to connect. It covers scoring, the run snapshot and executor (limits, cancel, run
+states), the dataset version, the case rules, the views (delta, banner, comparison), the curated set
+and its lack of real secrets, equality of `contracts/eval-ci.ts` and `contracts/knowledge.ts` in both
+`vendor/shared` copies, and that [the spec](specs/SPEC-11-eval-pipeline.md) exists.
+
+Whether a prompt change shows in the metrics is a paid, manual measurement, not a test: see
+"Measurement" for SPEC-11 in [`docs/retros/ledger.md`](docs/retros/ledger.md), with screenshots of the
+[comparison](docs/hw6/eval-comparison.png) and the [agent page](docs/hw6/eval-agent-page.png).
+
 ## Running locally
 
 ```sh
@@ -138,6 +161,7 @@ cd evals         && pnpm test           # + pnpm typecheck, pnpm eval:quality
 cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'   # unit, no Docker
 cd server && pnpm exec vitest run .it.test                      # integration, needs Docker
 cd server && pnpm test                                          # both
+cd server && pnpm verify:l06                                    # eval pipeline only
 
 # browser e2e (needs the full stack + agent-browser CLI)
 ./scripts/dev.sh

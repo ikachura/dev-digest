@@ -112,5 +112,10 @@ It does not see a push inside a script or an alias, or one from your own termina
 `git push --dry-run origin HEAD`. The hook ran the tests of the changed packages and denied the call with "evals: tests
 fail" and the last lines of the output; nothing was pushed. After the test was removed, the same command went through.
 
-**Real case: open.** It gets an entry here when the gate stops a push that nobody planned: what the agent tried and what
-stopped it.
+**Real stops, 2026-12-27.** While four subagents built SPEC-11 side by side, the gate stopped commands of two of them. One wrote
+a test file with a Bash heredoc whose text had both words, `git` and `push`; the gate ran the tests, found 15 red client tests (another
+agent was in the middle of its work) and denied the command. No push was attempted, so this was a false alarm of its simple
+filter: it reads the text of the command, also inside a heredoc. The agent wrote the file with the Write tool instead. The same day
+every push of the main session waited for the tests and passed.
+
+**A stop of a push that nobody planned: none yet.** It gets an entry here: what the agent tried and what stopped it.

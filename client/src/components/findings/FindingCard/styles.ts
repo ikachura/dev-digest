@@ -94,6 +94,7 @@ export const s = {
     marginTop: 14,
     flexWrap: "wrap",
   } satisfies CSSProperties,
+  evalReason: { alignSelf: "center", fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
   composer: {
     marginTop: 12,
     display: "flex",
