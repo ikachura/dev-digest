@@ -112,8 +112,6 @@
   "details": {
     "title": "Eval run of {agent}",
     "configuration": "Configuration at the launch",
-    "provider": "Provider",
-    "strategy": "Strategy",
     "systemPrompt": "System prompt",
     "skill": "Skill: {name}",
     "noSkills": "No skills",

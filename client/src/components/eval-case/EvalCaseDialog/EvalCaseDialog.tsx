@@ -9,6 +9,7 @@ import { useTranslations } from "next-intl";
 import { Button, Drawer, ErrorState, Skeleton, Textarea, TextInput } from "@devdigest/ui";
 import { EVAL_LIMITS } from "@devdigest/shared/eval-rules";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { BusyButton } from "@/components/eval-runs/BusyButton";
 import { isNotFound, useStartedEvalRun } from "@/lib/hooks/eval-runs";
 import { AgentField } from "./_components/AgentField";
 import { CaseInputTabs } from "./_components/CaseInputTabs";
@@ -78,22 +79,24 @@ function CaseDrawer({ source, onOpenCase, onClose }: EvalCaseDialogProps & { onO
       <Button kind="ghost" disabled={!!form.busy} onClick={requestClose}>
         {t("cancel")}
       </Button>
-      <Button
+      <BusyButton
         icon="Play"
-        disabled={!form.canSubmit || isRunning}
-        loading={form.busy === "run"}
+        disabled={!form.canSubmit}
+        busy={!!form.busy || isRunning}
+        spinning={form.busy === "run"}
         onClick={() => void form.submit("run")}
       >
         {isRunning ? t("running") : t("runCase")}
-      </Button>
-      <Button
+      </BusyButton>
+      <BusyButton
         kind="primary"
         disabled={!form.canSubmit}
-        loading={form.busy === "save"}
+        busy={!!form.busy}
+        spinning={form.busy === "save"}
         onClick={() => void form.submit("save")}
       >
         {t("save")}
-      </Button>
+      </BusyButton>
     </div>
   );
 

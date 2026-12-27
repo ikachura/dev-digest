@@ -5,8 +5,9 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { Button, ProgressBar } from "@devdigest/ui";
+import { ProgressBar } from "@devdigest/ui";
 import type { EvalRunRecord } from "@devdigest/shared";
+import { BusyButton } from "../BusyButton";
 import { shared } from "../styles";
 import { FOCUS_FALLBACK } from "../useReturnFocus";
 import { s } from "./styles";
@@ -48,17 +49,17 @@ export function RunProgress({ run, onCancel, cancelling = false }: RunProgressPr
           <div aria-hidden style={s.bar}>
             <ProgressBar value={run.trials_total > 0 ? (ended / run.trials_total) * 100 : 0} />
           </div>
-          <Button
+          <BusyButton
             size="sm"
             icon="X"
-            disabled={cancelling}
+            busy={cancelling}
             aria-label={cancelling ? undefined : t("progress.cancelRun", { agent: run.agent_name })}
             onFocus={() => (cancelHadFocus.current = true)}
             onBlur={() => (cancelHadFocus.current = false)}
             onClick={() => onCancel(run.id)}
           >
             {t(cancelling ? "progress.cancelling" : "progress.cancel")}
-          </Button>
+          </BusyButton>
         </div>
       )}
     </div>

@@ -6,9 +6,14 @@ import { useFollowedRun } from "./useFollowedRun";
 
 /** The answer of GET /eval-runs/:id, by run id. */
 const details = vi.hoisted(() => new Map<string, unknown>());
+/** Runs that a later read did not find any more; their last data stays in the cache. */
+const gone = vi.hoisted(() => new Set<string>());
 vi.mock("@/lib/hooks/eval-runs", () => ({
-  isNotFound: () => false,
-  useStartedEvalRun: (id: string | null) => ({ data: id ? details.get(id) : undefined, error: null }),
+  isNotFound: (err: unknown) => err === "404",
+  useStartedEvalRun: (id: string | null) => ({
+    data: id ? details.get(id) : undefined,
+    error: id && gone.has(id) ? "404" : null,
+  }),
 }));
 
 const at = (hour: number) => `2026-01-15T${String(hour).padStart(2, "0")}:00:00.000Z`;
@@ -17,7 +22,10 @@ const follow = (first: EvalAgentView) =>
   renderHook((props: { view: EvalAgentView }) => useFollowedRun(props.view), { initialProps: { view: first } });
 
 describe("useFollowedRun", () => {
-  beforeEach(() => details.clear());
+  beforeEach(() => {
+    details.clear();
+    gone.clear();
+  });
 
   it("gives way to a full run that began after the ended case run", () => {
     const caseRun = run({ id: "c1", kind: "case", status: "failed", ran_at: at(10) });
@@ -30,6 +38,18 @@ describe("useFollowedRun", () => {
     rerender({ view: view(null, [run({ id: "r2", status: "failed", ran_at: at(11) }), run({ id: "r1", ran_at: at(9) })]) });
     // a full run that nobody saw running replaces the outcome of the case run
     expect([result.current.run?.id, result.current.endedCaseRun]).toEqual(["r2", null]);
+  });
+
+  it("a deleted case run is not shown as running, although its last data says so", () => {
+    details.set("c1", { run: run({ id: "c1", kind: "case", status: "running", ran_at: at(10) }), cases: [] });
+    const now = view(null, [run({ id: "r1", ran_at: at(9) })]);
+    const { result, rerender } = follow(now);
+    act(() => result.current.followCaseRun("c1"));
+    expect(result.current.run?.status).toBe("running");
+
+    gone.add("c1");
+    rerender({ view: now });
+    expect([result.current.run, result.current.endedCaseRun]).toEqual([null, null]);
   });
 
   it("does not let an older run stand for one that ended outside the period", () => {

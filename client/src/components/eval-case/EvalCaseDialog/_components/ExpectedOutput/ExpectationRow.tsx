@@ -12,14 +12,19 @@ interface ExpectationRowProps {
   number: number;
   row: ExpectationDraft;
   problems: string[];
+  /** Id of the JSON problems: they name an empty line field. */
+  jsonProblemsId: string;
   onChange: (row: ExpectationDraft) => void;
   onRemove: () => void;
 }
 
-export function ExpectationRow({ number, row, problems, onChange, onRemove }: ExpectationRowProps) {
+export function ExpectationRow({ number, row, problems, jsonProblemsId, onChange, onRemove }: ExpectationRowProps) {
   const t = useTranslations("evalCase.expected");
   const problemId = React.useId();
   const set = (patch: Partial<ExpectationDraft>) => onChange({ ...row, ...patch });
+  // The problems of a row are all about its lines.
+  const lineProblem = (line: number | null) =>
+    line === null ? jsonProblemsId : problems.length > 0 ? problemId : undefined;
 
   return (
     <div
@@ -45,12 +50,20 @@ export function ExpectationRow({ number, row, problems, onChange, onRemove }: Ex
         </div>
         <div style={s.cell(88, false)}>
           <Field label={t("firstLine")}>
-            <LineInput value={row.start_line} onChange={(start_line) => set({ start_line })} />
+            <LineInput
+              value={row.start_line}
+              problemId={lineProblem(row.start_line)}
+              onChange={(start_line) => set({ start_line })}
+            />
           </Field>
         </div>
         <div style={s.cell(88, false)}>
           <Field label={t("lastLine")}>
-            <LineInput value={row.end_line} onChange={(end_line) => set({ end_line })} />
+            <LineInput
+              value={row.end_line}
+              problemId={lineProblem(row.end_line)}
+              onChange={(end_line) => set({ end_line })}
+            />
           </Field>
         </div>
         <IconBtn icon="Trash" label={t("remove", { number })} onClick={onRemove} />
@@ -91,11 +104,20 @@ export function ExpectationRow({ number, row, problems, onChange, onRemove }: Ex
   );
 }
 
-function LineInput({ value, onChange }: { value: number | null; onChange: (line: number | null) => void }) {
+interface LineInputProps {
+  value: number | null;
+  /** Id of the text that says what is wrong with the line. */
+  problemId: string | undefined;
+  onChange: (line: number | null) => void;
+}
+
+function LineInput({ value, problemId, onChange }: LineInputProps) {
   return (
     <input
       className="mono"
       inputMode="numeric"
+      aria-invalid={problemId ? true : undefined}
+      aria-describedby={problemId}
       style={s.lineInput}
       value={value ?? ""}
       onChange={(e) => onChange(parseLine(e.target.value))}

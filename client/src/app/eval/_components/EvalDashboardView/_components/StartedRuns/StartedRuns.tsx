@@ -4,7 +4,8 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import type { EvalRunsStarted } from "@devdigest/shared";
 
-const ROOT: React.CSSProperties = {
+const BOX: React.CSSProperties = {
+  marginBottom: 22,
   padding: "10px 14px",
   fontSize: 13,
   borderRadius: 8,
@@ -13,13 +14,18 @@ const ROOT: React.CSSProperties = {
   overflowWrap: "anywhere",
 };
 
-/** What "Run all agents" did: the started agents, and each skipped one with the reason. */
-export function StartedRuns({ result }: { result: EvalRunsStarted }) {
+/** What "Run all agents" did: the started agents, and each skipped one with the reason.
+    Keep it mounted without a result: a live region is announced when its text changes. */
+export function StartedRuns({ result }: { result: EvalRunsStarted | undefined }) {
+  return <div role="status">{result && <Result result={result} />}</div>;
+}
+
+function Result({ result }: { result: EvalRunsStarted }) {
   const t = useTranslations("eval.dashboard");
   const refusal = useTranslations("evalRuns.refusal");
   const { started, skipped } = result;
   return (
-    <div role="status" style={ROOT}>
+    <div style={BOX}>
       <p>
         {started.length > 0
           ? t("started", { names: started.map(({ agent }) => agent.name).join(", ") })

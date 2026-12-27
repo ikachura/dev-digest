@@ -86,7 +86,6 @@ export const s = {
   itemText: { color: "var(--text-secondary)" } satisfies CSSProperties,
   footer: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 } satisfies CSSProperties,
   footerMessage: { flex: "1 1 240px", minWidth: 0, fontSize: 13, lineHeight: 1.45, color: "var(--crit)", overflowWrap: "anywhere" } satisfies CSSProperties,
-  footerHint: { color: "var(--text-muted)" } satisfies CSSProperties,
   loading: { display: "flex", flexDirection: "column", gap: 16 } satisfies CSSProperties,
   srOnly: {
     position: "absolute",

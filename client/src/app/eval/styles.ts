@@ -26,5 +26,4 @@ export const page = {
   content: { display: "flex", flexDirection: "column", gap: 22 } satisfies CSSProperties,
   /** A progress box; it has no space while nothing runs. */
   progress: { marginBottom: 14 } satisfies CSSProperties,
-  more: { marginTop: 12 } satisfies CSSProperties,
 } as const;

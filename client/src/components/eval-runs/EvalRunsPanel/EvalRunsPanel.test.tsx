@@ -24,6 +24,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -46,9 +47,24 @@ describe("history", () => {
     expect(count()).toBe(20);
     fireEvent.click(screen.getByRole("button", { name: "Show more" }));
     expect(count()).toBe(40);
-    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    const last = screen.getByRole("button", { name: "Show more" });
+    last.focus();
+    fireEvent.click(last);
     expect(count()).toBe(41);
     expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+    // The button is gone: the focus goes to the first new run.
+    expect(within(screen.getAllByRole("row")[41]!).getByRole("checkbox")).toHaveFocus();
+  });
+
+  it("does not take the focus from another element when the last page comes", () => {
+    const many = (n: number) => view({ runs: Array.from({ length: n }, (_, i) => run({ id: `r${i}` })) });
+    const { rerender } = render(<EvalRunsPanel view={many(21)} onAddExpectation={vi.fn()} />, { wrapper: TestApp });
+    screen.getByRole("button", { name: "Show more" }).focus();
+    const other = screen.getAllByRole("checkbox")[0]!;
+    other.focus();
+    rerender(<EvalRunsPanel view={many(20)} onAddExpectation={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+    expect(other).toHaveFocus();
   });
 });
 
@@ -267,6 +283,18 @@ describe("comparison", () => {
     expect(rows().map((row) => row[0])).toEqual(["worse"]);
   });
 
+  it("announces that no case has changed in a region that was there before", async () => {
+    const passed = { state: "passed" as const, passed_trials: 3 };
+    const drawer = await open(
+      comparison({ cases: [{ name: "same", left: passed, right: passed, changed: false, in_both: true }] }),
+    );
+    const region = within(drawer).getByRole("status");
+    expect(region).toBeEmptyDOMElement();
+    fireEvent.click(within(drawer).getByRole("checkbox", { name: "Changed cases only" }));
+    expect(region).toBeInTheDocument();
+    expect(region).not.toBeEmptyDOMElement();
+  });
+
   it("'Make vN current' only for a run that differs, and nothing is sent before the confirmation", async () => {
     const skills = [{ id: "s1", name: "async rules", text: "x" }];
     const drawer = await open(
@@ -303,7 +331,6 @@ describe("comparison", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Make v/ })).not.toBeInTheDocument());
     // Said also when the button and its dialog are gone after that read.
     expect(success.mock.calls).toEqual([["Saved as version v8 of the agent."]]);
-    success.mockRestore();
   });
 
   it("says that the version was saved although the reads after it hang", async () => {
@@ -319,7 +346,6 @@ describe("comparison", () => {
     fireEvent.click(screen.getByRole("button", { name: "Make v6 current" }));
     await waitFor(() => expect(success).toHaveBeenCalledWith("Saved as version v8 of the agent."));
     expect(screen.queryByRole("dialog", { name: "Make v6 current?" })).not.toBeInTheDocument();
-    success.mockRestore();
   });
 
   it("the note about skills is shown only for the side whose skills differ", async () => {

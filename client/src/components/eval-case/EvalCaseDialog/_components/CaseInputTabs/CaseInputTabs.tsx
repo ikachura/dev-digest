@@ -20,6 +20,10 @@ interface CaseInputTabsProps {
 export function CaseInputTabs({ values, diffMissing, problems, onChange }: CaseInputTabsProps) {
   const t = useTranslations("evalCase.input");
   const [tab, setTab] = React.useState<"diff" | "meta">("diff");
+  const missingId = React.useId();
+  const problemsId = React.useId();
+  const hasProblems = problems.length > 0;
+  const describedBy = [diffMissing && missingId, hasProblems && problemsId].filter(Boolean).join(" ");
 
   return (
     <section aria-label={t("label")}>
@@ -37,11 +41,17 @@ export function CaseInputTabs({ values, diffMissing, problems, onChange }: CaseI
       </div>
       {tab === "diff" ? (
         <>
-          {diffMissing && <p style={s.problem}>{t("diffMissing")}</p>}
+          {diffMissing && (
+            <p id={missingId} style={s.problem}>
+              {t("diffMissing")}
+            </p>
+          )}
           <Textarea
             mono
             rows={12}
             aria-label={t("diff")}
+            aria-invalid={hasProblems || undefined}
+            aria-describedby={describedBy || undefined}
             placeholder={t("diffPlaceholder")}
             value={values.diff}
             onChange={(diff) => onChange({ diff })}
@@ -57,11 +67,13 @@ export function CaseInputTabs({ values, diffMissing, problems, onChange }: CaseI
           </Field>
         </div>
       )}
-      {problems.map((text) => (
-        <p key={text} style={s.problem}>
-          {text}
-        </p>
-      ))}
+      <div id={problemsId}>
+        {problems.map((text) => (
+          <p key={text} style={s.problem}>
+            {text}
+          </p>
+        ))}
+      </div>
     </section>
   );
 }

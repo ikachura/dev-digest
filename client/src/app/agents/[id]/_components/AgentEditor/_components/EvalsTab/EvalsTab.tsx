@@ -47,6 +47,8 @@ function EvalsContent({ agentId, view }: { agentId: string; view: EvalAgentView 
   const start = useStartEvalRun();
   const cancel = useCancelEvalRun();
   const runCase = useRunEvalCase();
+  // `isPending` follows a moment after the click, too late for a double click.
+  const [startingCase, setStartingCase] = React.useState(false);
 
   const { run, endedCaseRun, followCaseRun } = useFollowedRun(view);
 
@@ -121,9 +123,15 @@ function EvalsContent({ agentId, view }: { agentId: string; view: EvalAgentView 
         ) : (
           <CaseList
             cases={cases}
-            runDisabled={busy || runCase.isPending}
+            runBusy={busy || startingCase}
             runDescribedBy={busy ? busyId : undefined}
-            onRun={(caseId) => runCase.mutate(caseId, { onSuccess: ({ run_id }) => followCaseRun(run_id) })}
+            onRun={(caseId) => {
+              setStartingCase(true);
+              runCase.mutate(caseId, {
+                onSuccess: ({ run_id }) => followCaseRun(run_id),
+                onSettled: () => setStartingCase(false),
+              });
+            }}
             onEdit={(caseId) => setForm({ kind: "case", caseId })}
             onDelete={setDeleting}
           />

@@ -8,13 +8,13 @@ import { useTranslations } from "next-intl";
 import { Button, SectionLabel } from "@devdigest/ui";
 import type { EvalAgentView } from "@devdigest/shared";
 import { EvalRunTable, canCompare } from "../EvalRunTable";
+import { PagedRuns } from "../PagedRuns";
 import { RunComparison } from "../RunComparison";
 import { RunDetails, type AddExpectation } from "../RunDetails";
 import { shared } from "../styles";
 
 const PAGE_SIZE = 20;
 const ACTIONS: React.CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 };
-const MORE: React.CSSProperties = { marginTop: 12 };
 
 interface EvalRunsPanelProps {
   view: EvalAgentView;
@@ -64,16 +64,18 @@ export function EvalRunsPanel({ view, onAddExpectation }: EvalRunsPanelProps) {
       >
         {t("table.title")}
       </SectionLabel>
-      <EvalRunTable
-        runs={runs.slice(0, shown)}
-        selection={{ ids: checked, onToggle: toggle }}
-        onOpen={(runId) => setOpen({ kind: "details", runId })}
-      />
-      {shown < runs.length && (
-        <Button kind="secondary" size="sm" style={MORE} onClick={() => setShown((n) => n + PAGE_SIZE)}>
-          {t("panel.showMore")}
-        </Button>
-      )}
+      <PagedRuns
+        count={Math.min(shown, runs.length)}
+        hasMore={shown < runs.length}
+        label={t("panel.showMore")}
+        onMore={() => setShown((n) => n + PAGE_SIZE)}
+      >
+        <EvalRunTable
+          runs={runs.slice(0, shown)}
+          selection={{ ids: checked, onToggle: toggle }}
+          onOpen={(runId) => setOpen({ kind: "details", runId })}
+        />
+      </PagedRuns>
       {openRun && (
         <RunDetails
           runId={openRun.id}

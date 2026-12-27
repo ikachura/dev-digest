@@ -118,6 +118,20 @@ describe("a run in progress", () => {
     );
   }
 
+  it("Cancel keeps the focus while the request is on its way, and sends once", () => {
+    const onCancel = vi.fn();
+    const { rerender } = render(<RunProgress run={running(1)} onCancel={onCancel} />, { wrapper: TestApp });
+    const cancel = screen.getByRole("button", { name: /^Cancel/ });
+    cancel.focus();
+    fireEvent.click(cancel);
+    rerender(<RunProgress run={running(1)} onCancel={onCancel} cancelling />);
+    fireEvent.click(cancel);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(cancel).toHaveFocus();
+    expect(cancel).toBeEnabled();
+    expect(cancel).toHaveAttribute("aria-disabled", "true");
+  });
+
   it("is read every 2 seconds until it ends, and only its status is announced", async () => {
     vi.useFakeTimers();
     let current = running(11);

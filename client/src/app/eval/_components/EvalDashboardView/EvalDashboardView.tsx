@@ -8,7 +8,7 @@ import { Button, EmptyState, SectionLabel } from "@devdigest/ui";
 import type { EvalDashboard } from "@devdigest/shared";
 import { MetricsView } from "@/components/agent-metrics";
 import { AppShell } from "@/components/app-shell";
-import { EvalNotes, EvalRunTable, LaunchDialog, RunDetails, RunProgress } from "@/components/eval-runs";
+import { EvalNotes, EvalRunTable, LaunchDialog, PagedRuns, RunDetails, RunProgress } from "@/components/eval-runs";
 import { useCancelEvalRun, useEvalDashboard, useStartAllEvalRuns } from "@/lib/hooks/eval-runs";
 import { page } from "../../styles";
 import { useExpectationForm } from "../useExpectationForm";
@@ -54,20 +54,23 @@ export function EvalDashboardView() {
           />
         </div>
       ))}
+      <StartedRuns result={startAll.data} />
       <div style={page.content}>
-        {startAll.data && <StartedRuns result={startAll.data} />}
         {agents.length === 0 ? <EmptyState icon="Cpu" title={t("dashboard.noAgents")} /> : <AgentRows agents={agents} />}
         <section>
           <SectionLabel icon="History">{t("dashboard.recentRuns")}</SectionLabel>
           {runs.length === 0 ? (
             <EmptyState icon="History" title={t("dashboard.noRuns")} body={t("dashboard.noRunsBody")} />
           ) : (
-            <EvalRunTable runs={runs} withAgent onOpen={setOpenId} />
-          )}
-          {has_more && (
-            <Button kind="secondary" size="sm" style={page.more} disabled={query.isPlaceholderData} onClick={() => showMore(runs.length)}>
-              {t("dashboard.showMore")}
-            </Button>
+            <PagedRuns
+              count={runs.length}
+              hasMore={has_more}
+              busy={query.isPlaceholderData}
+              label={t("dashboard.showMore")}
+              onMore={() => showMore(runs.length)}
+            >
+              <EvalRunTable runs={runs} withAgent onOpen={setOpenId} />
+            </PagedRuns>
           )}
         </section>
         <EvalNotes />

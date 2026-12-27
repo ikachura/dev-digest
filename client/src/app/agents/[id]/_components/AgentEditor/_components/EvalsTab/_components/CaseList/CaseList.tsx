@@ -4,6 +4,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Badge, Button, CategoryTag, SeverityBadge, type IconName } from "@devdigest/ui";
 import type { EvalCaseSummary } from "@devdigest/shared";
+import { BusyButton } from "@/components/eval-runs";
 import type { CaseToDelete } from "../DeleteCaseDialog";
 import { s } from "./styles";
 
@@ -20,7 +21,8 @@ const formatGot = (got: EvalCaseSummary["got"]) =>
 
 interface CaseListProps {
   cases: EvalCaseSummary[];
-  runDisabled: boolean;
+  /** A run is being started or is in progress. */
+  runBusy: boolean;
   /** Id of the text that says why a run is not possible. */
   runDescribedBy?: string;
   onRun: (caseId: string) => void;
@@ -40,7 +42,7 @@ export function CaseList({ cases, ...actions }: CaseListProps) {
 
 function CaseRow({
   evalCase,
-  runDisabled,
+  runBusy,
   runDescribedBy,
   onRun,
   onEdit,
@@ -74,16 +76,16 @@ function CaseRow({
         {evalCase.changed && <span style={s.changed}>{t("changed")}</span>}
       </div>
       <div style={s.buttons}>
-        <Button
+        <BusyButton
           size="sm"
           icon="Play"
-          disabled={runDisabled}
+          busy={runBusy}
           aria-describedby={runDescribedBy}
           aria-label={t("runCase", { name })}
           onClick={() => onRun(id)}
         >
           {t("run")}
-        </Button>
+        </BusyButton>
         <Button size="sm" icon="Edit" aria-label={t("editCase", { name })} onClick={() => onEdit(id)}>
           {t("edit")}
         </Button>

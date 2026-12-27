@@ -6,7 +6,10 @@ import { TestApp, day, point } from "../test-fixtures";
 import { TrendChart } from ".";
 import { yOf } from "./geometry";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 /** Number of runs in each connected part of a metric's line. */
 const parts = (container: HTMLElement, metric: string) =>
@@ -85,7 +88,6 @@ describe("TrendChart", () => {
     const { rerender } = render(<TrendChart points={[]} />, { wrapper: TestApp });
     rerender(<TrendChart points={[point()]} />);
     expect(screen.getByRole("group", { name: "Metric trend" })).toHaveAttribute("width", "431");
-    vi.unstubAllGlobals();
   });
 
   it("one run has points without a line; no run has no chart", () => {

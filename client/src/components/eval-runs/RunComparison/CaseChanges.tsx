@@ -20,11 +20,9 @@ export function CaseChanges({ comparison: { cases, left, right } }: { comparison
         <h3 style={s.casesTitle}>{t("compare.cases")}</h3>
         <Checkbox checked={changedOnly} onChange={setChangedOnly} label={t("compare.changedOnly")} />
       </div>
-      {shown.length === 0 ? (
-        <p role="status" style={s.text}>
-          {t("compare.noChangedCases")}
-        </p>
-      ) : (
+      {/* Always mounted: a live region is announced when its text changes. */}
+      <div role="status">{shown.length === 0 && <p style={s.text}>{t("compare.noChangedCases")}</p>}</div>
+      {shown.length > 0 && (
         <div style={shared.frame}>
           <table aria-label={t("compare.cases")} style={shared.table}>
             <thead>

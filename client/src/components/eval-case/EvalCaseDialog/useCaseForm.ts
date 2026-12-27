@@ -39,7 +39,7 @@ export function useCaseForm(start: CaseStart | null, onSaved: () => void) {
   const submit = async (action: "save" | "run") => {
     setAttempted(true);
     const { agentId } = values;
-    if (!input || !agentId || ownProblems.length > 0) return;
+    if (busy || !input || !agentId || ownProblems.length > 0) return;
     setFailure(null);
     setBusy(action);
     try {
@@ -80,7 +80,7 @@ export function useCaseForm(start: CaseStart | null, onSaved: () => void) {
     busy,
     runId,
     dirty: !!start && !sameValues(values, baseline),
-    canSubmit: !!start && parsed.ok && !!values.agentId && !busy,
+    canSubmit: !!start && parsed.ok && !!values.agentId,
     change,
     submit,
   };

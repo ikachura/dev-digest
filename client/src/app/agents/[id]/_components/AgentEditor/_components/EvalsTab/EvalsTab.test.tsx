@@ -210,6 +210,21 @@ describe("EvalsTab", () => {
     expect(screen.queryByText("Latest eval run of General Reviewer: Done")).not.toBeInTheDocument();
   });
 
+  it("'Run' of a case keeps the focus, and a double click starts one run", async () => {
+    api.caseRun = run({ id: "r9", kind: "case", status: "running", score: null });
+    renderTab();
+    const runCase = await screen.findByRole("button", { name: "Run lost promise" });
+    press(runCase);
+    fireEvent.click(runCase);
+    expect(runCase).toHaveAttribute("aria-disabled", "true");
+    expect(await screen.findByText("Latest eval run of General Reviewer: Running")).toBeInTheDocument();
+    fireEvent.click(runCase);
+    // A browser takes the focus from a disabled button; jsdom does not.
+    expect(runCase).toHaveFocus();
+    expect(runCase).toBeEnabled();
+    expect(sent("POST").map((c) => c.path)).toEqual(["/eval-cases/c1/run"]);
+  });
+
   it("a refusal goes away when a run is seen", async () => {
     Object.assign(api, { runStatus: 409, refusal: "run_in_progress" });
     const qc = renderTab();
@@ -234,8 +249,10 @@ describe("EvalsTab", () => {
 
     expect(await screen.findByText("12 of 30")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Run all evals" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Run lost promise" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Run lost promise" })).toHaveAccessibleDescription(
+    const runCase = screen.getByRole("button", { name: "Run lost promise" });
+    expect(runCase).toHaveAttribute("aria-disabled", "true");
+    press(runCase);
+    expect(runCase).toHaveAccessibleDescription(
       "An eval run of this agent is in progress.",
     );
     press(screen.getByRole("button", { name: "Cancel the eval run of General Reviewer" }));

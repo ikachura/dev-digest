@@ -1,7 +1,7 @@
 /* /eval over the real hooks and a mocked API (SPEC-11 AC-22, AC-34, AC-35, AC-47, AC-48,
    AC-74). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { EvalDashboard } from "@devdigest/shared";
 import { agent, day, run } from "@/components/eval-runs/test-fixtures";
 import { fakeApi, renderPage } from "../../test-app";
@@ -106,9 +106,33 @@ describe("Eval Dashboard", () => {
 
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Show more" }));
-    await vi.waitFor(() => expect(runRows()).toHaveLength(40));
+    await waitFor(() => expect(runRows()).toHaveLength(40));
     expect(api.calls).toContain("GET /eval/dashboard?limit=40");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("Show more keeps the focus while it reads; the last one gives it to the first new run", async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const many = (n: number) => Array.from({ length: n }, (_, i) => run({ id: `run${i}` }));
+    api.routes["GET /eval/dashboard"] = (url) => {
+      const limit = Number(url.searchParams.get("limit"));
+      return { body: { ...DATA, runs: many(limit), has_more: limit < 40 }, wait: limit > 20 ? gate : undefined };
+    };
+    renderPage(<EvalDashboardView />);
+    const more = await screen.findByRole("button", { name: "Show more" });
+    more.focus();
+    fireEvent.click(more);
+    fireEvent.click(more);
+    expect(more).toHaveAttribute("aria-disabled", "true");
+    expect(more).toHaveFocus();
+    expect(more).toBeEnabled();
+
+    await act(async () => release());
+    await waitFor(() => expect(runRows()).toHaveLength(40));
+    expect(more).not.toBeInTheDocument();
+    expect(within(runRows()[20]!).getByRole("button")).toHaveFocus();
+    expect(api.calls.filter((c) => c === "GET /eval/dashboard?limit=40")).toHaveLength(1);
   });
 
   it("asks once with the totals, then names the started and the skipped agents", async () => {
@@ -127,8 +151,11 @@ describe("Eval Dashboard", () => {
     expect(within(dialog).getByText("Reviews").nextElementSibling).toHaveTextContent("42");
     expect(api.calls.filter((c) => c.startsWith("POST"))).toEqual([]);
 
+    // A live region is announced only when its text changes while it is on the page.
+    const empty = screen.getAllByRole("status").filter((region) => region.textContent === "");
     fireEvent.click(within(dialog).getByRole("button", { name: "Start" }));
-    expect(await screen.findByText("Started: General Reviewer")).toBeInTheDocument();
+    const started = await screen.findByText("Started: General Reviewer");
+    expect(empty).toContain(started.closest('[role="status"]'));
     expect(
       screen.getByText("Skipped: Security. There is no API key for the provider of the agent."),
     ).toBeInTheDocument();
@@ -145,7 +172,7 @@ describe("Eval Dashboard", () => {
 
     data = DATA;
     await act(() => vi.advanceTimersByTimeAsync(2100));
-    await vi.waitFor(() => expect(screen.queryByText("12 of 30")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText("12 of 30")).not.toBeInTheDocument());
     expect(api.calls.filter((c) => c.startsWith("GET /eval/dashboard"))).toHaveLength(2);
   });
 

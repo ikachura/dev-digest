@@ -12,7 +12,7 @@ import evalCase from "../../../messages/en/evalCase.json";
 import evalRuns from "../../../messages/en/evalRuns.json";
 import shell from "../../../messages/en/shell.json";
 
-type Answer = { status?: number; body: unknown };
+type Answer = { status?: number; body: unknown; /** The answer comes after this. */ wait?: Promise<void> };
 
 /** Routes by "METHOD /path"; anything else answers with an empty list. */
 export function fakeApi() {
@@ -25,7 +25,8 @@ export function fakeApi() {
     const url = new URL(input);
     const method = init?.method ?? "GET";
     api.calls.push(`${method} ${url.pathname}${url.search}${init?.body ? ` ${String(init.body)}` : ""}`);
-    const { status = 200, body } = api.routes[`${method} ${url.pathname}`]?.(url) ?? { body: [] };
+    const { status = 200, body, wait } = api.routes[`${method} ${url.pathname}`]?.(url) ?? { body: [] };
+    await wait;
     return new Response(JSON.stringify(body), { status });
   });
   return api;

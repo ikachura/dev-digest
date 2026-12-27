@@ -26,8 +26,10 @@ export function ExpectedOutput({ value, parsed, problems, rowProblems, onChange 
   const sectionRef = React.useRef<HTMLElement>(null);
   const { rows } = value;
   const lockedId = React.useId();
+  const problemsId = React.useId();
   // The rows are then older than the text, and a change of a row would overwrite it.
   const locked = !parsed.ok && readRows(value.text) === null;
+  const isInvalid = !parsed.ok || problems.length > 0;
   const isEmpty = parsed.ok && parsed.list.length === 0;
 
   const remove = (index: number) => {
@@ -80,6 +82,7 @@ export function ExpectedOutput({ value, parsed, problems, rowProblems, onChange 
               number={index + 1}
               row={row}
               problems={rowProblems.get(index) ?? []}
+              jsonProblemsId={problemsId}
               onChange={(next) => onChange(fromRows(rows.map((r, i) => (i === index ? next : r))))}
               onRemove={() => remove(index)}
             />
@@ -90,20 +93,24 @@ export function ExpectedOutput({ value, parsed, problems, rowProblems, onChange 
         mono
         rows={8}
         aria-label={t("json")}
+        aria-invalid={isInvalid || undefined}
+        aria-describedby={isInvalid ? problemsId : undefined}
         value={value.text}
         onChange={(text) => onChange(fromText(value, text))}
       />
       {isEmpty && <p style={s.hint}>{t("emptyMeaning")}</p>}
-      {!parsed.ok && (
-        <p style={s.problem}>
-          {parsed.reason === "value" ? t("invalid.value", { at: parsed.at }) : t(`invalid.${parsed.reason}`)}
-        </p>
-      )}
-      {problems.map((text) => (
-        <p key={text} style={s.problem}>
-          {text}
-        </p>
-      ))}
+      <div id={problemsId}>
+        {!parsed.ok && (
+          <p style={s.problem}>
+            {parsed.reason === "value" ? t("invalid.value", { at: parsed.at }) : t(`invalid.${parsed.reason}`)}
+          </p>
+        )}
+        {problems.map((text) => (
+          <p key={text} style={s.problem}>
+            {text}
+          </p>
+        ))}
+      </div>
     </section>
   );
 }

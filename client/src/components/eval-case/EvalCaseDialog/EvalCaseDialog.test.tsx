@@ -383,18 +383,108 @@ describe("AC-14: a case with a problem is not sent", () => {
   });
 });
 
+describe("keyboard and screen readers", () => {
+  /** jsdom keeps the focus on a disabled button, a browser does not. */
+  const expectFocusOn = (name: string) => {
+    expect(button(name)).toHaveFocus();
+    expect(button(name)).toBeEnabled();
+  };
+  const pressTwice = (name: string) => {
+    button(name).focus();
+    fireEvent.click(button(name));
+    fireEvent.click(button(name));
+  };
+
+  it("Save keeps the focus while it is busy and after a refusal, and sends once", async () => {
+    answers["PUT /eval-cases/c1"] = () => problem(500, "internal");
+    await open({ kind: "case", caseId: "c1" });
+    pressTwice("Save");
+    expectFocusOn("Save");
+    expect(button("Save")).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(button("Run case"));
+    await wait();
+    expect(changes()).toHaveLength(1);
+    expectFocusOn("Save");
+    expect(button("Save")).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("Run case keeps the focus from the click to the end of the run, and starts one run", async () => {
+    answers["GET /eval-runs/r1"] = () => json(runDetail({ status: "running" }, []));
+    await open({ kind: "case", caseId: "c1" });
+    pressTwice("Run case");
+    expectFocusOn("Run case");
+    await wait();
+    expectFocusOn("Running…");
+    expect(button("Running…")).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(button("Running…"));
+    await wait();
+    expect(changes().map((c) => c.call)).toEqual(["PUT /eval-cases/c1", "POST /eval-cases/c1/run"]);
+    answers["GET /eval-runs/r1"] = () => json(runDetail({}, [result()]));
+    await wait(2100);
+    expectFocusOn("Run case");
+    expect(button("Run case")).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("the diff names its problems and the missing stored diff", async () => {
+    answers["GET /findings/f1/eval-draft"] = () => json({ ...DRAFT, diff_missing: true, input_diff: "" });
+    await open({ kind: "finding", findingId: "f1" });
+    expect(field("Diff")).toHaveAccessibleDescription(/has no stored diff/);
+    expect(field("Diff")).not.toHaveAttribute("aria-invalid");
+    fireEvent.click(button("Save"));
+    expect(field("Diff")).toHaveAccessibleDescription(/has no stored diff.*no file with a hunk/);
+    expect(field("Diff")).toHaveAttribute("aria-invalid", "true");
+    type("Diff", DIFF);
+    expect(field("Diff")).not.toHaveAttribute("aria-invalid");
+    expect(field("Diff")).not.toHaveAttribute("aria-describedby");
+  });
+
+  it("the JSON field and the line fields name their problems", async () => {
+    await open({ kind: "case", caseId: "c1" });
+    expect(jsonField()).not.toHaveAttribute("aria-invalid");
+    type("Expected output as JSON", "[{");
+    expect(jsonField()).toHaveAttribute("aria-invalid", "true");
+    expect(jsonField()).toHaveAccessibleDescription(/not JSON/);
+
+    type("Expected output as JSON", JSON.stringify(Array.from({ length: 21 }, () => EXPECTED)));
+    fireEvent.click(button("Save"));
+    expect(jsonField()).toHaveAttribute("aria-invalid", "true");
+    expect(jsonField()).toHaveAccessibleDescription(/at most 20 expectations/);
+
+    type("Expected output as JSON", JSON.stringify([EXPECTED, { ...EXPECTED, start_line: 88, end_line: 91 }]));
+    const line = (n: number, name: string) => row(n).getByLabelText(name);
+    for (const name of ["First line", "Last line"]) {
+      expect(line(1, name)).not.toHaveAttribute("aria-invalid");
+      expect(line(2, name)).toHaveAttribute("aria-invalid", "true");
+      expect(line(2, name)).toHaveAccessibleDescription(/not on the new side/);
+    }
+    fireEvent.change(line(1, "Last line"), { target: { value: "" } });
+    expect(line(1, "Last line")).toHaveAttribute("aria-invalid", "true");
+    expect(line(1, "Last line")).toHaveAccessibleDescription(/\[0\]\.end_line/);
+    expect(line(1, "First line")).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("the input tabs say which one is selected", async () => {
+    await open({ kind: "case", caseId: "c1" });
+    expect(button("Diff")).toHaveAttribute("aria-pressed", "true");
+    expect(button("PR meta")).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(button("PR meta"));
+    expect(button("Diff")).toHaveAttribute("aria-pressed", "false");
+    expect(button("PR meta")).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
 describe("Run case (AC-19)", () => {
   it("saves, runs once, reads every 2 seconds and shows the result of the run's own copy", async () => {
     answers["GET /eval-runs/r1"] = () => json(runDetail({ status: "running" }, []));
     await open({ kind: "finding", findingId: "f1" });
     fireEvent.click(button("Run case"));
     fireEvent.click(button("Run case")); // a double click
-    expect(button("Save")).toBeDisabled(); // it would make a second case
+    expect(button("Save")).toHaveAttribute("aria-disabled", "true"); // it would make a second case
     await wait();
     expect(changes().map((c) => c.call)).toEqual(["POST /agents/a1/eval-cases", "POST /eval-cases/c1/run"]);
     const panel = within(screen.getByRole("region", { name: "Result" }));
     expect(panel.getByRole("status")).toHaveTextContent("Running…");
-    expect(button("Running…")).toBeDisabled();
+    expect(button("Running…")).toHaveAttribute("aria-disabled", "true");
     // The rows are changed after the launch: the result keeps the expectations of the run.
     type("Expected output as JSON", "[]");
 
