@@ -93,6 +93,7 @@ Each package has its own README with deeper diagrams:
 - **Onboarding tour** (M5) — a saved five-part tour of an unfamiliar repository: architecture overview, critical paths, how to run it, a reading order by import rank, and first tasks. Code picks every file and command; one model call explains them ([`specs/SPEC-02-onboarding-generator.md`](specs/SPEC-02-onboarding-generator.md)).
 - **PR Brief** (M5) — on request, the Overview tab gets a summary, risk areas and places to read first, with links into Files changed. One model call writes it from saved facts without seeing the diff's code; code checks every file and line, and the brief names what it was made without ([`specs/SPEC-03-pr-brief.md`](specs/SPEC-03-pr-brief.md)).
 - **Agent performance** (M7, M8) — the Agent Performance screen compares all agents over 1 day, 30 days or a custom range (runs, cost, accept rate, cost by agent and model), and each agent has a Stats tab with the same numbers, its findings, skills and run history. It reads saved runs only, with no model call ([`specs/SPEC-06-agent-performance.md`](specs/SPEC-06-agent-performance.md)).
+- **Evals for reviewer agents** (M6) — turn an accepted or dismissed finding into a test case (or write one by hand), run an agent on its fixed set of cases, and compare two runs: recall, precision and grounding pass rate are counted by code, not by a model. See the Eval Dashboard (`/eval`, `/eval/:agentId`) and the agent's Evals tab (`/agents/:id?tab=evals`) ([`specs/SPEC-11-eval-pipeline.md`](specs/SPEC-11-eval-pipeline.md)). These evals measure the **product's** reviewers; [`evals/`](evals/README.md) is a different thing, the harness evals of the skills, subagents and instructions we build this repository with ([`specs/SPEC-10-harness-evals.md`](specs/SPEC-10-harness-evals.md)).
 - **Export to CI** (M6) — a wizard on the agent's CI tab puts the agent and a runner into a repository through a pull request (or a zip); GitHub Actions then reviews every PR there, the check can block a merge, and the CI Runs page shows the results. Setup: [`docs/export-to-ci.md`](docs/export-to-ci.md), rationale: [`specs/SPEC-09-export-to-ci.md`](specs/SPEC-09-export-to-ci.md).
 - **MCP server** (M4) — an MCP client can list reviewers, run one on a PR, read findings and conventions, and get a PR's blast radius ([`mcp/README.md`](mcp/README.md)). `scripts/dev.sh` does not start it; the client does, and the API must be running.
 
@@ -113,7 +114,7 @@ These are intentionally **not** in the starter — each milestone adds one back:
 | M3 | Intent layer (done: Intent card + `## PR intent (derived)` prompt slot, [`specs/m3-intent-layer.md`](specs/m3-intent-layer.md)) · Smart Diff (done: [`specs/hw03-smart-diff.md`](specs/hw03-smart-diff.md)) |
 | M4 | `devdigest-mcp` server (done: [`mcp/README.md`](mcp/README.md), [`specs/m4-mcp-server.md`](specs/m4-mcp-server.md)) · Blast Radius, reads `repo-intel` (done: [`specs/hw04-blast-radius.md`](specs/hw04-blast-radius.md)) |
 | M5 | Project Context Folder (done: [`specs/SPEC-01-project-context-folder.md`](specs/SPEC-01-project-context-folder.md)) · Onboarding generator (done: [`specs/SPEC-02-onboarding-generator.md`](specs/SPEC-02-onboarding-generator.md)) · PR Brief card (done: [`specs/SPEC-03-pr-brief.md`](specs/SPEC-03-pr-brief.md)) |
-| M6 | Eval pipeline · Secret/Phantom gates · Plan Verifier · Export to CI (done: [`specs/SPEC-09-export-to-ci.md`](specs/SPEC-09-export-to-ci.md), [guide](docs/export-to-ci.md)) |
+| M6 | Eval pipeline (done: [`specs/SPEC-11-eval-pipeline.md`](specs/SPEC-11-eval-pipeline.md)) · Secret/Phantom gates · Plan Verifier · Export to CI (done: [`specs/SPEC-09-export-to-ci.md`](specs/SPEC-09-export-to-ci.md), [guide](docs/export-to-ci.md)) |
 | M7 | Multi-agent review (done: [`specs/SPEC-08-multi-agent-review.md`](specs/SPEC-08-multi-agent-review.md)) · Run Trace / Live Log · Persistent memory · per-agent stats (done: the agent Stats tab, [`specs/SPEC-06-agent-performance.md`](specs/SPEC-06-agent-performance.md)) |
 | M8 | Plugin export/import · Agent performance dashboard (done: [`specs/SPEC-06-agent-performance.md`](specs/SPEC-06-agent-performance.md)) · weekly digest |
 
@@ -157,7 +158,7 @@ cd ../client && pnpm install && pnpm dev               # web on :3000
 
 ## Useful scripts
 
-`server/`: `dev` · `build` · `db:migrate` · `db:seed` · `db:generate` · `test` · `typecheck`
+`server/`: `dev` · `build` · `db:migrate` · `db:seed` · `db:generate` · `test` · `typecheck` · `verify:l06`
 (unit/integration split: `pnpm exec vitest run --exclude '**/*.it.test.ts'` / `pnpm exec vitest run .it.test`)
 `client/`: `dev` · `build` · `start` · `test` · `typecheck`
 `agent-runner/` (npm): `build` · `test` · `typecheck`
@@ -189,6 +190,9 @@ path filter — full strategy in **[`TESTING.md`](TESTING.md)**.
 Server tests split by filename: `*.it.test.ts` are DB-backed (testcontainers
 Postgres); everything else is hermetic. The browser e2e flows live in
 [`e2e/`](e2e/README.md) and run deterministically (no LLM).
+
+`pnpm verify:l06` (in `server/`) checks the eval pipeline of the product with no model, network or Docker
+([`TESTING.md`](TESTING.md#eval-pipeline-check-verifyl06)).
 
 ## Troubleshooting
 

@@ -104,3 +104,4 @@ a CI artifact by `.github/workflows/e2e-web.yml`).
 | `09-agent-performance` | menu link "Agent Performance" → `/agent-performance` → "No finished agent runs yet" (the seed has no agent runs) |
 | `10-multi-agent` | menu link "Multi-Agent Review" → `/multi-agent/configure` → "Pick a pull request first" (the seed has no multi-agent run) |
 | `11-ci-runs` | menu link "CI Runs" → `/ci-runs` → "No agent is exported yet" (no installation in the seed, so no GitHub call) |
+| `12-eval-dashboard` | menu link "Eval Dashboard" → `/eval` → General Reviewer listed, "No runs yet" (the seed has eval cases but no runs) |
