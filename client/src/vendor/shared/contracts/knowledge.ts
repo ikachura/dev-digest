@@ -107,41 +107,64 @@ export const OnboardingState = z.object({
 export type OnboardingState = z.infer<typeof OnboardingState>;
 
 // ---- Eval ----
-export const EvalPerTrace = z.object({
-  name: z.string(),
-  pass: z.boolean(),
-  expected: z.unknown(),
-  actual: z.unknown(),
-});
-export type EvalPerTrace = z.infer<typeof EvalPerTrace>;
+/**
+ * What a review of a case must or must not report, by file and lines of the new side of
+ * the diff. Severity, category and title are labels and are not scored. Their values repeat
+ * `Severity` and `FindingCategory`: this file imports no neighbour, because the client loads
+ * it at run time.
+ */
+export const EvalExpectation = z
+  .object({
+    type: z.enum(['must_find', 'must_not_flag']),
+    file: z.string(),
+    start_line: z.number().int(),
+    end_line: z.number().int(),
+    severity: z.enum(['CRITICAL', 'WARNING', 'SUGGESTION']).optional(),
+    category: z.enum(['bug', 'security', 'perf', 'style', 'test']).optional(),
+    title: z.string().optional(),
+  })
+  .strict();
+export type EvalExpectation = z.infer<typeof EvalExpectation>;
 
-export const EvalRun = z.object({
-  recall: z.number().min(0).max(1),
-  precision: z.number().min(0).max(1),
-  citation_accuracy: z.number().min(0).max(1),
-  traces_passed: z.number().int(),
-  traces_total: z.number().int(),
-  duration_ms: z.number().int(),
-  cost_usd: z.number().nullable(),
-  per_trace: z.array(EvalPerTrace),
+/** Title and description of the PR a case was made from. */
+export const EvalCaseMeta = z.object({
+  title: z.string().nullable(),
+  description: z.string().nullable(),
 });
-export type EvalRun = z.infer<typeof EvalRun>;
-
-export const EvalOwnerKind = z.enum(['skill', 'agent']);
-export type EvalOwnerKind = z.infer<typeof EvalOwnerKind>;
+export type EvalCaseMeta = z.infer<typeof EvalCaseMeta>;
 
 export const EvalCase = z.object({
   id: z.string(),
-  owner_kind: EvalOwnerKind,
-  owner_id: z.string(),
+  agent_id: z.string(),
+  finding_id: z.string().nullable(),
   name: z.string(),
   input_diff: z.string(),
-  input_files: z.unknown(),
-  input_meta: z.unknown(),
-  expected_output: z.unknown(),
-  notes: z.string().nullish(),
+  input_meta: EvalCaseMeta,
+  /** An empty list means that any finding is wrong. */
+  expected_output: z.array(EvalExpectation),
+  notes: z.string().nullable(),
 });
 export type EvalCase = z.infer<typeof EvalCase>;
+
+const evalMetric = z.number().min(0).max(1).nullable();
+/** Lowest and highest value over the trial rounds that have a value. */
+const evalSpread = z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).nullable();
+
+/** Metrics of an eval run. Null = the divisor is 0, never 0% or 100%. */
+export const EvalRun = z.object({
+  recall: evalMetric,
+  precision: evalMetric,
+  /** Shown as "Grounding pass rate". */
+  citation_accuracy: evalMetric,
+  /** Passed cases and all cases. */
+  traces_passed: z.number().int(),
+  traces_total: z.number().int(),
+  /** Null for a run with 1 trial per case. */
+  spread: z
+    .object({ recall: evalSpread, precision: evalSpread, citation_accuracy: evalSpread })
+    .nullable(),
+});
+export type EvalRun = z.infer<typeof EvalRun>;
 
 // ---- Memory ----
 export const MemoryScope = z.enum(['repo', 'global', 'team']);

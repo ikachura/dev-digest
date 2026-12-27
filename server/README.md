@@ -84,6 +84,7 @@ flowchart TB
     conventions["conventions<br/>/repos/:id/conventions(/extract|/skill)"]
     performance["agent-performance<br/>/agents/performance · /agents/:id/stats"]
     ci["ci<br/>/agents/:id/(ci-export|ci-secret|export-ci) · /ci-runs"]
+    evals["evals · eval-views<br/>/agents/:id/(eval-cases|eval-runs|evals)<br/>/eval-cases · /eval-runs · /eval/(runs|dashboard)"]
   end
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
@@ -92,8 +93,7 @@ flowchart TB
     onboarding["onboarding<br/>/repos/:id/onboarding"]
   end
   subgraph Platform["Platform"]
-    settings["settings<br/>/settings · /providers"]
-    workspace["workspace<br/>/workspace"]
+    settings["settings · workspace<br/>/settings · /providers · /workspace"]
   end
   HEALTH["/health (liveness) · /health/ready (DB ping → 200/503)"]
 ```
@@ -124,8 +124,10 @@ enabled by migration `0000`; `./scripts/dev.sh` runs it on every start). An
 existing dev DB needs `0015_*` (the M3 `pr_intent` columns) before
 `/pulls/:id/intent` works, and `0017_*` (`agent_runs.skills`) and `0018_*` (multi-agent run
 columns) before review runs and run reads work, and `0019_*` (`ci_installations` / `ci_runs`
-columns) before Export to CI and CI runs work. `pnpm db:seed` is idempotent demo data
-(`acme/payments-api`, PR #482 with its intent row, the two built-in agents).
+columns) before Export to CI and CI runs work, and `0020_*` / `0021_*` (the eval tables) before
+evals work. `pnpm db:seed` is idempotent demo data
+(`acme/payments-api`, PR #482 with its intent row, the two built-in agents, and ten curated eval
+cases of General Reviewer: it adds missing ones by fixed id and never changes an existing case).
 The seed also refreshes the demo PR's files (with patches) and findings in an
 existing DB, so re-run `pnpm db:seed` once to see the Smart Diff demo
 ([`src/modules/smart-diff/README.md`](src/modules/smart-diff/README.md)).
@@ -279,6 +281,69 @@ Export to CI (SPEC-09) routes, workspace scoped (`modules/ci`). Setup of the tar
   run, workflow, PR and an installed agent; otherwise the run is `rejected` and none of its values
   are saved.
 
+### Evals of reviewer agents (SPEC-11)
+
+These are the product's evals, not the harness evals in [`../evals`](../evals/README.md) (SPEC-10).
+All routes are workspace scoped (404 otherwise). `modules/evals` changes things,
+`modules/eval-views` only reads saved runs (no model call).
+
+| Route | What it does | Errors (besides 404 and 422 validation) |
+|---|---|---|
+| `GET /findings/:id/eval-draft` | the case form filled from a finding; stores nothing | 409 finding not accepted or dismissed |
+| `GET /pulls/:id/eval-cases` | which findings of the PR have a case | — |
+| `POST /agents/:id/eval-cases` · `PUT /eval-cases/:id` · `DELETE /eval-cases/:id` | create, edit, delete a case | 409 50 cases reached, or the finding has a case · 422 invalid case |
+| `POST /agents/:id/eval-runs` `{ trials: 1\|3\|5 }` | full run, started in the background | 409 no cases, a run in progress, no API key |
+| `POST /eval-cases/:id/run` | case run: one case, 1 trial | 409 as above |
+| `POST /eval/runs` `{ trials }` | a full run for every enabled agent; refused ones are listed as skipped | — |
+| `POST /eval-runs/:id/cancel` | stops a run | — |
+| `POST /eval-runs/:id/make-current` | saves the run's provider, model, strategy and system prompt as a new agent version (not skills) | — |
+| `GET /eval/dashboard?limit=` | `EvalDashboard`: every agent and the newest runs (20 by default) | — |
+| `GET /agents/:id/evals` | `EvalAgentView`; optional `period` / `from` / `to` as in Agent performance, without them all runs | — |
+| `GET /eval-cases/:id` | the case and its last result | — |
+| `GET /eval-runs/:id` | `EvalRunDetail`: configuration snapshot, cases and trials | — |
+| `GET /eval-runs/compare?a=&b=` | `EvalComparison` of two full `done` or `partial` runs of one agent | 422 |
+
+The three launch routes share a limit of 10 requests per minute.
+
+**Tables** (migrations `0020_*`, `0021_*`; `db/schema/eval.ts`): `eval_cases` (diff, PR title and
+description, expectations; one per finding at most), `eval_runs` (one per launch, with a snapshot of
+the cases and the agent's configuration), `eval_run_results` (one per case and trial).
+
+**Run states.** A later change of a case, agent or skill does not change a saved run.
+
+```mermaid
+stateDiagram-v2
+  [*] --> running : launch saves the snapshot
+  running --> done : all trials finished
+  running --> partial : some finished
+  running --> failed : none finished
+  running --> cancelled : user cancels
+```
+
+| Reason of `partial` / `failed` / `cancelled` | When |
+|---|---|
+| `cost_limit` | known cost of the run reached $1; no new trial starts, running ones finish |
+| `failures_in_a_row` | 3 trials one after another failed |
+| `trials_failed` | a trial failed and no limit stopped the run |
+| `cancelled` | the user cancelled; later answers are ignored |
+| `server_restarted` | the API stopped during the run (status `failed`; finished trials stay) |
+| `internal_error` | the run itself broke, for example the database |
+
+**Execution** (`evals/run-executor.ts`, `evals/constants.ts`):
+
+- At most 4 trials run at once across all eval runs. An agent has at most one run in progress.
+- A model call gets 3 minutes per attempt; a call without an answer is tried once more.
+- A trial uses `reviewPullRequest` and the grounding gate with only the case's diff, PR title and
+  description and the snapshot's configuration: no intent, project context, callers or repo map.
+  Name, notes and expectations are never sent to the model.
+- Evals write no reviews, findings or `agent_runs`, so their cost is not in Agent performance.
+
+**Scoring** (`evals/scoring.domain.ts`, no model): a finding touches an expectation when the file path
+is the same and the line ranges share a line. Recall = touched `must_find` / all `must_find`;
+precision = findings on a `must_find` and no `must_not_flag` / all kept findings; grounding pass rate =
+kept / (kept + dropped citations). What this cannot see is in
+[the spec's "Known limits"](../specs/SPEC-11-eval-pipeline.md#known-limits).
+
 ## Review context (non-obvious)
 
 What the reviewer actually sends to the model is assembled in
@@ -349,6 +414,8 @@ hermetic:
   the app, migrates + seeds, and exercises routes end-to-end. They self-skip when
   Docker is absent.
 - `pnpm test` runs both.
+- `pnpm verify:l06` runs the hermetic eval pipeline tests with the network blocked
+  ([`../TESTING.md`](../TESTING.md#eval-pipeline-check-verifyl06)).
 
 A DB-backed test (one that imports `test/helpers/pg.ts`) **must** use the
 `*.it.test.ts` suffix so the split stays correct. See [`../TESTING.md`](../TESTING.md).

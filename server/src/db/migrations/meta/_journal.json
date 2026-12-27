@@ -141,6 +141,20 @@
       "when": 1798292758709,
       "tag": "0019_fixed_scarecrow",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798328709046,
+      "tag": "0020_jazzy_changeling",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798328733668,
+      "tag": "0021_futuristic_omega_red",
+      "breakpoints": true
     }
   ]
 }
