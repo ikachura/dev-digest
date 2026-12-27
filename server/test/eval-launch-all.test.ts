@@ -77,3 +77,16 @@ describe('launchAll', () => {
     expect(await launchAll(agent('a'))).toEqual({ started: [], skipped: [] });
   });
 });
+
+describe('makeCurrent', () => {
+  it('does not put the prompt into the error when the database fails', async () => {
+    const config = { provider: 'openai', model: 'm', strategy: 'auto', system_prompt: 'SECRET PROMPT', skills: [] };
+    vi.spyOn(EvalRunsRepository.prototype, 'get').mockResolvedValue({ id: 'r', agentId: 'a', config } as never);
+    vi.spyOn(AgentsService.prototype, 'update').mockRejectedValue(
+      new Error('Failed query … SECRET PROMPT', { cause: { code: '57P01' } }),
+    );
+    const current = new EvalRunsService({ db: {} } as Container, log).makeCurrent('ws', 'r');
+    // the error handler of the app writes this message to the log
+    await expect(current).rejects.toThrow(/^Database error 57P01$/);
+  });
+});

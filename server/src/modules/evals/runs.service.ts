@@ -128,12 +128,11 @@ export class EvalRunsService {
     const run = await this.repo.get(workspaceId, runId);
     if (!run) throw new NotFoundError('Eval run not found');
     const { provider, model, strategy, system_prompt } = run.config;
-    const agent = await this.agents.update(workspaceId, run.agentId, {
-      provider,
-      model,
-      strategy,
-      system_prompt,
-    });
+    const agent = await this.agents
+      .update(workspaceId, run.agentId, { provider, model, strategy, system_prompt })
+      .catch((err: unknown) => {
+        throw withoutValues(err);
+      });
     if (!agent) throw new NotFoundError('Agent not found');
     return agent;
   }
