@@ -1,6 +1,6 @@
 /* The trend chart: gaps, breaks and the tooltip (SPEC-11 AC-57 to AC-59). */
 import React from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { TestApp, day, point } from "../test-fixtures";
 import { TrendChart } from ".";
@@ -69,6 +69,23 @@ describe("TrendChart", () => {
     expect(screen.getByRole("tooltip").textContent).toBe(text);
     fireEvent.mouseLeave(first!.closest("svg")!.parentElement!);
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  it("measures its width also when it got its first points after it was mounted", () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly report: (entries: { contentRect: { width: number } }[]) => void) {}
+        observe() {
+          this.report([{ contentRect: { width: 431.6 } }]);
+        }
+        disconnect() {}
+      },
+    );
+    const { rerender } = render(<TrendChart points={[]} />, { wrapper: TestApp });
+    rerender(<TrendChart points={[point()]} />);
+    expect(screen.getByRole("group", { name: "Metric trend" })).toHaveAttribute("width", "431");
+    vi.unstubAllGlobals();
   });
 
   it("one run has points without a line; no run has no chart", () => {

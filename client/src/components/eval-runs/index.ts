@@ -6,6 +6,8 @@ export { RunComparison } from "./RunComparison";
 export { LaunchDialog, targetOf } from "./LaunchDialog";
 export type { LaunchTarget } from "./LaunchDialog";
 export { RunProgress } from "./RunProgress";
+export { CaseRunOutcome } from "./CaseRunOutcome";
+export { useFollowedRun } from "./useFollowedRun";
 export { RunStatus } from "./RunStatus";
 export { RunCost } from "./RunCost";
 export { PassedCases } from "./PassedCases";

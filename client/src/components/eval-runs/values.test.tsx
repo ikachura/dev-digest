@@ -71,6 +71,22 @@ describe("EvalRunTable", () => {
       Trials: "30 of 30 finished, 4 failed",
     });
     expect(rows[0]).toMatchObject({ ...noScore, Status: "Running", Trials: "312 of 30 finished, 1 failed", Cost: "—" });
+    // The numbers come before what is long: they are visible without scrolling.
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
+      "Time",
+      "Agent",
+      "Status",
+      "Recall",
+      "Precision",
+      "Grounding pass rate",
+      "Dropped citations",
+      "Passed cases",
+      "Cost",
+      "Trials",
+      "Prompt version",
+      "Dataset version",
+      "Model",
+    ]);
     expect(screen.getAllByTitle("General Reviewer")).toHaveLength(5);
     expect(screen.getByRole("columnheader", { name: "Grounding pass rate" })).toHaveAccessibleDescription(
       /A valid citation does not prove that the finding is right/,

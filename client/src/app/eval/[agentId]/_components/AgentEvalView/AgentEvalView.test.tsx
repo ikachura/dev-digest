@@ -1,7 +1,7 @@
 /* /eval/:agentId over the real hooks and a mocked API (SPEC-11 AC-49, AC-52, AC-53,
    AC-55, AC-74, AC-75). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import type { EvalAgentView, EvalCaseSummary } from "@devdigest/shared";
 import { agent, caseResult, config, finding, point, run, trial, view } from "@/components/eval-runs/test-fixtures";
 import { fakeApi, renderPage } from "../../../test-app";
@@ -56,6 +56,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -115,6 +116,26 @@ describe("Eval page of an agent", () => {
     expect(await screen.findByDisplayValue("lost promise")).toBeInTheDocument();
     expect(screen.getByDisplayValue("src/a.ts")).toBeInTheDocument();
     expect(api.calls.filter((c) => !c.startsWith("GET"))).toEqual([]);
+  });
+
+  it("disables Run eval while a run is in progress, and says how a case run ended", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const running = run({ id: "r7", kind: "case", status: "running", score: null, trials_total: 1, trials_finished: 0 });
+    data = { ...FULL, running };
+    let ended = running;
+    api.routes["GET /eval-runs/r7"] = () => ({ body: { run: ended, config: config(), cases: [caseResult()] } });
+    renderPage(<AgentEvalView />);
+    expect(await screen.findByText("0 of 1")).toBeInTheDocument();
+    const start = screen.getByRole("button", { name: "Run eval" });
+    expect(start).toBeDisabled();
+    expect(start).toHaveAccessibleDescription("An eval run of this agent is in progress.");
+
+    ended = run({ ...running, status: "cancelled", reason: "cancelled" });
+    data = FULL;
+    await act(() => vi.advanceTimersByTimeAsync(2100));
+    expect(await screen.findByText("Latest eval run of General Reviewer: Cancelled")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Case run: lost promise" })).toHaveTextContent("Stopped by the user");
+    expect(start).toBeEnabled();
   });
 
   it.each([

@@ -4,7 +4,7 @@
 import React from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import type { EvalCaseView, EvalRunDetail } from "@devdigest/shared";
-import { isNotFound } from "@/lib/hooks/eval-cases";
+import { isNotFound } from "@/lib/hooks/eval-runs";
 import { s } from "../../styles";
 import { CaseResult } from "../CaseResult";
 

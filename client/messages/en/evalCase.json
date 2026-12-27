@@ -61,8 +61,9 @@
       "style": "style",
       "test": "test"
     },
+    "locked": "The rows show the last correct list. They cannot be changed until the JSON is correct.",
     "invalid": {
-      "syntax": "This text is not JSON. The rows show the last valid list.",
+      "syntax": "This text is not JSON.",
       "not_a_list": "The JSON must be a list of expectations.",
       "value": "Missing or wrong value: {at}"
     }

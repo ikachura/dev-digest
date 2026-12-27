@@ -1,6 +1,6 @@
 /* RunProgress — "12 of 30" and Cancel of a run in progress. For a run that has ended it
    shows nothing, but its live region still tells screen readers how it ended. So keep it
-   mounted and pass `view.running ?? view.runs[0] ?? null`. */
+   mounted and pass the run of `useFollowedRun(view)`. */
 "use client";
 
 import React from "react";

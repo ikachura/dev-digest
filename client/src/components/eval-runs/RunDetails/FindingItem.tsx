@@ -4,7 +4,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Button, Markdown } from "@devdigest/ui";
 import type { EvalTrialResult, Finding } from "@devdigest/shared";
-import { formatPlace } from "../format";
+import { formatPlace } from "@/lib/format";
 import type { AddExpectation } from "./types";
 import { Fold } from "./Fold";
 import { MATCH_COLOR, s } from "./styles";

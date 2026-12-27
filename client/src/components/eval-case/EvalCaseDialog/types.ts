@@ -13,7 +13,7 @@ export type ExpectationDraft = Omit<EvalExpectation, "start_line" | "end_line"> 
   end_line: number | null;
 };
 
-/** `rows` holds the last valid list; `text` is what the JSON field shows. */
+/** `rows` holds the last list that could be read; `text` is what the JSON field shows. */
 export interface ExpectedValue {
   rows: ExpectationDraft[];
   text: string;

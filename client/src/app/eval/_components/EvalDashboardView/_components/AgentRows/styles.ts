@@ -29,5 +29,6 @@ export const s = {
   } satisfies CSSProperties,
   name: { display: "flex", alignItems: "center", gap: 6, fontWeight: 600, color: "var(--text-primary)" } satisfies CSSProperties,
   cut: { display: "block", maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis" } satisfies CSSProperties,
+  noValues: { marginTop: 4, color: "var(--text-secondary)" } satisfies CSSProperties,
   latest: { display: "flex", alignItems: "flex-start", gap: 6, marginTop: 6, color: "var(--text-muted)" } satisfies CSSProperties,
 } as const;

@@ -58,7 +58,7 @@ const FOUND: Finding = {
   file: "src/a.ts",
   start_line: 12,
   end_line: 12,
-  rationale: "Because of **b**",
+  rationale: "Because of **b**, see [the guide](docs/guide.md)",
   confidence: 0.8,
 };
 const result = (over: Partial<EvalCaseResult> = {}): EvalCaseResult => ({
@@ -247,6 +247,15 @@ describe("new and saved cases", () => {
     expect(screen.queryByText("empty []")).not.toBeInTheDocument();
     expect(screen.getByText("invalid JSON")).toBeInTheDocument(); // the lines are empty
     expect(button("Save")).toBeDisabled();
+    // Typed in the JSON while the lines are still empty: it reaches the row, and the next row edit keeps it.
+    type("Expected output as JSON", jsonField().value.replace("must_find", "must_not_flag"));
+    expect(row(1).getByLabelText("Type")).toHaveValue("must_not_flag");
+    fireEvent.change(row(1).getByLabelText("Title"), { target: { value: "x" } });
+    expect(JSON.parse(jsonField().value)).toEqual([
+      { type: "must_not_flag", file: "", start_line: null, end_line: null, title: "x" },
+    ]);
+    fireEvent.change(row(1).getByLabelText("Title"), { target: { value: "" } });
+    fireEvent.change(row(1).getByLabelText("Type"), { target: { value: "must_find" } });
     fireEvent.change(row(1).getByLabelText("File"), { target: { value: "src/a.ts" } });
     fireEvent.change(row(1).getByLabelText("First line"), { target: { value: "10" } });
     fireEvent.change(row(1).getByLabelText("Last line"), { target: { value: "12" } });
@@ -264,7 +273,18 @@ describe("new and saved cases", () => {
     expect(row(2).getByLabelText("First line")).toHaveValue("12");
     expect(button("Save")).toBeDisabled();
     expect(button("Run case")).toBeDisabled();
+    // A change in the rows would overwrite the text that is being typed.
+    for (const text of ["[{", "{}", '[{"type": "maybe"}]']) {
+      type("Expected output as JSON", text);
+      expect(row(2).getByLabelText("First line")).toBeDisabled();
+      expect(row(2).getByLabelText("Type")).toBeDisabled();
+      expect(button("Remove expectation 1")).toBeDisabled();
+      expect(button("Finding skeleton")).toBeDisabled();
+      expect(button("Finding skeleton")).toHaveAccessibleDescription(/cannot be changed until the JSON is correct/);
+      expect(jsonField().value).toBe(text);
+    }
 
+    type("Expected output as JSON", JSON.stringify([EXPECTED, { ...EXPECTED, start_line: 12, end_line: 12 }]));
     fireEvent.click(button("Remove expectation 1"));
     expect(listInJson()).toEqual([{ ...EXPECTED, start_line: 12, end_line: 12 }]);
     expect(button("Finding skeleton")).toHaveFocus();
@@ -386,11 +406,13 @@ describe("Run case (AC-19)", () => {
     await wait(200);
     expect(reads()).toBe(before + 1);
     expect(within(panel.getByRole("list", { name: "Expected" })).getByRole("listitem")).toHaveTextContent(
-      "must_find src/a.ts:11 Key in code — missed",
+      /^must find src\/a\.ts:11 Key in code — missed$/,
     );
     const returned = within(panel.getByRole("list", { name: "Returned findings" })).getByRole("listitem");
     expect(returned).toHaveTextContent(/<b>Another<\/b> problem src\/a\.ts:12 — not labelled/);
     expect(within(returned).getByText("b").tagName).toBe("STRONG");
+    // A relative link of the model would open a page of this app that does not exist.
+    expect(within(returned).queryByRole("link")).not.toBeInTheDocument();
     expect(panel.getByRole("list", { name: "Dropped citations" })).toHaveTextContent("line is not in the diff");
     expect(panel.getByText("4.2s · ~$0.0123")).toBeInTheDocument();
     expect(panel.getByText("Failed")).toBeInTheDocument();

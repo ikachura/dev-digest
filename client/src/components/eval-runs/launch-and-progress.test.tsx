@@ -3,7 +3,16 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import type { EvalAgentView, EvalRunDetail, EvalRunStatus } from "@devdigest/shared";
-import { useAgentEvals, useCancelEvalRun, useEvalDashboard, useEvalRun, useStartEvalRun } from "@/lib/hooks/eval-runs";
+import { useQueryClient } from "@tanstack/react-query";
+import { useDeleteEvalCase, useRunEvalCase } from "@/lib/hooks/eval-cases";
+import {
+  useAgentEvals,
+  useCancelEvalRun,
+  useEvalDashboard,
+  useEvalRun,
+  useMakeCurrent,
+  useStartEvalRun,
+} from "@/lib/hooks/eval-runs";
 import { LaunchDialog, RunProgress, type LaunchTarget } from ".";
 import { TestApp, run, view } from "./test-fixtures";
 
@@ -188,5 +197,34 @@ describe("a run in progress", () => {
     expect(result.current.data?.run.status).toBe("done");
     await wait(10_000);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("changes", () => {
+  it("make-current puts the saved agent into the cache at once: a form that mounts then must not start with the old prompt", async () => {
+    const saved = { id: "a1", version: 8, system_prompt: "restored" };
+    // Every read after the change hangs.
+    answer = (method) => (method === "POST" ? json(saved) : new Promise<Response>(() => {}));
+    const { result } = renderHook(() => ({ qc: useQueryClient(), make: useMakeCurrent() }), { wrapper: TestApp });
+    result.current.qc.setQueryData(["agent", "a1"], { id: "a1", version: 7, system_prompt: "old" });
+    act(() => result.current.make.mutate("r1"));
+    await waitFor(() => expect(result.current.make.isSuccess).toBe(true));
+    expect(result.current.qc.getQueryData(["agent", "a1"])).toEqual(saved);
+  });
+
+  it.each([
+    ["a refused run of a case", 409],
+    ["a deleted case", 404],
+  ])("%s reads the view again", async (_name, status) => {
+    answer = (method) => (method === "GET" ? json(view()) : json({ error: { code: "x", message: "x" } }, status));
+    const { result } = renderHook(
+      () => ({ view: useAgentEvals("a1", null), run: useRunEvalCase(), remove: useDeleteEvalCase() }),
+      { wrapper: TestApp },
+    );
+    await waitFor(() => expect(result.current.view.isSuccess).toBe(true));
+    expect(requests("GET")).toHaveLength(1);
+    const change = status === 409 ? result.current.run : result.current.remove;
+    act(() => change.mutate("c1"));
+    await waitFor(() => expect(requests("GET")).toHaveLength(2));
   });
 });

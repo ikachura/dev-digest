@@ -18,23 +18,27 @@ import type {
 import { api, ApiError, apiFetch } from "../api";
 import { periodQuery, type PeriodChoice } from "../period";
 
-type Id = string | null | undefined;
+export type Id = string | null | undefined;
 /** Trials per case that a launch may have. */
 export type EvalTrials = 1 | 3 | 5;
 
-export const evalRunKeys = {
-  /** Everything about evals, the cases included. */
+/** The keys of every eval query, also of hooks/eval-cases.ts: one prefix, so that a change
+    refreshes all eval views. */
+export const evalKeys = {
   all: ["evals"] as const,
   dashboard: (limit: number) => ["evals", "dashboard", limit] as const,
   agent: (agentId: Id, choice: PeriodChoice | null) => ["evals", "agent", agentId, choice] as const,
   run: (runId: Id) => ["evals", "run", runId] as const,
   comparison: (a: Id, b: Id) => ["evals", "comparison", a, b] as const,
+  case: (caseId: Id) => ["evals", "case", caseId] as const,
+  draft: (findingId: Id) => ["evals", "draft", findingId] as const,
+  casesOfPull: (prId: Id) => ["evals", "finding-cases", prId] as const,
 };
 
 /** How often a view is read again while it has a run in progress. */
 const POLL_MS = 2000;
 
-const isNotFound = (err: unknown) => err instanceof ApiError && err.status === 404;
+export const isNotFound = (err: unknown) => err instanceof ApiError && err.status === 404;
 const isRunning = (run: EvalRunRecord | null) => run?.status === "running";
 
 /** Always fresh, and read again while `running` says so, until the thing is gone (404). */
@@ -52,7 +56,7 @@ function liveOptions<T>(running: (data: T) => boolean) {
 /** All agents and the newest `limit` runs. A larger limit keeps the old rows until it is loaded. */
 export function useEvalDashboard(limit: number) {
   return useQuery({
-    queryKey: evalRunKeys.dashboard(limit),
+    queryKey: evalKeys.dashboard(limit),
     queryFn: ({ signal }) => apiFetch<EvalDashboard>(`/eval/dashboard?limit=${limit}`, { signal }),
     placeholderData: keepPreviousData,
     ...liveOptions<EvalDashboard>((d) => d.runs.some(isRunning) || d.agents.some((a) => isRunning(a.newest))),
@@ -62,13 +66,19 @@ export function useEvalDashboard(limit: number) {
 /** Cases and full runs of one agent; `choice` null = all runs. */
 export function useAgentEvals(agentId: Id, choice: PeriodChoice | null) {
   return useQuery({
-    queryKey: evalRunKeys.agent(agentId, choice),
+    queryKey: evalKeys.agent(agentId, choice),
     queryFn: ({ signal }) =>
       apiFetch<EvalAgentView>(`/agents/${agentId}/evals${choice ? `?${periodQuery(choice)}` : ""}`, { signal }),
     enabled: !!agentId,
     ...liveOptions<EvalAgentView>((view) => isRunning(view.running) || view.runs.some(isRunning)),
   });
 }
+
+const evalRunQuery = (runId: Id) => ({
+  queryKey: evalKeys.run(runId),
+  queryFn: ({ signal }: { signal: AbortSignal }) => apiFetch<EvalRunDetail>(`/eval-runs/${runId}`, { signal }),
+  enabled: !!runId,
+});
 
 /**
  * One run with its snapshot. `shownStatus` = the status in a list that is itself read
@@ -77,17 +87,26 @@ export function useAgentEvals(agentId: Id, choice: PeriodChoice | null) {
  */
 export function useEvalRun(runId: Id, shownStatus?: EvalRunStatus) {
   return useQuery({
-    queryKey: evalRunKeys.run(runId),
-    queryFn: ({ signal }) => apiFetch<EvalRunDetail>(`/eval-runs/${runId}`, { signal }),
-    enabled: !!runId,
+    ...evalRunQuery(runId),
     ...liveOptions<EvalRunDetail>(({ run }) => isRunning(run) && shownStatus !== "running"),
+  });
+}
+
+/** A run that was just started: read every 2 seconds until it ends or is gone (404), also
+    while the first read has not succeeded yet. */
+export function useStartedEvalRun(runId: Id) {
+  return useQuery({
+    ...evalRunQuery(runId),
+    ...liveOptions<EvalRunDetail>(({ run }) => isRunning(run)),
+    refetchInterval: ({ state }) =>
+      !isNotFound(state.error) && (!state.data || isRunning(state.data.run)) ? POLL_MS : false,
   });
 }
 
 /** Two ended runs of one agent; the API puts the older one on the left. */
 export function useEvalComparison(a: Id, b: Id) {
   return useQuery({
-    queryKey: evalRunKeys.comparison(a, b),
+    queryKey: evalKeys.comparison(a, b),
     queryFn: ({ signal }) =>
       apiFetch<EvalComparison>(`/eval-runs/compare?${new URLSearchParams({ a: a!, b: b! })}`, { signal }),
     enabled: !!a && !!b,
@@ -96,9 +115,9 @@ export function useEvalComparison(a: Id, b: Id) {
 }
 
 /** Cancel first: a FIRST load still on its way would be kept, with an answer older than the change. */
-async function refreshEvals(qc: QueryClient) {
-  await qc.cancelQueries({ queryKey: evalRunKeys.all });
-  await qc.invalidateQueries({ queryKey: evalRunKeys.all });
+export async function refreshEvals(qc: QueryClient) {
+  await qc.cancelQueries({ queryKey: evalKeys.all });
+  await qc.invalidateQueries({ queryKey: evalKeys.all });
 }
 
 /** Starts a full run. The caller shows the refusal (`refusalOf` in components/eval-runs). */
@@ -138,11 +157,13 @@ export function useMakeCurrent() {
     mutationFn: (runId: string) => api.post<Agent>(`/eval-runs/${runId}/make-current`),
     // The confirmation shows the error itself.
     meta: { skipGlobalErrorToast: true },
-    onSuccess: (agent) =>
-      Promise.all([
-        refreshEvals(qc),
-        qc.invalidateQueries({ queryKey: ["agents"] }),
-        qc.invalidateQueries({ queryKey: ["agent", agent.id] }),
-      ]),
+    // Nothing is awaited: the caller's own `onSuccess` would wait for these reads, and be
+    // dropped when they remove its button.
+    onSuccess: (agent) => {
+      // The editor starts its form with what is cached, so the old prompt must not stay there.
+      qc.setQueryData(["agent", agent.id], agent);
+      void qc.invalidateQueries({ queryKey: ["agents"] });
+      void refreshEvals(qc);
+    },
   });
 }

@@ -8,19 +8,14 @@ import { Button, EmptyState, SectionLabel } from "@devdigest/ui";
 import type { EvalDashboard } from "@devdigest/shared";
 import { MetricsView } from "@/components/agent-metrics";
 import { AppShell } from "@/components/app-shell";
-import { EvalNotes, EvalRunTable, LaunchDialog, RunDetails, RunProgress, type LaunchTarget } from "@/components/eval-runs";
+import { EvalNotes, EvalRunTable, LaunchDialog, RunDetails, RunProgress } from "@/components/eval-runs";
 import { useCancelEvalRun, useEvalDashboard, useStartAllEvalRuns } from "@/lib/hooks/eval-runs";
 import { page } from "../../styles";
 import { useExpectationForm } from "../useExpectationForm";
 import { AgentRows } from "./_components/AgentRows";
 import { StartedRuns } from "./_components/StartedRuns";
 import { MAX_RUNS, RUNS_PAGE } from "./constants";
-
-/** The agents that "Run all agents" starts: enabled and with cases. */
-const targetsOf = (data: EvalDashboard | undefined): LaunchTarget[] =>
-  (data?.agents ?? [])
-    .filter(({ agent, cases_total }) => agent.enabled && cases_total > 0)
-    .map(({ agent, cases_total, estimate }) => ({ id: agent.id, name: agent.name, cases: cases_total, estimate }));
+import { targetsOf } from "./helpers";
 
 export function EvalDashboardView() {
   const t = useTranslations("eval");

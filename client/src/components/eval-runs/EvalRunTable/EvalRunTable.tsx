@@ -12,6 +12,14 @@ import { EvalRunRow } from "./EvalRunRow";
 
 const ROOT: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 8 };
 
+const HEAD: React.CSSProperties = {
+  ...shared.head,
+  position: "relative",
+  padding: "9px 8px",
+  verticalAlign: "bottom",
+  whiteSpace: "normal",
+};
+
 export interface RunSelection {
   ids: ReadonlySet<string>;
   onToggle: (runId: string) => void;
@@ -32,10 +40,12 @@ export function EvalRunTable({ runs, withAgent = false, selection, onOpen }: Eva
     ...(selection ? (["select"] as const) : []),
     "time" as const,
     ...(withAgent ? (["agent"] as const) : []),
-    ...(["status", "model", "agent_version", "dataset_version", "trials"] as const),
+    // The results before what is long: at 1280 px they are visible without scrolling.
+    "status" as const,
     ...METRICS,
     ...(["dropped", "cases", "cost"] as const),
     ...(onOpen ? (["details"] as const) : []),
+    ...(["trials", "agent_version", "dataset_version", "model"] as const),
   ];
 
   return (
@@ -51,13 +61,17 @@ export function EvalRunTable({ runs, withAgent = false, selection, onOpen }: Eva
                     scope="col"
                     title={column === "citation_accuracy" ? t("groundingHint") : undefined}
                     aria-describedby={column === "citation_accuracy" ? hintId : undefined}
-                    style={shared.head}
+                    style={HEAD}
                   >
                     {t(`metrics.${column}`)}
                   </th>
                 ) : (
-                  <th key={column} scope="col" style={shared.head}>
-                    {t(`table.${column}`)}
+                  <th key={column} scope="col" style={HEAD}>
+                    {column === "select" ? (
+                      <span style={shared.srOnly}>{t("table.select")}</span>
+                    ) : (
+                      t(`table.${column}`)
+                    )}
                   </th>
                 ),
               )}

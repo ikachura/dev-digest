@@ -32,6 +32,11 @@ export function formatDuration(ms: number | null): string {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
+/** "src/a.ts:10-12"; one number for one line. */
+export function formatPlace(at: { file: string; start_line: number; end_line: number }): string {
+  return `${at.file}:${at.start_line === at.end_line ? at.start_line : `${at.start_line}-${at.end_line}`}`;
+}
+
 /** Calendar-day bucket of a timestamp relative to `now`, in the viewer's local time zone. */
 export type DayBucket =
   | { kind: "today" }

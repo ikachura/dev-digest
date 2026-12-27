@@ -6,7 +6,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Badge, Button, Textarea } from "@devdigest/ui";
 import { SKELETON } from "../../constants";
-import { fromRows, fromText, type ParsedExpected } from "../../helpers";
+import { fromRows, fromText, readRows, type ParsedExpected } from "../../helpers";
 import { s } from "../../styles";
 import type { ExpectedValue } from "../../types";
 import { ExpectationRow } from "./ExpectationRow";
@@ -25,6 +25,9 @@ export function ExpectedOutput({ value, parsed, problems, rowProblems, onChange 
   const t = useTranslations("evalCase.expected");
   const sectionRef = React.useRef<HTMLElement>(null);
   const { rows } = value;
+  const lockedId = React.useId();
+  // The rows are then older than the text, and a change of a row would overwrite it.
+  const locked = !parsed.ok && readRows(value.text) === null;
   const isEmpty = parsed.ok && parsed.list.length === 0;
 
   const remove = (index: number) => {
@@ -50,14 +53,26 @@ export function ExpectedOutput({ value, parsed, problems, rowProblems, onChange 
           )}
         </span>
         <div style={s.push}>
-          <Button kind="ghost" size="sm" icon="Plus" onClick={() => onChange(fromRows([...rows, SKELETON]))}>
+          <Button
+            kind="ghost"
+            size="sm"
+            icon="Plus"
+            disabled={locked}
+            aria-describedby={locked ? lockedId : undefined}
+            onClick={() => onChange(fromRows([...rows, SKELETON]))}
+          >
             {t("skeleton")}
           </Button>
         </div>
       </div>
 
+      {locked && (
+        <p id={lockedId} style={s.locked}>
+          {t("locked")}
+        </p>
+      )}
       {rows.length > 0 && (
-        <div style={s.rows}>
+        <fieldset disabled={locked} aria-describedby={locked ? lockedId : undefined} style={s.rows(locked)}>
           {rows.map((row, index) => (
             <ExpectationRow
               // A row has no id and no state of its own, so its place is a safe key.
@@ -69,7 +84,7 @@ export function ExpectedOutput({ value, parsed, problems, rowProblems, onChange 
               onRemove={() => remove(index)}
             />
           ))}
-        </div>
+        </fieldset>
       )}
       <Textarea
         mono

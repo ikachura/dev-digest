@@ -40,6 +40,9 @@ const api = {
   view: view(),
   status: 200,
   runStatus: 201,
+  /** The run that "Run" of a case starts. */
+  caseRun: run(),
+  refusal: "no_api_key",
   calls: [] as { method: string; path: string; body?: unknown }[],
 };
 const sent = (method: string) => api.calls.filter((c) => c.method === method);
@@ -60,7 +63,8 @@ const savedCase = {
 };
 
 beforeEach(() => {
-  Object.assign(api, { view: fullView(), status: 200, runStatus: 201, calls: [] });
+  Object.assign(api, { view: fullView(), status: 200, runStatus: 201, refusal: "no_api_key", calls: [] });
+  api.caseRun = run({ id: "r9", kind: "case" });
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const { pathname } = new URL(url);
     const method = init?.method ?? "GET";
@@ -69,10 +73,11 @@ beforeEach(() => {
     if (pathname === "/eval-cases/c1/run") {
       return api.runStatus === 201
         ? json({ run_id: "r9" }, 201)
-        : json({ error: { code: "eval_run_refused", message: "no", details: { reason: "no_api_key" } } }, 409);
+        : json({ error: { code: "eval_run_refused", message: "no", details: { reason: api.refusal } } }, 409);
     }
     if (pathname === "/eval-cases/c1") return json(method === "DELETE" ? savedCase.case : savedCase);
     if (pathname === "/agents/a1/eval-runs") return json({ run_id: "r9" }, 201);
+    if (pathname === "/eval-runs/r9") return json({ run: api.caseRun, config: config(), cases: [caseResult()] });
     if (pathname === "/eval-runs/r1") {
       const unlabelled = { finding: finding(), match: "unlabelled" as const };
       return json({
@@ -185,6 +190,41 @@ describe("EvalsTab", () => {
     press(screen.getByRole("button", { name: "New eval case" }));
     const fresh = screen.getByRole("dialog", { name: "New eval case" });
     expect(await within(fresh).findByRole("button", { name: "Save" })).toBeInTheDocument();
+  });
+
+  it("shows how the run of a case ended, and never the older full run in its place", async () => {
+    api.caseRun = run({
+      id: "r9",
+      kind: "case",
+      status: "failed",
+      reason: "trials_failed",
+      error: "402 <i>no credits</i>",
+      score: null,
+    });
+    renderTab();
+    expect(await screen.findByText("Latest eval run of General Reviewer: Done")).toBeInTheDocument();
+    press(screen.getByRole("button", { name: "Run lost promise" }));
+    const outcome = await screen.findByRole("group", { name: "Case run: lost promise" });
+    for (const text of ["Failed", "Some trials failed", "402 <i>no credits</i>"]) expect(outcome).toHaveTextContent(text);
+    expect(screen.getByText("Latest eval run of General Reviewer: Failed")).toBeInTheDocument();
+    expect(screen.queryByText("Latest eval run of General Reviewer: Done")).not.toBeInTheDocument();
+  });
+
+  it("a refusal goes away when a run is seen", async () => {
+    Object.assign(api, { runStatus: 409, refusal: "run_in_progress" });
+    const qc = renderTab();
+    await screen.findByRole("button", { name: "Run lost promise" });
+    // Started in another tab; this one learns it from the refusal.
+    const running = run({ id: "r2", status: "running", score: null });
+    const before = api.view;
+    api.view = fullView({ running, runs: [running, run()] });
+    press(screen.getByRole("button", { name: "Run lost promise" }));
+    expect(await screen.findByText("30 of 30")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    api.view = before;
+    await act(() => qc.refetchQueries({ queryKey: ["evals"] }));
+    await waitFor(() => expect(screen.queryByText("30 of 30")).not.toBeInTheDocument());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("disables every launch while a run is in progress and cancels it", async () => {

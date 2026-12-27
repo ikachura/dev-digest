@@ -10,12 +10,14 @@ import type { EvalAgentView } from "@devdigest/shared";
 import { MetricsView } from "@/components/agent-metrics";
 import { EvalCaseDialog, type EvalCaseSource } from "@/components/eval-case";
 import {
+  CaseRunOutcome,
   EvalNotes,
   EvalRunsPanel,
   LaunchDialog,
   RunProgress,
   refusalOf,
   targetOf,
+  useFollowedRun,
 } from "@/components/eval-runs";
 import { useRunEvalCase } from "@/lib/hooks/eval-cases";
 import { useAgentEvals, useCancelEvalRun, useStartEvalRun } from "@/lib/hooks/eval-runs";
@@ -46,9 +48,17 @@ function EvalsContent({ agentId, view }: { agentId: string; view: EvalAgentView 
   const cancel = useCancelEvalRun();
   const runCase = useRunEvalCase();
 
-  const { cases, running } = view;
-  const busy = running !== null;
+  const { run, endedCaseRun, followCaseRun } = useFollowedRun(view);
+
+  const { cases } = view;
+  const busy = run?.status === "running";
   const refusal = refusalOf(runCase.error);
+
+  // A refusal is about the past as soon as a run is in progress, also one of another tab.
+  const { reset: forgetRefusal } = runCase;
+  React.useEffect(() => {
+    if (busy) forgetRefusal();
+  }, [busy, forgetRefusal]);
 
   return (
     <>
@@ -80,7 +90,7 @@ function EvalsContent({ agentId, view }: { agentId: string; view: EvalAgentView 
 
       {/* Stays mounted: its live region tells how the run ended. */}
       <RunProgress
-        run={running ?? view.runs[0] ?? null}
+        run={run}
         cancelling={cancel.isPending}
         onCancel={(runId) => cancel.mutate(runId)}
       />
@@ -96,6 +106,11 @@ function EvalsContent({ agentId, view }: { agentId: string; view: EvalAgentView 
         <h2 ref={headingRef} tabIndex={-1} style={s.heading}>
           {t("casesHeading", { passed: view.cases_passed, total: cases.length })}
         </h2>
+        {endedCaseRun && (
+          <div style={s.outcome}>
+            <CaseRunOutcome detail={endedCaseRun} />
+          </div>
+        )}
         {runCase.error && (
           <div role="alert" style={s.error}>
             {refusal ? tRuns(`refusal.${refusal}`) : t("runError", { message: runCase.error.message })}
@@ -108,7 +123,7 @@ function EvalsContent({ agentId, view }: { agentId: string; view: EvalAgentView 
             cases={cases}
             runDisabled={busy || runCase.isPending}
             runDescribedBy={busy ? busyId : undefined}
-            onRun={(caseId) => runCase.mutate(caseId)}
+            onRun={(caseId) => runCase.mutate(caseId, { onSuccess: ({ run_id }) => followCaseRun(run_id) })}
             onEdit={(caseId) => setForm({ kind: "case", caseId })}
             onDelete={setDeleting}
           />
@@ -125,7 +140,10 @@ function EvalsContent({ agentId, view }: { agentId: string; view: EvalAgentView 
       {launching && (
         <LaunchDialog
           targets={[targetOf(view)]}
-          onStart={(trials) => start.mutateAsync({ agentId, trials })}
+          onStart={(trials) => {
+            forgetRefusal();
+            return start.mutateAsync({ agentId, trials });
+          }}
           onClose={() => setLaunching(false)}
         />
       )}

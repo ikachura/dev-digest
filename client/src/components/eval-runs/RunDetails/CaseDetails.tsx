@@ -4,7 +4,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Badge } from "@devdigest/ui";
 import type { EvalCaseResult, EvalRunRecord } from "@devdigest/shared";
-import { formatPlace } from "../format";
+import { formatPlace } from "@/lib/format";
 import { shared } from "../styles";
 import { Fold } from "./Fold";
 import { TrialDetails } from "./TrialDetails";

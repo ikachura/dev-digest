@@ -15,7 +15,7 @@ export const shared = {
     whiteSpace: "nowrap",
   } satisfies CSSProperties,
   note: { margin: 0, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.5 } satisfies CSSProperties,
-  sub: { fontSize: 11.5, fontWeight: 500, letterSpacing: 0, color: "var(--text-muted)" } satisfies CSSProperties,
+  sub: { whiteSpace: "normal", fontSize: 11.5, fontWeight: 500, letterSpacing: 0, color: "var(--text-muted)" } satisfies CSSProperties,
   /** Tables scroll sideways inside it; positioned, because the cells hold `srOnly` texts. */
   frame: {
     position: "relative",

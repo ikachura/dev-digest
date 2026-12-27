@@ -32,6 +32,7 @@ const DATA: EvalDashboard = {
     row("a1", "General Reviewer", { latest_done: done, newest: failed, recall: [0.5, 0.8333] }),
     row("a2", "Security", { cases_total: 4, estimate: { avg_trial_cost_usd: null, estimated: false } }),
     row("a3", "Empty", { cases_total: 0 }),
+    row("a5", "Stopped", { cases_total: 1, newest: failed, agent: { ...agent, id: "a5", name: "Stopped", enabled: false } }),
     row("a4", "Off", { agent: { ...agent, id: "a4", name: "Off", enabled: false } }),
   ],
   runs: [failed, done],
@@ -75,6 +76,11 @@ describe("Eval Dashboard", () => {
     expect(general).toHaveTextContent("Recall of the last runs, oldest first: 50.0%, 83.3%");
     const cells = within(rowOf("Security")).getAllByRole("cell");
     expect(cells.map((c) => c.textContent)).toEqual(Array(8).fill("—"));
+    // Why there are only dashes.
+    expect(rowOf("Security")).toHaveTextContent("Security4 cases, never run");
+    expect(rowOf("Empty")).toHaveTextContent("Emptyno cases");
+    expect(rowOf("Stopped")).toHaveTextContent("Stopped1 case, no done run yet");
+    expect(general).not.toHaveTextContent(/never run|no done run/);
 
     expect(runRows()).toHaveLength(2);
     expect(screen.getByText(/It does not send PR intent/)).toBeInTheDocument();

@@ -10,6 +10,7 @@ import type { EvalAgentView } from "@devdigest/shared";
 import { MetricsView, PeriodControl } from "@/components/agent-metrics";
 import { AppShell } from "@/components/app-shell";
 import {
+  CaseRunOutcome,
   EvalNotes,
   EvalRunsPanel,
   LaunchDialog,
@@ -18,6 +19,7 @@ import {
   RunProgress,
   TrendChart,
   targetOf,
+  useFollowedRun,
 } from "@/components/eval-runs";
 import { useAgents } from "@/lib/hooks/agents";
 import { useAgentEvals, useCancelEvalRun, useStartEvalRun } from "@/lib/hooks/eval-runs";
@@ -47,6 +49,9 @@ function AgentEval({ agentId }: { agentId: string }) {
   const [launching, setLaunching] = React.useState(false);
 
   const { data } = query;
+  const { run, endedCaseRun } = useFollowedRun(data);
+  const busy = run?.status === "running";
+  const busyId = React.useId();
   const name = data?.agent.name ?? agents.data?.find((agent) => agent.id === agentId)?.name;
   const crumb = [{ label: t("title"), href: "/eval" }, ...(name ? [{ label: name }] : [])];
 
@@ -71,17 +76,17 @@ function AgentEval({ agentId }: { agentId: string }) {
 
   const content = (view: EvalAgentView) => {
     const hasCases = view.cases.length > 0;
-    const running = view.running ?? view.runs[0] ?? null;
     return (
       <div>
-        <div style={running?.status === "running" ? page.progress : undefined}>
+        <div style={busy ? page.progress : undefined}>
           <RunProgress
-            run={running}
+            run={run}
             onCancel={(runId) => cancel.mutate(runId)}
-            cancelling={cancel.isPending && cancel.variables === running?.id}
+            cancelling={cancel.isPending && cancel.variables === run?.id}
           />
         </div>
         <div style={page.content}>
+          {endedCaseRun && <CaseRunOutcome detail={endedCaseRun} />}
           {!hasCases && (
             <EmptyState
               icon="FlaskConical"
@@ -128,6 +133,11 @@ function AgentEval({ agentId }: { agentId: string }) {
             {data && (
               <p style={page.subtitle}>{t("agent.summary", { cases: data.cases.length, runs: data.runs.length })}</p>
             )}
+            {busy && (
+              <p id={busyId} style={page.subtitle}>
+                {t("agent.busy")}
+              </p>
+            )}
           </div>
           <div style={page.actions}>
             <label style={SELECTOR}>
@@ -142,7 +152,8 @@ function AgentEval({ agentId }: { agentId: string }) {
             <Button
               kind="primary"
               icon="Play"
-              disabled={!data || data.cases.length === 0}
+              disabled={!data || data.cases.length === 0 || busy}
+              aria-describedby={busy ? busyId : undefined}
               onClick={() => setLaunching(true)}
             >
               {t("agent.run")}

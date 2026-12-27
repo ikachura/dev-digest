@@ -5,6 +5,11 @@ import { ApiError } from "@/lib/api";
 import type { CaseFailure, CaseStart, CaseValues, EvalCaseSource, ExpectationDraft, ExpectedValue } from "./types";
 
 const ExpectationList = EvalExpectation.array();
+/** Like the list that can be saved, but a line can still be empty, as in "Finding skeleton". */
+const DraftList = EvalExpectation.extend({
+  start_line: EvalExpectation.shape.start_line.nullable(),
+  end_line: EvalExpectation.shape.end_line.nullable(),
+}).array();
 
 export type ParsedExpected =
   | { ok: true; list: EvalExpectation[] }
@@ -32,10 +37,20 @@ export function fromRows(rows: ExpectationDraft[]): ExpectedValue {
   return { rows, text: JSON.stringify(rows, null, 2) };
 }
 
-/** A valid JSON text updates the rows; an invalid one leaves the last valid ones. */
+/** The rows that a JSON text stands for; null when it stands for none. */
+export function readRows(text: string): ExpectationDraft[] | null {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  return DraftList.safeParse(json).data ?? null;
+}
+
+/** A JSON text with readable rows updates them; any other one leaves the last ones. */
 export function fromText(current: ExpectedValue, text: string): ExpectedValue {
-  const parsed = parseExpected(text);
-  return { rows: parsed.ok ? parsed.list : current.rows, text };
+  return { rows: readRows(text) ?? current.rows, text };
 }
 
 /** The digits of a line field; null when it is empty. */

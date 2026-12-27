@@ -41,7 +41,7 @@ export function AgentRows({ agents }: { agents: EvalDashboard["agents"] }) {
             </tr>
           </thead>
           <tbody>
-            {agents.map(({ agent, latest_done: done, newest, recall }) => (
+            {agents.map(({ agent, cases_total, latest_done: done, newest, recall }) => (
               <tr key={agent.id}>
                 <th scope="row" style={s.cell}>
                   <Link href={`/eval/${agent.id}`} style={s.name}>
@@ -50,6 +50,14 @@ export function AgentRows({ agents }: { agents: EvalDashboard["agents"] }) {
                     </span>
                     <Icon.ChevronRight size={14} aria-hidden />
                   </Link>
+                  {/* Why the values are "—". */}
+                  {!done && (
+                    <div style={s.noValues}>
+                      {cases_total === 0
+                        ? t("noCases")
+                        : t(newest ? "noDoneRun" : "neverRun", { count: cases_total })}
+                    </div>
+                  )}
                 </th>
                 <td className="mono" style={s.cell}>
                   {done ? (

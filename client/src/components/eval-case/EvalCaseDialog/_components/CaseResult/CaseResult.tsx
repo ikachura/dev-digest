@@ -6,13 +6,10 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Badge, Markdown, SeverityBadge } from "@devdigest/ui";
 import type { EvalCaseResult, EvalExpectation, EvalTrialResult } from "@devdigest/shared";
-import { formatDuration, formatUsd } from "@/lib/format";
+import { formatDuration, formatPlace, formatUsd } from "@/lib/format";
 import { s } from "../../styles";
 
 const STATE_COLOR = { passed: "var(--ok)", failed: "var(--crit)", incomplete: "var(--warn)" } as const;
-
-const place = (at: { file: string; start_line: number; end_line: number }) =>
-  `${at.file}:${at.start_line === at.end_line ? at.start_line : `${at.start_line}-${at.end_line}`}`;
 
 export function CaseResult({ result }: { result: EvalCaseResult }) {
   const t = useTranslations("evalCase.result");
@@ -33,6 +30,7 @@ export function CaseResult({ result }: { result: EvalCaseResult }) {
 
 function Trial({ trial, expected, single }: { trial: EvalTrialResult; expected: EvalExpectation[]; single: boolean }) {
   const t = useTranslations("evalCase.result");
+  const types = useTranslations("evalCase.expected.types");
   return (
     <div style={s.stack}>
       <div style={s.resultHead}>
@@ -57,9 +55,7 @@ function Trial({ trial, expected, single }: { trial: EvalTrialResult; expected: 
               <ul aria-label={t("expected")} style={s.list}>
                 {expected.map((row, index) => (
                   <li key={index} style={s.item}>
-                    <span className="mono">
-                      {row.type} {place(row)}
-                    </span>
+                    {types(row.type)} <span className="mono">{formatPlace(row)}</span>
                     {row.title && ` ${row.title}`} — <strong>{t(`outcomes.${trial.expectations[index] ?? "unknown"}`)}</strong>
                   </li>
                 ))}
@@ -75,9 +71,9 @@ function Trial({ trial, expected, single }: { trial: EvalTrialResult; expected: 
                 {trial.findings.map(({ finding, match }, index) => (
                   <li key={index} style={s.item}>
                     <SeverityBadge severity={finding.severity} /> <strong>{finding.title}</strong>{" "}
-                    <span className="mono">{place(finding)}</span> — {t(`matches.${match}`)}
+                    <span className="mono">{formatPlace(finding)}</span> — {t(`matches.${match}`)}
                     <div style={s.itemText}>
-                      <Markdown>{finding.rationale}</Markdown>
+                      <Markdown relativeLinks="text">{finding.rationale}</Markdown>
                     </div>
                   </li>
                 ))}
@@ -90,7 +86,7 @@ function Trial({ trial, expected, single }: { trial: EvalTrialResult; expected: 
               <ul aria-label={t("dropped")} style={s.list}>
                 {trial.dropped.map(({ finding, reason }, index) => (
                   <li key={index} style={s.item}>
-                    <strong>{finding.title}</strong> <span className="mono">{place(finding)}</span> — {reason}
+                    <strong>{finding.title}</strong> <span className="mono">{formatPlace(finding)}</span> — {reason}
                   </li>
                 ))}
               </ul>

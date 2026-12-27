@@ -208,6 +208,8 @@
     "confirmBody": "The provider, model, strategy and system prompt of the run of {when} are saved as a new version of the agent. All old versions are kept.",
     "confirmSkills": "Skills are not changed. The agent's present skills differ from the ones of this run: {names}.",
     "confirmNoSkills": "Skills are not changed. The agent has skills now, but this run had none.",
-    "madeCurrent": "Saved as version v{version} of the agent."
-  }
+    "madeCurrent": "Saved as version v{version} of the agent.",
+    "costNotKnown": "A part of the cost is not known"
+  },
+  "caseRun": "Case run: {name}"
 }

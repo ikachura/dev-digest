@@ -18,6 +18,10 @@ it("a valid text replaces the rows, an invalid one keeps the last valid ones", (
   const broken = fromText(start, "[");
   expect(broken).toEqual({ rows: [ROW], text: "[" });
   expect(fromText(broken, "[]")).toEqual({ rows: [], text: "[]" });
+  // Empty lines are a draft: it has rows, but cannot be saved.
+  const draft = JSON.stringify([{ ...ROW, start_line: null }]);
+  expect(fromText(start, draft).rows).toEqual([{ ...ROW, start_line: null }]);
+  expect(parseExpected(draft).ok).toBe(false);
 });
 
 it("a line field takes digits only; empty is not line 0", () => {

@@ -19,10 +19,5 @@ export function formatCostChange(delta: number, estimated: boolean): string {
   return `${estimated ? "~" : ""}${signOf(delta)}${formatUsd(Math.abs(delta))}`;
 }
 
-/** "src/a.ts:10-12"; one number for one line. */
-export function formatPlace({ file, start_line, end_line }: { file: string; start_line: number; end_line: number }) {
-  return `${file}:${start_line === end_line ? start_line : `${start_line}-${end_line}`}`;
-}
-
 /** The numbers of a `partial` run are shown, but marked. */
 export const isIncomplete = (run: Pick<EvalRunRecord, "status">) => run.status === "partial";

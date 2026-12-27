@@ -9,7 +9,7 @@ import { useTranslations } from "next-intl";
 import { Button, Drawer, ErrorState, Skeleton, Textarea, TextInput } from "@devdigest/ui";
 import { EVAL_LIMITS } from "@devdigest/shared/eval-rules";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { isNotFound, useEvalCaseRun } from "@/lib/hooks/eval-cases";
+import { isNotFound, useStartedEvalRun } from "@/lib/hooks/eval-runs";
 import { AgentField } from "./_components/AgentField";
 import { CaseInputTabs } from "./_components/CaseInputTabs";
 import { ExpectedOutput } from "./_components/ExpectedOutput";
@@ -49,7 +49,7 @@ function CaseDrawer({ source, onOpenCase, onClose }: EvalCaseDialogProps & { onO
   const t = useTranslations("evalCase");
   const { start, error, retry } = useCaseStart(source);
   const form = useCaseForm(start, onClose);
-  const run = useEvalCaseRun(form.runId);
+  const run = useStartedEvalRun(form.runId);
   const problems = useProblemTexts(form.problems);
   const [asking, setAsking] = React.useState(false);
   const askedFrom = React.useRef<Element | null>(null);

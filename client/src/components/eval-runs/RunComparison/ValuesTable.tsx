@@ -30,7 +30,6 @@ export function ValuesTable({ comparison }: { comparison: EvalComparison }) {
   const { left, right, reasons } = comparison;
   const delta = reasons.length === 0 ? comparison.delta : null;
   const sides = [left, right];
-  const costEstimated = left.run.cost_estimated || right.run.cost_estimated;
 
   const rows: Row[] = [
     { key: "status", name: t("table.status"), value: (run) => <RunStatus run={run} /> },
@@ -52,7 +51,7 @@ export function ValuesTable({ comparison }: { comparison: EvalComparison }) {
       key: "cost",
       name: t("table.cost"),
       value: (run) => <RunCost run={run} />,
-      change: delta && (delta.cost_usd === null ? "—" : formatCostChange(delta.cost_usd, costEstimated)),
+      change: delta && <CostChange delta={delta.cost_usd} runs={[left.run, right.run]} />,
     },
     { key: "model", name: t("table.model"), value: (run) => run.model },
     {
@@ -125,4 +124,17 @@ export function ValuesTable({ comparison }: { comparison: EvalComparison }) {
       <GroundingHint withName />
     </section>
   );
+}
+
+/** The sums hold only the known costs, so with an unknown part their difference says nothing. */
+function CostChange({ delta, runs }: { delta: number | null; runs: EvalRunRecord[] }) {
+  const t = useTranslations("evalRuns.compare");
+  if (runs.some((run) => run.trials_without_cost > 0)) {
+    return (
+      <>
+        —<div style={shared.sub}>{t("costNotKnown")}</div>
+      </>
+    );
+  }
+  return delta === null ? "—" : formatCostChange(delta, runs.some((run) => run.cost_estimated));
 }

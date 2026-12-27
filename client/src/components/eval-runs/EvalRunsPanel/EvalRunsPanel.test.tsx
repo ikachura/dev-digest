@@ -3,21 +3,23 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { EvalComparison, EvalRunDetail } from "@devdigest/shared";
+import { notify } from "@/lib/toast";
 import { EvalRunsPanel } from ".";
 import { TestApp, caseResult, comparison, config, day, finding, run, side, trial, view } from "../test-fixtures";
 
 let detail: EvalRunDetail;
 let compared: EvalComparison;
 let made: { status: number; body: unknown };
-const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
+const answerRequest = async (url: string, _init?: RequestInit) => {
   const { pathname } = new URL(url);
   if (pathname.endsWith("/make-current")) return new Response(JSON.stringify(made.body), { status: made.status });
   return new Response(JSON.stringify(pathname === "/eval-runs/compare" ? compared : detail));
-});
+};
+const fetchMock = vi.fn(answerRequest);
 const posts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === "POST").map(([url]) => new URL(url).pathname);
 
 beforeEach(() => {
-  fetchMock.mockClear();
+  fetchMock.mockReset().mockImplementation(answerRequest);
   vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => {
@@ -181,6 +183,18 @@ describe("comparison", () => {
     expect(within(drawer).getByText("The configurations are the same.")).toBeInTheDocument();
   });
 
+  it("shows no change of the cost when a part of it is not known in one of the runs", async () => {
+    const data = comparison();
+    data.right.run.trials_without_cost = 2;
+    const drawer = await open(data);
+    expect(cells(drawer, "Cost")).toEqual([
+      "$0.0123",
+      "$0.01232 trials without a known cost",
+      "—A part of the cost is not known",
+    ]);
+    expect(cells(drawer, "Recall")[2]).toBe("−16.7 points");
+  });
+
   it("warns first and shows no changes for runs that cannot be compared", async () => {
     const base = comparison({ reasons: ["dataset", "scoring", "incomplete"] });
     base.right.run.dataset_version = 4;
@@ -279,6 +293,7 @@ describe("comparison", () => {
     const confirm = () => screen.getByRole("button", { name: "Make v6 current" });
     fireEvent.click(confirm());
     expect(await screen.findByText("database is away")).toBeInTheDocument();
+    const success = vi.spyOn(notify, "success");
     made = { status: 200, body: { id: "a1", version: 8 } };
     compared = comparison();
     fireEvent.click(confirm());
@@ -286,6 +301,25 @@ describe("comparison", () => {
     expect(posts()).toEqual(["/eval-runs/r1/make-current", "/eval-runs/r1/make-current"]);
     // Read again: the run is now what the agent has.
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Make v/ })).not.toBeInTheDocument());
+    // Said also when the button and its dialog are gone after that read.
+    expect(success.mock.calls).toEqual([["Saved as version v8 of the agent."]]);
+    success.mockRestore();
+  });
+
+  it("says that the version was saved although the reads after it hang", async () => {
+    const success = vi.spyOn(notify, "success");
+    made = { status: 200, body: { id: "a1", version: 8 } };
+    const drawer = await open(comparison({ left: side({ differs_from_agent: true }) }));
+    fireEvent.click(within(drawer).getByRole("button", { name: /^Make v6/ }));
+    fetchMock.mockImplementation((url: string) =>
+      url.endsWith("/make-current")
+        ? Promise.resolve(new Response(JSON.stringify(made.body)))
+        : new Promise<Response>(() => {}),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Make v6 current" }));
+    await waitFor(() => expect(success).toHaveBeenCalledWith("Saved as version v8 of the agent."));
+    expect(screen.queryByRole("dialog", { name: "Make v6 current?" })).not.toBeInTheDocument();
+    success.mockRestore();
   });
 
   it("the note about skills is shown only for the side whose skills differ", async () => {

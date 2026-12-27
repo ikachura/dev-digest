@@ -40,7 +40,18 @@ export const s = {
     color: "var(--text-primary)",
   } satisfies CSSProperties,
   noticeLine: { margin: 0 } satisfies CSSProperties,
-  rows: { marginBottom: 12, display: "flex", flexDirection: "column", gap: 10 } satisfies CSSProperties,
+  /** A fieldset. */
+  rows: (locked: boolean): CSSProperties => ({
+    margin: "0 0 12px",
+    padding: 0,
+    border: "none",
+    minWidth: 0,
+    display: "flex",
+    flexDirection: "column",
+    gap: 10,
+    opacity: locked ? 0.6 : 1,
+  }),
+  locked: { margin: "0 0 8px", fontSize: 13, lineHeight: 1.45, color: "var(--text-secondary)" } satisfies CSSProperties,
   row: {
     padding: "12px 14px",
     borderRadius: 8,

@@ -19,7 +19,10 @@
     "showMore": "Show more",
     "started": "Started: {names}",
     "noneStarted": "No run was started.",
-    "skipped": "Skipped: {name}. {reason}"
+    "skipped": "Skipped: {name}. {reason}",
+    "noCases": "no cases",
+    "neverRun": "{count, plural, one {# case} other {# cases}}, never run",
+    "noDoneRun": "{count, plural, one {# case} other {# cases}}, no done run yet"
   },
   "agent": {
     "allAgents": "All agents",
@@ -35,6 +38,7 @@
     "noRunsInPeriodBody": "Choose another period above.",
     "notFound": "Agent not found",
     "notFoundBody": "It may have been deleted.",
-    "backToDashboard": "Back to Eval Dashboard"
+    "backToDashboard": "Back to Eval Dashboard",
+    "busy": "An eval run of this agent is in progress."
   }
 }
