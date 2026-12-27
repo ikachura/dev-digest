@@ -1,5 +1,6 @@
 import { buildApp } from './app.js';
 import { loadConfig } from './platform/config.js';
+import { EvalRunsService } from './modules/evals/runs.service.js';
 
 /** Production/dev entrypoint. `pnpm dev` runs `tsx watch src/server.ts`. */
 async function main() {
@@ -23,6 +24,16 @@ async function main() {
         process.exit(1);
       }
     });
+  }
+
+  // End eval runs that a previous process left running. Here and not in buildApp: unit tests
+  // build the app on the dev database and must not end its live runs. If it fails, the first
+  // launch tries again.
+  try {
+    const reaped = await new EvalRunsService(app.container).reapStaleRuns();
+    if (reaped > 0) app.log.info({ reaped }, 'ended stale eval runs on start');
+  } catch (err) {
+    app.log.error({ err: (err as Error).message }, 'ending stale eval runs failed');
   }
 
   try {
