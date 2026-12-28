@@ -9,6 +9,7 @@ list prices, not a bill. The full reports stay local in `/retros/` (they quote s
 | 2026-12-25 | L05 SDD agents (process setup) | $14.88 | $14.03 | 2 | 1 | 197 | 18.62M | 144.7k | The pipeline was tested in parts; run it on a real feature before changing it further |
 | 2026-12-25 | L05 lab: SPEC-01 and SPEC-02 through the pipeline | $107.14 | $57.12 | 20 | 3 | 1514 | 210.92M | 1.07M | Review by another model and bug reviews found what tests and architecture review passed; long main sessions still cost more than the agents |
 | 2026-12-25 | HW05 PR Brief (feature) | $60.21 | $22.71 | 11 | 2 | 843 | 107.27M | 606.1k | The worst defect, a saved result made from data of two versions, passed the spec, the plan, another model and all tests; only the bug review found it |
+| 2026-12-26 | L08 plugin marketplace, catalog site and Agent Performance | $170.74 | $56.72 | 42 | 12 | 2224 | 294.98M | 2.17M | Separate reviews again found what tests passed (guard bypasses, two prompt defects); general-purpose agents start with about twice the context of the dedicated ones |
 
 ## Measurement: 1 agent against 3 agents on one PR (SPEC-08 AC-35)
 

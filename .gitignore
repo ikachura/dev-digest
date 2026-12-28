@@ -28,7 +28,8 @@ test-results/
 CLAUDE.local.md
 AGENTS.local.md
 
-# Homework demo videos and their sources (local only)
+# Course work: homework, labs, lectures (local only); demo-video/ is its old name
+my-learning/
 demo-video/
 
 # Workflow retros (local only: they quote session messages)
