@@ -1,9 +1,15 @@
-# DevDigest — starter
+# DevDigest
 
-Local-first AI pull-request review. This is the **starter template**: a
-minimal-but-working tool that does exactly one thing end to end — **import a PR
-and run an agent review on it**. Every later milestone adds one feature back
-(see [_Roadmap_](#roadmap)).
+This is my extended version of the [DevDigest starter](https://github.com/ai-agentic-engineering-neo/dev-digest),
+an AI pull request review tool. On top of it I built multi-agent review, an eval
+pipeline for the reviewer agents, export to CI, and an MCP server, working with AI
+coding agents throughout. The CI runner and the harness in `evals/` began as code
+from the upstream course branches, which I then extended.
+
+DevDigest runs on your machine: import a pull request from GitHub, run one or more
+review agents on it, and get structured findings that are checked against the diff.
+The starter covers the basic path, importing a PR and running an agent review on it.
+The [_Roadmap_](#roadmap) lists the milestones that extend it.
 
 Several standalone packages (no monorepo workspace — each has its own
 `package.json` and lockfile; cross-package code is shared through tsconfig path
@@ -210,6 +216,6 @@ Postgres); everything else is hermetic. The browser e2e flows live in
 [MIT](LICENSE) — fork it, extend it, run it inside your own company. The only
 requirement is that the copyright notice travels with the copy.
 
-This starter is meant to be copied: keep it in your own fork and grow it
-milestone by milestone into your own working PR-review tool — including using it
-for your own projects and at work.
+You are welcome to copy this version and use it for your own projects and at work.
+To build the features yourself, milestone by milestone, begin with the
+[upstream starter](https://github.com/ai-agentic-engineering-neo/dev-digest).
